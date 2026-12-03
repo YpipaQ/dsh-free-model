@@ -10,7 +10,7 @@
 
 | 文件 | sha256 |
 | --- | --- |
-| `index.js` | `a932bcb6bdeef608496071a60d1f9e8499997fca52765e0eb300171d8728aa57` |
+| `index.js` | `722fd6569f9d010d27c09d3b2a0ce9a72a24685c7a48544dfe786a1d0447f307` |
 | `client.js` | `e74f1985665c6eed9c1ceeb730e4d00777d7d57dd1a5086b3e6d9d378c1922c2` |
 | `vendor/channel-pack/pack.js` | `bb797ae13b22c64ed6e54f8c785022809cd524b744fbcf5cb3700db53cb52ab2` |
 

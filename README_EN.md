@@ -117,6 +117,24 @@ Sizes: `src/` went from **58 modules to 5** (`store/key/chan-relay/egress/trust`
 from **2343 to 684 lines**, the browser half `client.js` from **5992 to 2595 lines**, and the offline
 suites from 45 to **34**. Every `animation` and `@keyframes` rule is gone as well.
 
+## DSH version compatibility
+
+The plugin works on **both DSH 0.2.2 and 0.2.3 host generations**, via a two-tier resolution in the
+trust fence:
+
+| Host | What `connection.admit` reads | How this plugin resolves it |
+|---|---|---|
+| 0.2.2 line (including the current `latest`) | `this.owner.get("webServer")` | The nested fiber is not ready ⇒ falls back to the `ctx.get('connection')` snapshot |
+| **≥ 0.2.3** | **`this.authentication.authenticate(request)`** | The nested `ctx.inject(['connection', 'connection.authentication'], …)` declares that key, so the read passes Cordis' strict validation |
+
+⚠️ From 0.2.3 on, Cordis enforces **strict `inject` property validation**: reading a service key from
+a fiber that never declared it throws `cannot get property "…" without inject`. The trust fence turns
+that throw into `503 admission unavailable` (rendered as "cannot reach the plugin backend"), so on
+0.2.3 a missing `connection.authentication` declaration means **every request is a 503**. The nested
+fiber above only pends on its own and never holds up the rest of the plugin — the same shape used for
+`webServer` and `credentials`/`commands`/`llm`. When the host mounts none of these services, the
+fallback path behaves exactly as before.
+
 ## Configuration
 
 The only state file is `~/.dsh/our-free-model/settings.json` (0600); this fork reads three keys:

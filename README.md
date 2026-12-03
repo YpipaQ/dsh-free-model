@@ -109,6 +109,21 @@ dsh plugin --profile web add dsh-our-free-model         # 回滚到上游 2.1.0
 **2343 行 → 684 行**，浏览器半身 `client.js` 从 **5992 行 → 2595 行**，离线测试从 45 个套件 → **34 个**。
 界面里所有 `animation` 与 `@keyframes` 也已删除。
 
+## DSH 版本兼容
+
+本插件在 **DSH 0.2.2 与 0.2.3 两代宿主上都能工作**，靠的是信任栅栏（trust fence）的两级解析：
+
+| 宿主 | `connection.admit` 读什么 | 本插件的解析方式 |
+|---|---|---|
+| 0.2.2 系（含当前 `latest`） | `this.owner.get("webServer")` | 嵌套 fiber 未就绪 ⇒ 回退到 `ctx.get('connection')` 快照 |
+| **≥ 0.2.3** | **`this.authentication.authenticate(request)`** | 嵌套 `ctx.inject(['connection', 'connection.authentication'], …)` 已声明该 key，读取得以通过 Cordis 的严格校验 |
+
+⚠️ 0.2.3 起 Cordis 启用了**严格 `inject` 属性校验**：在从未声明某 service key 的 fiber 上读取它
+会抛 `cannot get property "…" without inject`。本插件的信任栅栏把该异常兜底成 `503 admission
+unavailable`（页面上显示「无法连接插件后端」），因此在 0.2.3 上若不声明 `connection.authentication`
+就是**全站 503**。上面的嵌套 fiber 只在它自己 pending，不阻塞插件其余部分 —— 与 `webServer`、
+`credentials`/`commands`/`llm` 几处同款写法。宿主没有挂载这些服务时，回退分支与旧行为一致。
+
 ## 配置
 
 唯一的状态文件是 `~/.dsh/our-free-model/settings.json`（0600）。本 fork 只读这三个键：
