@@ -1,6 +1,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type { BuddyCredential } from './buddy.js'
+import { parseCredentialJson } from './credential-json.js'
 import type { BuddyProduct } from './product.js'
 import { createChannelPackStore, mergeLegacyLoomyLock, sanitizeAccounts, sanitizeDisabledModels, sanitizePermanentLocks } from './channel-pack-store.js'
 import type { ChannelPackStore, ChannelPackState, ModelDisableMap, PermanentLockMap } from './channel-pack-store.js'
@@ -735,7 +736,7 @@ export class AccountPool {
       try {
         const resolved = await this.ctx.credentials.resolve(credentialRef(entry.credentialRef))
         if (resolved === undefined) continue
-        const parsed = JSON.parse(resolved.value) as { domain?: unknown }
+        const parsed = parseCredentialJson(resolved.value) as { domain?: unknown }
         domain = typeof parsed.domain === 'string' ? parsed.domain : ''
       } catch {
         // 凭据缺失或损坏：留给「凭据未配置」的正常报错路径处理，这里不删
@@ -878,7 +879,7 @@ export class AccountPool {
     try {
       const resolved = await this.ctx.credentials.resolve(credentialRef(refName))
       if (!resolved) return undefined
-      const parsed = JSON.parse(resolved.value) as unknown
+      const parsed = parseCredentialJson(resolved.value) as unknown
       return typeof parsed === 'object' && parsed !== null ? parsed as Record<string, unknown> : undefined
     } catch {
       return undefined
@@ -1089,7 +1090,7 @@ export class AccountPool {
         continue
       }
       try {
-        const credential = JSON.parse(resolved.value) as CodeArtsCredential | BuddyCredential
+        const credential = parseCredentialJson(resolved.value) as CodeArtsCredential | BuddyCredential
         if (failures.length > 0) {
           this.ctx.logger?.warn?.(
             `[channel-pack] ${failures.length} 个 ${provider} 账号不可用，已跳过：${failures.join('; ')}`,

@@ -120,6 +120,10 @@ export {
   sessionIdFromCookie,
 } from './doubao.js'
 export { createDsmlMarkerNormalizer, fixDsmlMarkers } from './sse.js'
+// ⚠️ **仅供离线套件**：病理重复工具名归一（`GrepGrepGrep` → `Grep`），三路出站共用的纯函数。
+export { collapseRepeatedToolName } from './sse.js'
+// ⚠️ **仅供离线套件**：凭据 JSON 的裸控制字符容错（否则整个账号被静默跳过）。
+export { parseCredentialJson } from './credential-json.js'
 export { isAutoCheckinExcluded } from './auto-checkin.js'
 // ⚠️ **仅供离线套件**：ZCode 的 system 块构造与调用方 system 注入。
 // 「system 数组恒为 3 块」是上游实测的硬约束（第 4 块 ⇒ 405 + 3012），

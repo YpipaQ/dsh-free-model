@@ -97,6 +97,9 @@ const suites = [
   // 上游四条缺口：minimax page_size+回退 / trae session_id+根级 object /
   // codearts DPoP iat 回退 / buddy 续期单向门。每条都有变异验证。
   ['channel-upstream-followup', 'channel-upstream-followup-test.mjs', []],
+  // 上游第二批：病理重复工具名归一 / DSH 裸属性表不得丢参数 /
+  // 凭据裸控制字符容错 / qoder 响应头阶段预算。
+  ['channel-upstream-batch2', 'channel-upstream-batch2-test.mjs', []],
   // ZCode：system 数组恒 3 块（第 4 块 ⇒ 405+3012），调用方 system 走 messages。
   ['channel-zcode-system-blocks', 'channel-zcode-system-blocks-test.mjs', []],
   // ZCode 405 恒不可重试（归 SERVER 会让 harness 白重试 5 轮并累积账号冷却惩罚）。

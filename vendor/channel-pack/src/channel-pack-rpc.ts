@@ -19,6 +19,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { credentialRef, type CredentialRef } from '@deepseek-ai/dsh-credentials'
 import { AccountPool } from './account-pool.js'
+import { parseCredentialJson } from './credential-json.js'
 import { isGatewayEnabled } from './openai-gateway/config.js'
 import { collectGatewayEffortViews, collectGatewayModels, toGatewayModelIds, type GatewayModelSource } from './openai-gateway/models.js'
 import {
@@ -609,7 +610,7 @@ export async function collectCreditsStatus<TCredential = BuddyCredential, TProdu
     try {
       const resolved = await deps.resolve(credentialRef(entry.credentialRef))
       if (resolved !== undefined) {
-        const credential = JSON.parse(resolved.value) as TCredential
+        const credential = parseCredentialJson(resolved.value) as TCredential
         status = await fetchStatus(credential, product)
       }
     } catch (error) {
@@ -674,7 +675,7 @@ export async function collectClaimResults<TCredential = BuddyCredential, TProduc
       if (resolved === undefined) {
         outcome = { kind: 'failed', code: -1, message: '凭据未配置' }
       } else {
-        const credential = JSON.parse(resolved.value) as TCredential
+        const credential = parseCredentialJson(resolved.value) as TCredential
         if (!precheck) {
           // 领取流程自带状态判断（LobsterAI 的 slot/context 检查在 claim 内部）。
           outcome = await claim(credential, product, entry)
@@ -744,7 +745,7 @@ export async function collectCreditBalances<TCredential = BuddyCredential, TProd
       if (resolved === undefined) {
         error = '凭据未配置'
       } else {
-        const credential = JSON.parse(resolved.value) as TCredential
+        const credential = parseCredentialJson(resolved.value) as TCredential
         if (fetchDetailed !== undefined) {
           // 带原因的查询：实现自己决定「非积分账户」等业务状态的文案。
           const detailed = await fetchDetailed(credential, product)
@@ -1323,7 +1324,7 @@ function registerChannelPackEndpoints(
       try {
         const resolved = await ctx.credentials.resolve(credentialRef(account.credentialRef))
         if (!resolved) { out.push(account); continue }
-        const credential = JSON.parse(resolved.value) as ZcodeCredential
+        const credential = parseCredentialJson(resolved.value) as ZcodeCredential
         const accountName = typeof credential.account_name === 'string'
           && credential.account_name.trim().length > 0
           ? credential.account_name.trim()
@@ -2429,7 +2430,7 @@ function registerChannelPackEndpoints(
         if (entry.provider === ZCODE.id) {
           let parsed: unknown
           try {
-            parsed = JSON.parse(resolved.value)
+            parsed = parseCredentialJson(resolved.value)
           } catch {
             return { ok: true, value: { done: false } }
           }
@@ -2539,7 +2540,7 @@ function registerChannelPackEndpoints(
           // raccoon 只有**一项**一次性奖励（桌面端登录奖励 3000 分），
           // 把它映射成 Loomy 那套「任务」形状的一项，复用同一个 RPC 与 UI。
           // ⚠️ 已领状态靠**账单反查**（服务端没有单独的状态端点）。
-          const credential = JSON.parse(resolved.value) as RaccoonCredential
+          const credential = parseCredentialJson(resolved.value) as RaccoonCredential
           const status = await raccoon.fetchOnboardingStatus(credential)
           return {
             ok: true,
@@ -2553,7 +2554,7 @@ function registerChannelPackEndpoints(
             } satisfies RpcOnboardingStatusResponse,
           }
         }
-        const credential = JSON.parse(resolved.value) as LoomyCredential
+        const credential = parseCredentialJson(resolved.value) as LoomyCredential
         const state = await loomy.fetchOnboardingTasks(credential)
         return {
           ok: true,
@@ -2670,7 +2671,7 @@ function registerChannelPackEndpoints(
           // 无关。早期在 `already-claimed` 分支写 `earned: 0`，于是 UI 显示
           // 「✅ 1 个此前已完成 / 累计已领 0 / 3000」—— **自相矛盾**：
           // 既然「此前已完成」，那 3000 分显然已经拿到手了。
-          const credential = JSON.parse(resolved.value) as RaccoonCredential
+          const credential = parseCredentialJson(resolved.value) as RaccoonCredential
           const outcome = await raccoon.claimLoginReward(credential)
           if (outcome.kind === 'failed') {
             return { ok: false, error: { code: 'bad-request', message: outcome.message } }
@@ -2696,7 +2697,7 @@ function registerChannelPackEndpoints(
             } satisfies RpcOnboardingClaimResponse,
           }
         }
-        const credential = JSON.parse(resolved.value) as LoomyCredential
+        const credential = parseCredentialJson(resolved.value) as LoomyCredential
         const result = await loomy.claimOnboardingTasks(credential)
         return {
           ok: true,
@@ -2997,7 +2998,7 @@ function registerChannelPackEndpoints(
             }
             let credential: LoomyCredential
             try {
-              credential = JSON.parse(resolved.value) as LoomyCredential
+              credential = parseCredentialJson(resolved.value) as LoomyCredential
             } catch {
               values.push({
                 accountId: account.id, nickname: account.nickname,
@@ -3108,7 +3109,7 @@ function registerChannelPackEndpoints(
             } else {
               let credential: ZcodeCredential | undefined
               try {
-                credential = JSON.parse(resolved.value) as ZcodeCredential
+                credential = parseCredentialJson(resolved.value) as ZcodeCredential
               } catch {
                 credential = undefined
               }
@@ -3231,7 +3232,7 @@ function registerChannelPackEndpoints(
             }
             let credential: QoderCredential
             try {
-              credential = JSON.parse(resolved.value) as QoderCredential
+              credential = parseCredentialJson(resolved.value) as QoderCredential
             } catch {
               values.push({
                 accountId: account.id, nickname: account.nickname,
@@ -3406,7 +3407,7 @@ function registerChannelPackEndpoints(
             }
             let credential: ClineCredential
             try {
-              credential = JSON.parse(resolved.value) as ClineCredential
+              credential = parseCredentialJson(resolved.value) as ClineCredential
             } catch {
               values.push({
                 accountId: account.id, nickname: account.nickname,
@@ -3445,7 +3446,7 @@ function registerChannelPackEndpoints(
             }
             let credential: LoomyCredential
             try {
-              credential = JSON.parse(resolved.value) as LoomyCredential
+              credential = parseCredentialJson(resolved.value) as LoomyCredential
             } catch {
               values.push({
                 accountId: account.id, nickname: account.nickname,
@@ -3478,7 +3479,7 @@ function registerChannelPackEndpoints(
             }
             let credential: RaccoonCredential
             try {
-              credential = JSON.parse(resolved.value) as RaccoonCredential
+              credential = parseCredentialJson(resolved.value) as RaccoonCredential
             } catch {
               values.push({
                 accountId: account.id, nickname: account.nickname,
@@ -3519,7 +3520,7 @@ function registerChannelPackEndpoints(
             }
             let credential: ZcodeCredential
             try {
-              credential = JSON.parse(resolved.value) as ZcodeCredential
+              credential = parseCredentialJson(resolved.value) as ZcodeCredential
             } catch {
               values.push({
                 accountId: account.id, nickname: account.nickname,
@@ -3649,7 +3650,7 @@ function registerChannelPackEndpoints(
             }
             let credential: AccioCredential
             try {
-              credential = JSON.parse(resolved.value) as AccioCredential
+              credential = parseCredentialJson(resolved.value) as AccioCredential
             } catch {
               values.push({
                 accountId: account.id, nickname: account.nickname,
@@ -3729,7 +3730,7 @@ function registerChannelPackEndpoints(
           }
           let credential: ClineCredential
           try {
-            credential = JSON.parse(resolved.value) as ClineCredential
+            credential = parseCredentialJson(resolved.value) as ClineCredential
           } catch {
             values.push({
               accountId: account.id, nickname: account.nickname,

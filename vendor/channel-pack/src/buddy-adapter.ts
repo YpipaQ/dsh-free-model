@@ -43,7 +43,7 @@ import type { BuddyCredential, BuddyRemoteModel } from './buddy.js'
 import { CODEBUDDY, resolveUserAgent, type BuddyFallbackModel, type BuddyProduct } from './product.js'
 import { normalizeHarnessMessages } from './message-shape.js'
 import { projectRequestImage, type ImageRequestTarget } from './image-budget.js'
-import { classifyToolArguments, createBlankReasoningSuppressor, createReasoningLoopDetector, hasUsableToolName, isProseTruncatedByStopString, isReasoningLoopGuardEnabled, isTruncatedArguments, normalizeToolArguments, readWithIdleTimeout, reasoningLoopFailure, resolveEmptyResponseReason, resolveToolPairing, splitThinkTaggedContent, stripBareThinkCloseTagIfEnabled, stripCourseLeakFromHistoryContent, stripCourseLeakIfEnabled, toolArgsInvalidBlocks, toolArgsInvalidFailure, toolArgsInvalidIsSoleOutput } from './sse.js'
+import { classifyToolArguments, createBlankReasoningSuppressor, createReasoningLoopDetector, hasUsableToolName, isProseTruncatedByStopString, isReasoningLoopGuardEnabled, isTruncatedArguments, normalizeToolArguments, readWithIdleTimeout, reasoningLoopFailure, resolveEmptyResponseReason, resolveToolPairing, splitThinkTaggedContent, stripBareThinkCloseTagIfEnabled, stripCourseLeakFromHistoryContent, stripCourseLeakIfEnabled, toolArgsInvalidBlocks, toolArgsInvalidFailure, toolArgsInvalidIsSoleOutput , collapseRepeatedToolName} from './sse.js'
 import {
   registerAdapterIdempotent,
 } from './llm-register-compat.js'
@@ -2444,7 +2444,7 @@ export class BuddyAdapter extends LlmAdapter {
             // 直接覆盖会把首个分片解析出的真实工具名清空，导致
             // `unknown tool ""`。只有非空名字才允许更新。
             if (typeof call.function?.name === 'string' && call.function.name.length > 0) {
-              block.name = call.function.name
+              block.name = collapseRepeatedToolName(call.function.name)
             }
             const fragment = call.function?.arguments ?? ''
             block.text += fragment
@@ -2852,6 +2852,21 @@ function positiveMaxTokens(value: number | undefined): number | undefined {
  * 补了会造出矛盾 schema）、`pattern` 的 `\0 → \^@`、
  * **`properties.*` / `items` / `anyOf` / `oneOf` / `allOf` 全递归**。
  */
+/**
+ * 该值是否「形似一个 schema 节点」（用于识别 DSH authoring 裸属性表，上游 #221）。
+ *
+ * 判据刻意收窄到「对象 + 至少一个 schema 标志键」：裸属性表的每个值都是
+ * `{type:'string'}` / `{enum:[…]}` / `{$ref:'…'}` 这种形态，而合法 schema 的
+ * 根部**不会**长这样（那个位置应该是 `properties`）。
+ */
+function isSchemaLikeNode(value: unknown): boolean {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+  const node = value as Record<string, unknown>
+  return 'type' in node || 'enum' in node || '$ref' in node || 'const' in node
+    || 'description' in node || 'properties' in node || 'items' in node
+    || 'oneOf' in node || 'anyOf' in node || 'allOf' in node
+}
+
 export function sanitizeToolSchema(schema: unknown, depth = 0): unknown {
   // 深度上限：坏 schema 可能是环状引用（JSON 里不可能，但 JS 对象可以）。
   if (depth > 32) return schema
@@ -2867,6 +2882,48 @@ export function sanitizeToolSchema(schema: unknown, depth = 0): unknown {
     && out.items === undefined && out.anyOf === undefined
     && out.oneOf === undefined && out.allOf === undefined
     && out.enum === undefined && out.const === undefined) {
+    /**
+     * ★★★ **DSH authoring 裸属性表**（上游 #221）。
+     *
+     * `{url:{type:'string'}, page:{type:'integer'}}` —— 根部**没有任何 schema
+     * 关键字**，但每个值都是「形似 schema 节点」的对象。
+     *
+     * ⚠️ 这是真实会出现的形状，不是乱写：DSH 有两条注册入口 ——
+     * `defineTool()`（authoring 裸属性表，宿主**会**编译）与 `ctx.tools.register()`
+     * （**已编译的** JSON Schema，宿主**原样投影**）。凡是按前者习惯写、走后者的
+     * 插件，发到线上的就是这个裸表。
+     *
+     * 旧实现把它当成「空对象 schema」⇒ 补出 `properties: {}`、原参数留在根部成为
+     * **未知关键字** ⇒ 模型看到「这个工具不收参数」，调用必然缺参，而且**没有任何
+     * 报错**。故障从「响的」变成「哑的」。
+     *
+     * ⇒ 只在**根级**、且**每个值都形似 schema 节点**时搬运一次。判据保守：
+     * 合法 schema 的根部不会是这个形状（`properties` 才是这个位置）。
+     */
+    const entries = Object.entries(out)
+    const looksLikePropertyMap = depth === 0 && entries.length > 0
+      && entries.every(([key, value]) => !key.startsWith('$') && isSchemaLikeNode(value))
+    if (looksLikePropertyMap) {
+      const properties: Record<string, unknown> = {}
+      const required: string[] = []
+      for (const [key, value] of entries) {
+        const node = value as Record<string, unknown>
+        // authoring 写法把 `required: true` 放在**参数节点**上；合法 JSON Schema 的
+        // `required` 在**根部**且是字符串数组 ⇒ 提升并就地删掉，否则子 schema 里
+        // 那个键非法。
+        if (node.required === true) {
+          required.push(key)
+          const { required: _drop, ...rest } = node
+          properties[key] = rest
+        } else {
+          properties[key] = node
+        }
+      }
+      return sanitizeToolSchema(
+        { type: 'object', properties, ...required.length > 0 ? { required } : {} },
+        depth,
+      )
+    }
     out.type = 'object'
   }
   // ③ object 必须有 properties（缺就补空对象）。

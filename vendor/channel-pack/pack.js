@@ -34275,6 +34275,18 @@ import { ReasoningEffortId, ToolCallId } from "@deepseek-ai/dsh-llm";
 // vendor/channel-pack/src/account-pool.ts
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
 
+// vendor/channel-pack/src/credential-json.ts
+var RAW_CONTROL = /[\u0000-\u001f]/g;
+function parseCredentialJson(raw) {
+  try {
+    return JSON.parse(raw);
+  } catch (first) {
+    const escaped = raw.replace(RAW_CONTROL, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+    if (escaped === raw) throw first;
+    return JSON.parse(escaped);
+  }
+}
+
 // vendor/channel-pack/src/channel-pack-store.ts
 import { existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync2, renameSync as renameSync2, writeFileSync as writeFileSync2 } from "node:fs";
 import { homedir } from "node:os";
@@ -35230,7 +35242,7 @@ var AccountPool = class {
       try {
         const resolved = await this.ctx.credentials.resolve(credentialRef(entry.credentialRef));
         if (resolved === void 0) continue;
-        const parsed = JSON.parse(resolved.value);
+        const parsed = parseCredentialJson(resolved.value);
         domain = typeof parsed.domain === "string" ? parsed.domain : "";
       } catch {
         continue;
@@ -35349,7 +35361,7 @@ var AccountPool = class {
     try {
       const resolved = await this.ctx.credentials.resolve(credentialRef(refName));
       if (!resolved) return void 0;
-      const parsed = JSON.parse(resolved.value);
+      const parsed = parseCredentialJson(resolved.value);
       return typeof parsed === "object" && parsed !== null ? parsed : void 0;
     } catch {
       return void 0;
@@ -35523,7 +35535,7 @@ var AccountPool = class {
         continue;
       }
       try {
-        const credential = JSON.parse(resolved.value);
+        const credential = parseCredentialJson(resolved.value);
         if (failures.length > 0) {
           this.ctx.logger?.warn?.(
             `[channel-pack] ${failures.length} \u4E2A ${provider} \u8D26\u53F7\u4E0D\u53EF\u7528\uFF0C\u5DF2\u8DF3\u8FC7\uFF1A${failures.join("; ")}`
@@ -35928,6 +35940,25 @@ async function readWithIdleTimeout(reader, timeoutMs, label, signal, phase = "ch
 }
 function hasUsableToolName(name2) {
   return typeof name2 === "string" && name2.trim().length > 0;
+}
+function collapseRepeatedToolName(name2) {
+  const trimmed = name2.trim();
+  if (trimmed.length === 0) return name2;
+  for (let len = 1; len <= Math.floor(trimmed.length / 2); len += 1) {
+    if (trimmed.length % len !== 0) continue;
+    const atom = trimmed.slice(0, len);
+    let repeated = true;
+    for (let i = len; i < trimmed.length; i += len) {
+      if (trimmed.slice(i, i + len) !== atom) {
+        repeated = false;
+        break;
+      }
+    }
+    if (repeated) {
+      return atom;
+    }
+  }
+  return name2;
 }
 function resolveEmptyResponseReason(reason, blockCount) {
   if (blockCount > 0 || reason.kind !== "stop") return reason;
@@ -38141,7 +38172,7 @@ var CodeArtsAdapter = class extends LlmAdapter {
             }
             block.callId = callId;
             if (typeof call.function?.name === "string" && call.function.name.length > 0) {
-              block.name = call.function.name;
+              block.name = collapseRepeatedToolName(call.function.name);
             }
             const fragment = call.function?.arguments ?? "";
             block.text += fragment;
@@ -39957,7 +39988,7 @@ var BuddyAdapter = class _BuddyAdapter extends LlmAdapter2 {
             }
             block.callId = callId;
             if (typeof call.function?.name === "string" && call.function.name.length > 0) {
-              block.name = call.function.name;
+              block.name = collapseRepeatedToolName(call.function.name);
             }
             const fragment = call.function?.arguments ?? "";
             block.text += fragment;
@@ -40124,6 +40155,11 @@ function commonPrefix(values) {
 function positiveMaxTokens(value) {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : void 0;
 }
+function isSchemaLikeNode(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const node = value;
+  return "type" in node || "enum" in node || "$ref" in node || "const" in node || "description" in node || "properties" in node || "items" in node || "oneOf" in node || "anyOf" in node || "allOf" in node;
+}
 function sanitizeToolSchema(schema, depth = 0) {
   if (depth > 32) return schema;
   if (schema === null || typeof schema !== "object") return schema;
@@ -40132,6 +40168,26 @@ function sanitizeToolSchema(schema, depth = 0) {
   delete out.$schema;
   delete out.$id;
   if (out.type === void 0 && out.properties === void 0 && out.items === void 0 && out.anyOf === void 0 && out.oneOf === void 0 && out.allOf === void 0 && out.enum === void 0 && out.const === void 0) {
+    const entries = Object.entries(out);
+    const looksLikePropertyMap = depth === 0 && entries.length > 0 && entries.every(([key, value]) => !key.startsWith("$") && isSchemaLikeNode(value));
+    if (looksLikePropertyMap) {
+      const properties = {};
+      const required = [];
+      for (const [key, value] of entries) {
+        const node = value;
+        if (node.required === true) {
+          required.push(key);
+          const { required: _drop, ...rest } = node;
+          properties[key] = rest;
+        } else {
+          properties[key] = node;
+        }
+      }
+      return sanitizeToolSchema(
+        { type: "object", properties, ...required.length > 0 ? { required } : {} },
+        depth
+      );
+    }
     out.type = "object";
   }
   if (out.type === "object" && out.properties === void 0) out.properties = {};
@@ -41341,7 +41397,7 @@ var LobsteraiAdapter = class extends LlmAdapter3 {
             }
             block.callId = callId;
             if (typeof call.function?.name === "string" && call.function.name.length > 0) {
-              block.name = call.function.name;
+              block.name = collapseRepeatedToolName(call.function.name);
             }
             const fragment = call.function?.arguments ?? "";
             block.text += fragment;
@@ -42765,7 +42821,7 @@ async function* consumeOpenAiSse(response, options, config) {
           }
           block.callId = callId;
           if (typeof call.function?.name === "string" && call.function.name.length > 0) {
-            block.name = call.function.name;
+            block.name = collapseRepeatedToolName(call.function.name);
           }
           const fragment = call.function?.arguments ?? "";
           block.text += fragment;
@@ -43411,14 +43467,31 @@ var QoderAdapter = class extends LlmAdapter4 {
   async sendEncrypted(request3, options) {
     const headers = new Headers(request3.headers);
     headers.set("Accept", "text/event-stream");
+    const headerBudgetMs = resolveFirstTokenTimeoutMs4();
+    const headerController = new AbortController();
+    const headerTimer = setTimeout(() => {
+      headerController.abort();
+    }, headerBudgetMs);
+    headerTimer.unref?.();
+    const headerSignal = options.signal === void 0 ? headerController.signal : AbortSignal.any([options.signal, headerController.signal]);
     try {
-      return await this.fetchImpl(request3.url, {
+      const response = await this.fetchImpl(request3.url, {
         method: "POST",
         headers,
         body: request3.body,
-        signal: options.signal
+        signal: headerSignal
       });
+      clearTimeout(headerTimer);
+      return response;
     } catch (error) {
+      clearTimeout(headerTimer);
+      if (headerController.signal.aborted && options.signal?.aborted !== true) {
+        throw new LlmError7(
+          `qoder: \u7B49\u5F85\u54CD\u5E94\u5934\u8D85\u65F6\uFF08${Math.round(headerBudgetMs / 1e3)}s \u5185\u672A\u6536\u5230\u4EFB\u4F55\u54CD\u5E94\u5934\uFF09`,
+          "TIMEOUT",
+          { cause: error }
+        );
+      }
       if (options.signal?.aborted) throw error;
       if (isTransportError4(error)) {
         throw new LlmError7(
@@ -65164,7 +65237,7 @@ async function collectCreditsStatus(accounts, product, deps) {
     try {
       const resolved = await deps.resolve(credentialRef13(entry.credentialRef));
       if (resolved !== void 0) {
-        const credential = JSON.parse(resolved.value);
+        const credential = parseCredentialJson(resolved.value);
         status = await fetchStatus(credential, product);
       }
     } catch (error) {
@@ -65197,7 +65270,7 @@ async function collectClaimResults(accounts, product, deps) {
       if (resolved === void 0) {
         outcome = { kind: "failed", code: -1, message: "\u51ED\u636E\u672A\u914D\u7F6E" };
       } else {
-        const credential = JSON.parse(resolved.value);
+        const credential = parseCredentialJson(resolved.value);
         if (!precheck) {
           outcome = await claim(credential, product, entry);
         } else {
@@ -65242,7 +65315,7 @@ async function collectCreditBalances(accounts, product, deps) {
       if (resolved === void 0) {
         error = "\u51ED\u636E\u672A\u914D\u7F6E";
       } else {
-        const credential = JSON.parse(resolved.value);
+        const credential = parseCredentialJson(resolved.value);
         if (fetchDetailed !== void 0) {
           const detailed = await fetchDetailed(credential, product);
           balance = detailed.balance;
@@ -65455,7 +65528,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
           out.push(account);
           continue;
         }
-        const credential = JSON.parse(resolved.value);
+        const credential = parseCredentialJson(resolved.value);
         const accountName = typeof credential.account_name === "string" && credential.account_name.trim().length > 0 ? credential.account_name.trim() : typeof credential.account_label === "string" && credential.account_label.trim().length > 0 && !/^id:/.test(credential.account_label) && !/^设备/.test(credential.account_label) ? credential.account_label.trim() : void 0;
         const phone = typeof credential.phone === "string" && credential.phone.trim().length > 0 ? credential.phone.trim() : phoneFromUserId(credential.user_id);
         out.push({
@@ -66157,7 +66230,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
         if (entry.provider === ZCODE.id) {
           let parsed;
           try {
-            parsed = JSON.parse(resolved.value);
+            parsed = parseCredentialJson(resolved.value);
           } catch {
             return { ok: true, value: { done: false } };
           }
@@ -66256,7 +66329,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
           return { ok: false, error: { code: "bad-request", message: "\u51ED\u636E\u672A\u914D\u7F6E" } };
         }
         if (req.provider === RACCOON.id) {
-          const credential2 = JSON.parse(resolved.value);
+          const credential2 = parseCredentialJson(resolved.value);
           const status = await raccoon.fetchOnboardingStatus(credential2);
           return {
             ok: true,
@@ -66270,7 +66343,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             }
           };
         }
-        const credential = JSON.parse(resolved.value);
+        const credential = parseCredentialJson(resolved.value);
         const state = await loomy.fetchOnboardingTasks(credential);
         return {
           ok: true,
@@ -66360,7 +66433,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
           return { ok: false, error: { code: "bad-request", message: "\u51ED\u636E\u672A\u914D\u7F6E" } };
         }
         if (req.provider === RACCOON.id) {
-          const credential2 = JSON.parse(resolved.value);
+          const credential2 = parseCredentialJson(resolved.value);
           const outcome = await raccoon.claimLoginReward(credential2);
           if (outcome.kind === "failed") {
             return { ok: false, error: { code: "bad-request", message: outcome.message } };
@@ -66378,7 +66451,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             }
           };
         }
-        const credential = JSON.parse(resolved.value);
+        const credential = parseCredentialJson(resolved.value);
         const result = await loomy.claimOnboardingTasks(credential);
         return {
           ok: true,
@@ -66622,7 +66695,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             }
             let credential;
             try {
-              credential = JSON.parse(resolved.value);
+              credential = parseCredentialJson(resolved.value);
             } catch {
               values.push({
                 accountId: account.id,
@@ -66689,7 +66762,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             } else {
               let credential;
               try {
-                credential = JSON.parse(resolved.value);
+                credential = parseCredentialJson(resolved.value);
               } catch {
                 credential = void 0;
               }
@@ -66779,7 +66852,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             }
             let credential;
             try {
-              credential = JSON.parse(resolved.value);
+              credential = parseCredentialJson(resolved.value);
             } catch {
               values2.push({
                 accountId: account.id,
@@ -66884,7 +66957,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             }
             let credential;
             try {
-              credential = JSON.parse(resolved.value);
+              credential = parseCredentialJson(resolved.value);
             } catch {
               values2.push({
                 accountId: account.id,
@@ -66922,7 +66995,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             }
             let credential;
             try {
-              credential = JSON.parse(resolved.value);
+              credential = parseCredentialJson(resolved.value);
             } catch {
               values2.push({
                 accountId: account.id,
@@ -66958,7 +67031,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             }
             let credential;
             try {
-              credential = JSON.parse(resolved.value);
+              credential = parseCredentialJson(resolved.value);
             } catch {
               values2.push({
                 accountId: account.id,
@@ -66995,7 +67068,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             }
             let credential;
             try {
-              credential = JSON.parse(resolved.value);
+              credential = parseCredentialJson(resolved.value);
             } catch {
               values2.push({
                 accountId: account.id,
@@ -67119,7 +67192,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             }
             let credential;
             try {
-              credential = JSON.parse(resolved.value);
+              credential = parseCredentialJson(resolved.value);
             } catch {
               values2.push({
                 accountId: account.id,
@@ -67195,7 +67268,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
           }
           let credential;
           try {
-            credential = JSON.parse(resolved.value);
+            credential = parseCredentialJson(resolved.value);
           } catch {
             values.push({
               accountId: account.id,
@@ -78546,6 +78619,7 @@ export {
   codeartsContextWindow,
   httpErrorCode as codeartsHttpErrorCode,
   isAuthError as codeartsIsAuthError,
+  collapseRepeatedToolName,
   createChannelFetch,
   createDsmlMarkerNormalizer,
   diffChangedProviders as diffChangedProvidersForTest,
@@ -78563,6 +78637,7 @@ export {
   maybeClaimBonus,
   msUntilNextUtc8Midnight,
   name,
+  parseCredentialJson,
   parseDoubaoCredential,
   parseTraeSSELine,
   parseWindowsProxy,
