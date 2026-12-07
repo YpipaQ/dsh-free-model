@@ -130,6 +130,9 @@ export { ZCODE_INFERENCE_MIN_APP_VERSION, zcodeInferenceAppVersion } from './zco
 export { rewriteTencentContentFingerprints } from './openai-gateway/tencent-fingerprint.js'
 export { findClineModelsDevEntry, stripClineSnapshotSuffix } from './cline-models-dev.js'
 export { httpErrorCodeForZcode } from './zcode-adapter.js'
+// ⚠️ **仅供离线套件**：CodeArts 上下文窗口解析（静态表 + 具名兜底，恒正数）。
+// 省略 `context` 会让界面既没有占用条也没有百分比 —— 这正是被钉住的形态。
+export { codeartsContextWindow } from './llm-adapter.js'
 export { httpErrorCode as codeartsHttpErrorCode, isAuthError as codeartsIsAuthError, CODEARTS_USER_AGENT } from './llm-adapter.js'
 export { maybeClaimBonus } from './officeace-auth.js'
 export { diffChangedProviders as diffChangedProvidersForTest } from './account-pool.js'

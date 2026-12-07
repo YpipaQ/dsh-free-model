@@ -95,13 +95,65 @@ const DEFAULT_MODELS: readonly string[] = [
  *   2026-09 kernel 日志；对齐 deveco-code-rust fb1b4a2）。
  * - 其余模型未公开上下文容量，留 undefined 让后端默认裁剪。
  */
+/**
+ * 上下文窗口查不到时的**具名兜底**（恒有值）。
+ *
+ * ⚠️ 绝不能「查不到就省略 `context`」：DSH 的 `contextPressure` 在
+ * `contextWindow === undefined` 时**不下发**该字段，界面于是既没有上下文占用条、
+ * 也没有百分比 —— 用户看到的就是「这个渠道看不到用了多少上下文」，而其余渠道
+ * 都正常。这正是该缺陷的可见形态（pack 自 3.3.3 起一直在省略）。
+ *
+ * 取 524_288 的理由：本家目录端点**都不下发窗口**（`/v1/model/builtin` 的条目键
+ * 全集里没有任何 context/window/token 类字段），所以静态表是唯一来源；而历史上
+ * 出现过的模型里，除 1M 档与 202_752 档外，openpangu 系稳定在 524_288，
+ * 取它是**中间值**：对 1M 模型偏低（进度条偏保守、压缩偏早），对 202_752 模型
+ * 偏高（偏晚），两侧都不会给出「永远不到 100%」或「一进去就爆表」的荒谬读数。
+ *
+ * 真正的权威值来自 CodeArts Agent IDE 下发的 `limit.context`（见上表的取证），
+ * 无法在本进程内读到 ⇒ 兜底只是**让读数存在**，不是精确值。
+ */
+const CODEARTS_FALLBACK_CONTEXT_WINDOW = 524_288
+
+/**
+ * 模型上下文窗口（最大合并请求+响应 token 数）。
+ *
+ * ⚠️ⓘ **本家目录端点都不下发窗口** —— `snap-access /v1/model/builtin` 的条目键
+ * 全集实测只有 `channel_source, credit, display_enabled, enable, intervals,
+ * model_category, model_desc, model_id, model_name, model_sku, provider,
+ * supports_images, time_slots`（**无任何 context/window/length/token 类字段**）。
+ * 故本表是唯一来源，查不到时走 {@link CODEARTS_FALLBACK_CONTEXT_WINDOW}。
+ *
+ * 取值来自 CodeArts Agent IDE 自己下发的 provider 配置
+ * （`provider["inferhub-provider"].models[*].limit.context`）。
+ */
 const CONTEXT_WINDOWS: ReadonlyMap<string, number> = new Map([
-  ['GLM-5.2', 202752],
+  ['GLM-5.2', 202_752],
+  ['glm-5.3', 1_048_576],
   ['glm-5.3-flash', 1_048_576],
-  ['deepseek-v4-flash', 1048576],
-  ['deepseek-v4-pro', 1048576],
-  ['deepseek-v4.1-flash', 1_000_000],
+  ['glm-5.2-sft-harmony', 202_752],
+  ['openpangu-2.0-flash', 524_288],
+  ['openpangu-2.0-pro', 524_288],
+  ['openpangu-2.1-pro', 524_288],
+  ['deepseek-v4-flash', 1_048_576],
+  ['deepseek-v4-pro', 1_048_576],
+  ['deepseek-v4.1-flash', 1_048_576],
+  // `-1017` 是上游**独立注册**的模型（与 `deepseek-v4.1-flash` 同时下发，
+  // 目录用原始 model_id 当对外 id），但**窗口与老版一致**。
+  // 缺这一行会让它退到 524_288 兜底 ⇒ 分母错 2 倍、压缩阈值偏早。
+  ['deepseek-v4.1-flash-1017', 1_048_576],
+  ['kimi-k3', 1_048_576],
 ])
+
+/**
+ * 取某模型的上下文窗口：**静态表优先、查不到用具名兜底**（恒返回正数）。
+ *
+ * 抽成纯函数是为了让「决定分母」这件事只有一个落点 —— 将来若目录侧也要上报
+ * 窗口，必须共用这里，否则会出现「选择器里显示了、对话里却没有」的分叉。
+ */
+export function codeartsContextWindow(modelId: string): number {
+  const known = CONTEXT_WINDOWS.get(modelId)
+  return known !== undefined && known > 0 ? known : CODEARTS_FALLBACK_CONTEXT_WINDOW
+}
 
 export interface CodeArtsAdapterOptions {
   credentialRef: CredentialRef
@@ -1176,9 +1228,10 @@ export class CodeArtsAdapter extends LlmAdapter {
     await this.ensureRemoteModels()
     const remoteModel = this.remoteModels?.find((m) => m.id === model)
     const name = remoteModel?.name ?? model
-    const contextWindow = CONTEXT_WINDOWS.get(model)
-    const resolved: LlmResolvedModelInfo = { provider, id: model, name }
-    if (contextWindow !== undefined) resolved.context = { contextWindow }
+    const contextWindow = codeartsContextWindow(model)
+    // ⚠️ **恒下发** `context`：省略它会让界面既没有上下文占用条也没有百分比
+    //（见 `CODEARTS_FALLBACK_CONTEXT_WINDOW`）。这里不用 `if (… !== undefined)`。
+    const resolved: LlmResolvedModelInfo = { provider, id: model, name, context: { contextWindow } }
     // 思考开关（实测，2026-09-29）：本网关**唯一**真正生效的思考控制是
     // 顶层 `thinking.type`。`reasoning_effort`（含 low/high/none/minimal）与
     // 嵌套 `reasoning.effort` 都被服务端接受但**完全无效果**（判据为服务端

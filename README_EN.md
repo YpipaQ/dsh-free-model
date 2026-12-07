@@ -115,7 +115,7 @@ whose check-in has a cost (ZCode, Doubao) are excluded and are never attempted i
 
 Sizes: `src/` went from **58 modules to 5** (`store/key/chan-relay/egress/trust`), the host `index.js`
 from **2343 to 684 lines**, the browser half `client.js` from **5992 to 2595 lines**, and the offline
-suites from 45 to **34**. Every `animation` and `@keyframes` rule is gone as well.
+suites from 45 to **35**. Every `animation` and `@keyframes` rule is gone as well.
 
 ## DSH version compatibility
 
@@ -186,7 +186,7 @@ the browser half talks to it over the shell's `connection` RPC (`usage.tokenLedg
 ## Tests
 
 ```bash
-npm test                            # 34 offline suites: no network, no quota
+npm test                            # 35 offline suites: no network, no quota
 node scripts/host-smoke-test.mjs     # the host HTTP surface only
 node scripts/client-lint.mjs         # the browser half only (dictionary keys, CSS reachability)
 ```
@@ -219,6 +219,7 @@ node scripts/client-lint.mjs         # the browser half only (dictionary keys, C
 | `channel-fingerprint` | Tencent content-fingerprint rewriting: missing the assistant-body case means a poisoned history replays every turn — the session is dead **and switching to any other Tencent model does not help**; the allowlist is exactly buddy/workbuddy; benign text is left intact |
 | `channel-trae-cache-usage` | TRAE's SOLO `token_usage` → DSH `TokenUsage`: the cached share must be read and reduced exclusively (`prompt_tokens` includes cache, unlike Anthropic), and the three states (not reported / explicit zero / hit) must not collapse |
 | `channel-cache-key` | The prefix-cache bucket key must come from `options.sessionId` **per request**. Freezing it into an instance constant makes the whole process share one random key (measured: hy4std 24% across concurrent sessions vs 98% for a single-session model); also covers CodeArts queue-status queries using the same session identity |
+| `channel-codearts-context` | CodeArts context window must be **always present**: omitting `context` when the table misses leaves the UI with neither a context bar nor used-% (date-suffixed models are not in the static table — which is what triggers it); also pins that the lookup does not case-fold |
 
 The other 37 of upstream's 45 suites tested lanes this fork deletes. The suites run **from a checkout
 only** — the npm package does not ship `scripts/`.

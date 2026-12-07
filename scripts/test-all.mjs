@@ -91,6 +91,9 @@ const suites = [
   // 前缀缓存分桶键必须逐请求取 `options.sessionId`（实例常量会让全进程共用一个
   // 随机 key，多会话互相逐出缓存 ⇒ hy4std 实测只 24.4% 命中）。
   ['channel-cache-key', 'channel-cache-key-test.mjs', []],
+  // CodeArts 上下文窗口必须恒有值：查不到就省略 `context` 会让界面既无占用条
+  // 也无「已用 N%」（带日期后缀的模型不在静态表里，正是现场形态）。
+  ['channel-codearts-context', 'channel-codearts-context-test.mjs', []],
   // ZCode：system 数组恒 3 块（第 4 块 ⇒ 405+3012），调用方 system 走 messages。
   ['channel-zcode-system-blocks', 'channel-zcode-system-blocks-test.mjs', []],
   // ZCode 405 恒不可重试（归 SERVER 会让 harness 白重试 5 轮并累积账号冷却惩罚）。
