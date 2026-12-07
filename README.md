@@ -210,7 +210,7 @@ node scripts/client-lint.mjs         # 只跑浏览器半身（字典键一一�
 | `channel-cache-key` | 前缀缓存分桶键必须**逐请求**取 `options.sessionId`。实例常量化会让全进程共用一个随机 key（实测多会话下 hy4std 只 24%，而单会话的 deepseek 为 98%）；另含 CodeArts 队列状态查询必须用同一会话标识 |
 | `channel-codearts-context` | CodeArts 上下文窗口必须**恒有值**：查不到就省略 `context` ⇒ 界面既无上下文占用条也无「已用 N%」（带日期后缀的模型不在静态表里，正是该缺陷的触发条件）；另钉住「查表不做大小写归一」 |
 | `channel-upstream-followup` | 上游四条缺口的钉子：minimax 余额 `page_size` 必须是 100（1000 被上游 400 拒，回退后只算 20 个包）且带参数失败必须回退裸请求；trae 请求体必须带 `session_id`（缺则促销模型恒 `2001`）、`tools.parameters` 根级恒为 `object`（否则 `4027`）；codearts DPoP `iat` 回退 60s（否则本机时钟偏快即 `STS5.1804`）；buddy `refreshAll` 不得按池内 `refreshable` 跳过（单向门 ⇒ 误标后永不续期） |
-| `channel-upstream-batch2` | 病理重复工具名归一（`GrepGrepGrep` → `Grep`，报障直接点名 codearts）且正常名逐字节不变；DSH authoring 裸属性表不得被补成空 `properties`（否则参数静默丢失，「响的变哑的」）；凭据含裸控制字符必须能解析且不吞字符（否则整个账号被静默跳过）；qoder 响应头阶段必须有独立预算（否则「重试后无限深度求索中」）|
+| `channel-upstream-batch2` | 病理重复工具名归一（`GrepGrepGrep` → `Grep`；该形态在 codearts 等渠道实测出现）且正常名逐字节不变；DSH authoring 裸属性表不得被补成空 `properties`（否则参数静默丢失，「响的变哑的」）；凭据含裸控制字符必须能解析且不吞字符（否则整个账号被静默跳过）；qoder 响应头阶段必须有独立预算（否则「重试后无限深度求索中」）|
 
 上游的 45 个套件里，其余的都在测被删掉的车道，已一并移除。测试**只在仓库里跑**（npm 包不含 `scripts/`）。
 
