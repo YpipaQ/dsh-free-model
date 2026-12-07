@@ -1136,7 +1136,10 @@ export class TraeAdapter extends LlmAdapter {
     // 一次性完成 OpenAI → SOLO 转换（含 messages 规范化、tools 序列化、
     // tool_choice 归一化、config_name 注入），并**按模型路由通道** ——
     // 同一模型只在列出它的通道里可调用（发错通道会得到流内 4001）。
-    const bodyObj = transformToSOLOBody(openaiBody, undefined, this.channelFor(options.model))
+    // ⚠️ 第四参传 DSH 的会话 id：上游促销模型要求**请求体**带 `session_id`
+    //（缺则恒定 `2001`，见 `transformToSOLOBody`）。同一会话内保持连续，
+    // 而不是每次随机 —— 与 `prompt_cache_key` 取同一个来源。
+    const bodyObj = transformToSOLOBody(openaiBody, undefined, this.channelFor(options.model), options.sessionId)
 
     const body = JSON.stringify(bodyObj)
 

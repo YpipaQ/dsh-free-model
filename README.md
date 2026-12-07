@@ -106,7 +106,7 @@ dsh plugin --profile web add dsh-our-free-model         # 回滚到上游 2.1.0
 | `packages/standalone/`（独立 Web 产品）、`worker/`（EAC 的 Cloudflare 授权网关）、`feed/` + `catalog/`（公告源与发布清单） | 三块卫星全部 `import` 被删车道，留着就是一套永远跑不起来的代码。 |
 
 规模变化：`src/` 从 **58 个模块 → 5 个**（`store/key/chan-relay/egress/trust`），宿主 `index.js` 从
-**2343 行 → 684 行**，浏览器半身 `client.js` 从 **5992 行 → 2595 行**，离线测试从 45 个套件 → **35 个**。
+**2343 行 → 684 行**，浏览器半身 `client.js` 从 **5992 行 → 2595 行**，离线测试从 45 个套件 → **36 个**。
 界面里所有 `animation` 与 `@keyframes` 也已删除。
 
 ## DSH 版本兼容
@@ -175,7 +175,7 @@ POST /chan-gateway/rotate  轮换中继密钥
 ## 测试
 
 ```bash
-npm test                            # 35 个离线套件，无需网络、不花额度
+npm test                            # 36 个离线套件，无需网络、不花额度
 node scripts/host-smoke-test.mjs     # 只跑宿主 HTTP 面
 node scripts/client-lint.mjs         # 只跑浏览器半身（字典键一一对应 + CSS 规则可达）
 ```
@@ -209,6 +209,7 @@ node scripts/client-lint.mjs         # 只跑浏览器半身（字典键一一�
 | `channel-trae-cache-usage` | TRAE 的 SOLO `token_usage` → DSH `TokenUsage`：缓存命中必须被读出并做互斥减法（`prompt_tokens` 含缓存，与 Anthropic 相反），且「未上报 / 明确 0 / 命中」三态不得折叠 |
 | `channel-cache-key` | 前缀缓存分桶键必须**逐请求**取 `options.sessionId`。实例常量化会让全进程共用一个随机 key（实测多会话下 hy4std 只 24%，而单会话的 deepseek 为 98%）；另含 CodeArts 队列状态查询必须用同一会话标识 |
 | `channel-codearts-context` | CodeArts 上下文窗口必须**恒有值**：查不到就省略 `context` ⇒ 界面既无上下文占用条也无「已用 N%」（带日期后缀的模型不在静态表里，正是该缺陷的触发条件）；另钉住「查表不做大小写归一」 |
+| `channel-upstream-followup` | 上游四条缺口的钉子：minimax 余额 `page_size` 必须是 100（1000 被上游 400 拒，回退后只算 20 个包）且带参数失败必须回退裸请求；trae 请求体必须带 `session_id`（缺则促销模型恒 `2001`）、`tools.parameters` 根级恒为 `object`（否则 `4027`）；codearts DPoP `iat` 回退 60s（否则本机时钟偏快即 `STS5.1804`）；buddy `refreshAll` 不得按池内 `refreshable` 跳过（单向门 ⇒ 误标后永不续期） |
 
 上游的 45 个套件里，其余的都在测被删掉的车道，已一并移除。测试**只在仓库里跑**（npm 包不含 `scripts/`）。
 

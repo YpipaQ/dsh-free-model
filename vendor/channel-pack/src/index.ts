@@ -133,6 +133,8 @@ export { httpErrorCodeForZcode } from './zcode-adapter.js'
 // ⚠️ **仅供离线套件**：CodeArts 上下文窗口解析（静态表 + 具名兜底，恒正数）。
 // 省略 `context` 会让界面既没有占用条也没有百分比 —— 这正是被钉住的形态。
 export { codeartsContextWindow } from './llm-adapter.js'
+// ⚠️ **仅供离线套件**：DPoP 签发（`iat` 必须回退 60s，否则本机时钟偏快即 STS5.1804）。
+export { signDpopJws, generateDpopKeyPair } from './oauth.js'
 export { httpErrorCode as codeartsHttpErrorCode, isAuthError as codeartsIsAuthError, CODEARTS_USER_AGENT } from './llm-adapter.js'
 export { maybeClaimBonus } from './officeace-auth.js'
 export { diffChangedProviders as diffChangedProvidersForTest } from './account-pool.js'

@@ -34,8 +34,9 @@
  *   大小写不敏感匹配等逻辑。
  */
 
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
+import { sanitizeToolSchema } from './buddy-adapter.js'
 import { jwtExpiresAtMs } from './buddy.js'
 import { readCacheTokenCount } from './cache-token-count.js'
 import { TRAE_CHANNELS, type TraeProduct } from './trae-product.js'
@@ -1548,12 +1549,33 @@ export function transformToSOLOBody(
   openaiBody: Record<string, unknown>,
   modelMapping?: string,
   channel?: string,
+  sessionId?: string,
 ): Record<string, unknown> {
   const body: Record<string, unknown> = {
     ...openaiBody,
     stream: true,
     function: channel !== undefined && channel.length > 0 ? channel : TRAE_FUNCTION,
   }
+
+  /**
+   * ⚠️⚠️ **`session_id` 必须出现在请求体里**（上游 GitHub #218 ①）。
+   *
+   * 上游对**零费率新用户促销模型**（`_contact_config.new_user_promo.enable`）
+   * 要求 body 带 `session_id`，否则对**每个 function** 恒定回
+   * `{"code":2001,"message":"missing new user promo request identity"}`，**永不自愈**。
+   *
+   * ⚠️ 本仓库一直只把它放在**请求头** `Vscode-Sessionid` —— 头是头、上游读的是
+   * **body**，两者不互相替代 ⇒ 这条一直是坏的。而网页端能用，用户只会觉得
+   * 「插件坏了」。
+   *
+   * 优先级：**调用方 body 已有 > `sessionId`（DSH 会话 id）> `randomUUID()`**。
+   * 用 DSH 的会话 id 而不是每次随机，能让同一会话在促销模型上保持连续 ——
+   * 与 `prompt_cache_key` 取同一个来源，两处语义一致。
+   */
+  const supplied = typeof body.session_id === 'string' && body.session_id.trim().length > 0
+    ? body.session_id
+    : (typeof sessionId === 'string' && sessionId.trim().length > 0 ? sessionId : undefined)
+  body.session_id = supplied !== undefined ? supplied : randomUUID()
 
   // ── messages 转换 ──
   const msgs = body.messages
@@ -1687,6 +1709,32 @@ function normalizeToolChoice(body: Record<string, unknown>): void {
  * SOLO 上游要求 parameters 是 string 类型，OpenAI 标准是 object，
  * 因此须把 parameters 对象序列化为 JSON 字符串。
  */
+/**
+ * ★ **把根级 schema 强制成 `type:'object'`**（上游 GitHub #218 ②）。
+ *
+ * 为什么不能只靠 `sanitizeToolSchema`：那份的判据是「**没有任何约束关键字**才补
+ * `type:'object'`」—— 那是给 buddy 用的（它的上游能接受非 object 根级）。而 trae
+ * 的上游**只接受 object 根级**，于是这两类会漏过去并被 `4027` 拒：
+ *
+ * | 入参 | sanitize 结果 | trae 上游 |
+ * |---|---|---|
+ * | `{properties:{x}}`（有约束关键字、无 type）| 原样（不补 type）| ❌ 4027 |
+ * | `{type:'array'}` | 补 `items`，仍是 array | ❌ 4027 |
+ *
+ * ⇒ 这里再做一层**根级归一**，并刻意保留 `properties` / `required`
+ *（「兜底」不能把调用方给的参数定义静默丢掉，否则模型看到的是无参数工具）。
+ */
+function forceObjectSchema(schema: Record<string, unknown>): Record<string, unknown> {
+  if (schema.type === 'object') {
+    return schema.properties === undefined ? { ...schema, properties: {} } : schema
+  }
+  const hasShape = schema.properties !== undefined || schema.required !== undefined
+  return hasShape
+    ? { ...schema, type: 'object', ...schema.properties === undefined ? { properties: {} } : {} }
+    // 其余（含 `type:'array'` / 标量根级）：根级本来就该是 object，归成空 object schema
+    : { type: 'object', properties: {} }
+}
+
 function normalizeTools(body: Record<string, unknown>): void {
   const raw = body.tools
   if (!Array.isArray(raw) || raw.length === 0) return
@@ -1697,10 +1745,24 @@ function normalizeTools(body: Record<string, unknown>): void {
     const t = item as Record<string, unknown>
     const fn = t.function as Record<string, unknown> | undefined
     if (fn === undefined) continue
-    const params = fn.parameters
-    if (typeof params === 'object' && params !== null) {
-      fn.parameters = JSON.stringify(params)
-    }
+    /**
+     * ⚠️⚠️ **必须保证 `parameters` 是 `type:'object'` 的 JSON Schema**（#218 ②）。
+     *
+     * 原实现只做 `JSON.stringify`，于是这几种形态都被上游 `4027` 拒
+     *（`tools.N.function.parameters must be a JSON Schema of type object`）：
+     * 无 `parameters`（字段缺失）/ `{}` 无 `type` / 缺 `type` 但有 `properties` /
+     * `type:'array'`。
+     *
+     * ⚠️ 这个错误**藏在流内、HTTP 是 200** —— 只看状态码会误判成「成功但没内容」。
+     * ⚠️ 报错里的 `tools.22` **不代表第 22 个工具**，只是问题工具恰好排第 22 位。
+     *
+     * ⇒ **复用** `buddy-adapter` 的 `sanitizeToolSchema`（已导出，覆盖递归子 schema
+     * 与 `pattern` 的 `\0` 转义），不在这里写第二份；再叠一层根级 object 归一。
+     */
+    const rawParams = typeof fn.parameters === 'object' && fn.parameters !== null && !Array.isArray(fn.parameters)
+      ? fn.parameters as Record<string, unknown>
+      : { type: 'object', properties: {} }
+    fn.parameters = JSON.stringify(forceObjectSchema(sanitizeToolSchema(rawParams) as Record<string, unknown>))
     out.push(t)
   }
   if (out.length > 0) {

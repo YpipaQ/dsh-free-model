@@ -94,6 +94,9 @@ const suites = [
   // CodeArts 上下文窗口必须恒有值：查不到就省略 `context` 会让界面既无占用条
   // 也无「已用 N%」（带日期后缀的模型不在静态表里，正是现场形态）。
   ['channel-codearts-context', 'channel-codearts-context-test.mjs', []],
+  // 上游四条缺口：minimax page_size+回退 / trae session_id+根级 object /
+  // codearts DPoP iat 回退 / buddy 续期单向门。每条都有变异验证。
+  ['channel-upstream-followup', 'channel-upstream-followup-test.mjs', []],
   // ZCode：system 数组恒 3 块（第 4 块 ⇒ 405+3012），调用方 system 走 messages。
   ['channel-zcode-system-blocks', 'channel-zcode-system-blocks-test.mjs', []],
   // ZCode 405 恒不可重试（归 SERVER 会让 harness 白重试 5 轮并累积账号冷却惩罚）。

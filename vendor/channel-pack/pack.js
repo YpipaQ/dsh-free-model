@@ -869,7 +869,9 @@ async function signDpopJws(keyPair, htm, htu) {
   const payload = {
     htm,
     htu,
-    iat: Math.floor(Date.now() / 1e3),
+    // ⚠️ **必须回退**（见 DPOP_IAT_SKEW_BACKOFF_SECONDS）：本机时钟偏快会让 `iat`
+    // 落在服务器「未来」，STS 直接以 `STS5.1804 DPoP proof issued in the future` 拒绝。
+    iat: Math.floor(Date.now() / 1e3) - DPOP_IAT_SKEW_BACKOFF_SECONDS,
     jti: randomBytes(32).toString("hex")
   };
   return new SignJWT(payload).setProtectedHeader({ alg: "ES256", typ: "dpop+jwt", jwk: keyPair.publicKeyJwk }).sign(key);
@@ -941,7 +943,7 @@ function keyPairFromStoredJwk(jwk) {
     publicKeyJwk: { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }
   };
 }
-var CLIENT_ID, REDIRECT_PATH, STS_TOKEN_ENDPOINT, TOKEN_TIMEOUT_MS, GRANT_AUTHORIZATION_CODE, GRANT_REFRESH_TOKEN, RefreshTokenExpiredError;
+var CLIENT_ID, REDIRECT_PATH, STS_TOKEN_ENDPOINT, TOKEN_TIMEOUT_MS, GRANT_AUTHORIZATION_CODE, GRANT_REFRESH_TOKEN, DPOP_IAT_SKEW_BACKOFF_SECONDS, RefreshTokenExpiredError;
 var init_oauth = __esm({
   "vendor/channel-pack/src/oauth.ts"() {
     "use strict";
@@ -952,6 +954,7 @@ var init_oauth = __esm({
     TOKEN_TIMEOUT_MS = 6e4;
     GRANT_AUTHORIZATION_CODE = "authorization_code";
     GRANT_REFRESH_TOKEN = "refresh_token";
+    DPOP_IAT_SKEW_BACKOFF_SECONDS = 60;
     RefreshTokenExpiredError = class extends Error {
       constructor(message2) {
         super(message2);
@@ -43539,7 +43542,7 @@ function canonicalReasoningEffortFor(effort) {
 }
 
 // vendor/channel-pack/src/trae.ts
-import { createHash as createHash4 } from "node:crypto";
+import { createHash as createHash4, randomUUID as randomUUID3 } from "node:crypto";
 
 // vendor/channel-pack/src/cache-token-count.ts
 function readCacheTokenCount(value) {
@@ -44156,12 +44159,14 @@ function traeMaxModeFields(maxContext, outputMax) {
     max_tokens: outputMax !== void 0 && outputMax > 0 ? outputMax : TRAE_MAX_OUTPUT_TOKENS
   };
 }
-function transformToSOLOBody(openaiBody, modelMapping, channel) {
+function transformToSOLOBody(openaiBody, modelMapping, channel, sessionId) {
   const body = {
     ...openaiBody,
     stream: true,
     function: channel !== void 0 && channel.length > 0 ? channel : TRAE_FUNCTION
   };
+  const supplied = typeof body.session_id === "string" && body.session_id.trim().length > 0 ? body.session_id : typeof sessionId === "string" && sessionId.trim().length > 0 ? sessionId : void 0;
+  body.session_id = supplied !== void 0 ? supplied : randomUUID3();
   const msgs = body.messages;
   if (Array.isArray(msgs)) {
     body.messages = msgs.map((msg) => transformSOLOMessage(msg));
@@ -44250,6 +44255,13 @@ function normalizeToolChoice(body) {
   }
   delete body.tool_choice;
 }
+function forceObjectSchema(schema) {
+  if (schema.type === "object") {
+    return schema.properties === void 0 ? { ...schema, properties: {} } : schema;
+  }
+  const hasShape = schema.properties !== void 0 || schema.required !== void 0;
+  return hasShape ? { ...schema, type: "object", ...schema.properties === void 0 ? { properties: {} } : {} } : { type: "object", properties: {} };
+}
 function normalizeTools(body) {
   const raw = body.tools;
   if (!Array.isArray(raw) || raw.length === 0) return;
@@ -44259,10 +44271,8 @@ function normalizeTools(body) {
     const t = item;
     const fn = t.function;
     if (fn === void 0) continue;
-    const params = fn.parameters;
-    if (typeof params === "object" && params !== null) {
-      fn.parameters = JSON.stringify(params);
-    }
+    const rawParams = typeof fn.parameters === "object" && fn.parameters !== null && !Array.isArray(fn.parameters) ? fn.parameters : { type: "object", properties: {} };
+    fn.parameters = JSON.stringify(forceObjectSchema(sanitizeToolSchema(rawParams)));
     out.push(t);
   }
   if (out.length > 0) {
@@ -44954,7 +44964,7 @@ var TraeAdapter = class extends LlmAdapter5 {
         ...wireMessages
       ];
     }
-    const bodyObj = transformToSOLOBody(openaiBody, void 0, this.channelFor(options.model));
+    const bodyObj = transformToSOLOBody(openaiBody, void 0, this.channelFor(options.model), options.sessionId);
     const body = JSON.stringify(bodyObj);
     let response = await this.send(credential, body, options);
     if (!response.ok && (response.status === 401 || response.status === 403)) {
@@ -48810,7 +48820,6 @@ var BuddyAuth = class extends Service2 {
   async refreshAll(pool) {
     const accounts = await pool.listAccounts(this.product.id);
     for (const entry of accounts) {
-      if (!entry.refreshable) continue;
       try {
         const ref = credentialRef3(entry.credentialRef);
         const resolved = await this.ctx.credentials.resolve(ref);
@@ -48822,6 +48831,15 @@ var BuddyAuth = class extends Service2 {
         if (!credential || !isRefreshable(credential)) {
           await pool.updateAccount(entry.id, { refreshable: false });
           continue;
+        }
+        if (!entry.refreshable) {
+          try {
+            await pool.updateAccount(entry.id, { refreshable: true });
+            this.ctx.logger?.warn?.(
+              `[${this.product.id}] [refreshable-healed] \u8D26\u53F7 ${entry.id} \u7684\u51ED\u636E\u6750\u6599\u5B8C\u597D\uFF08\u542B refresh_token\uFF09\uFF0C\u5DF2\u628A\u6C60\u5185 refreshable \u7531 false \u6539\u56DE true \u5E76\u7EE7\u7EED\u7EED\u671F\u3002`
+            );
+          } catch {
+          }
         }
         await refreshAccountWithReconcile({
           pool,
@@ -48954,9 +48972,9 @@ import { credentialRef as credentialRef4 } from "@deepseek-ai/dsh-credentials";
 
 // vendor/channel-pack/src/lobsterai-oauth.ts
 import { createServer as createServer2 } from "node:http";
-import { randomUUID as randomUUID3 } from "node:crypto";
+import { randomUUID as randomUUID4 } from "node:crypto";
 function createLobsteraiLoginSession(nowMs = Date.now()) {
-  return { uuid: randomUUID3(), firstKeyfrom: String(nowMs) };
+  return { uuid: randomUUID4(), firstKeyfrom: String(nowMs) };
 }
 function buildLobsteraiLoginUrl(port, state, product) {
   const redirectUri = `http://127.0.0.1:${port}${LOBSTERAI_CALLBACK_PATH}`;
@@ -49025,7 +49043,7 @@ async function startLobsteraiLoginFlow(options) {
   const fetcher = options.fetcher ?? fetch;
   const { product, clientVersion } = options;
   const session = createLobsteraiLoginSession();
-  const state = randomUUID3();
+  const state = randomUUID4();
   let resolveResult;
   let rejectResult;
   const result = new Promise((resolve2, reject) => {
@@ -51600,10 +51618,10 @@ import { Service as Service7 } from "@deepseek-ai/cordis";
 import { credentialRef as credentialRef8 } from "@deepseek-ai/dsh-credentials";
 
 // vendor/channel-pack/src/loomy-oauth.ts
-import { randomUUID as randomUUID5 } from "node:crypto";
+import { randomUUID as randomUUID6 } from "node:crypto";
 
 // vendor/channel-pack/src/loomy-sign.ts
-import { createHash as createHash5, createHmac, randomUUID as randomUUID4 } from "node:crypto";
+import { createHash as createHash5, createHmac, randomUUID as randomUUID5 } from "node:crypto";
 function loomyContentMd5(body) {
   if (body.length === 0) return "";
   return createHash5("md5").update(body, "utf8").digest("base64");
@@ -51645,7 +51663,7 @@ function buildLoomySigningString(options) {
 }
 function loomyAuthHeaders(options) {
   const date = (/* @__PURE__ */ new Date()).toUTCString();
-  const nonce = randomUUID4();
+  const nonce = randomUUID5();
   const contentType = options.contentType ?? "application/json";
   const body = options.body ?? "";
   const stringToSign = buildLoomySigningString({ ...options, contentType, body, date, nonce });
@@ -51673,7 +51691,7 @@ function buildLoomyAccountBody(product, param) {
       devid: "web",
       // ⚠️ 硬编码 macOS：客户端在 Windows 上发的也是这个值，照抄不要改。
       ua: "Loomy|Desktop|Electron|macOS",
-      traceid: randomUUID5().replace(/-/g, "")
+      traceid: randomUUID6().replace(/-/g, "")
     },
     param
   };
@@ -51806,7 +51824,7 @@ async function bindLoomySkip(rcode, product, fetcher = fetch) {
 
 // vendor/channel-pack/src/loomy-wechat-login.ts
 import { createServer as createServer4 } from "node:http";
-import { randomUUID as randomUUID6 } from "node:crypto";
+import { randomUUID as randomUUID7 } from "node:crypto";
 
 // vendor/channel-pack/src/loomy-wechat.ts
 var LOOMY_WECHAT_APP_ID = "wx18d60be432287cf8";
@@ -51960,7 +51978,7 @@ async function startLoomyWechatLoginFlow(options) {
     settled = true;
     rejectResult(error);
   };
-  state.uuid = await fetchLoomyWechatUuid(randomUUID6(), fetcher);
+  state.uuid = await fetchLoomyWechatUuid(randomUUID7(), fetcher);
   const server = createServer4((request3, response) => {
     void handleRequest(request3, response, {
       state,
@@ -56323,7 +56341,7 @@ function buildCarrierPageHtml(config) {
 }
 
 // vendor/channel-pack/src/zcode-login.ts
-import { randomBytes as randomBytes6, randomUUID as randomUUID7 } from "node:crypto";
+import { randomBytes as randomBytes6, randomUUID as randomUUID8 } from "node:crypto";
 var ZCODE_ORIGIN = "https://zcode.z.ai";
 var ZCODE_OAUTH_CLI_INIT_URL = `${ZCODE_ORIGIN}/api/v1/oauth/cli/init`;
 var zcodeOauthCliPollUrl = (flowId) => `${ZCODE_ORIGIN}/api/v1/oauth/cli/poll/${encodeURIComponent(flowId)}`;
@@ -56339,7 +56357,7 @@ function generateFlowSecret() {
   return randomBytes6(32).toString("hex");
 }
 function generateDeviceMid() {
-  return randomUUID7();
+  return randomUUID8();
 }
 async function startZcodeLogin(fetchImpl = fetch, options = {}) {
   const flowSecret = generateFlowSecret();
@@ -60678,8 +60696,12 @@ async function claimMinimaxDailyCheckin(credential, fetcher = fetch, product = M
   };
 }
 async function fetchMinimaxCreditBalance(credential, fetcher = fetch, product = MINIMAX) {
-  const url = `${product.apiHost}${MINIMAX_CREDIT_DETAILS_PATH}?page_size=1000`;
-  const result = await requestEnvelope(url, credential, { method: "GET" }, fetcher);
+  const bareUrl = `${product.apiHost}${MINIMAX_CREDIT_DETAILS_PATH}`;
+  const sizedUrl = `${bareUrl}?page_size=100`;
+  let result = await requestEnvelope(sizedUrl, credential, { method: "GET" }, fetcher);
+  if (!result.ok) {
+    result = await requestEnvelope(bareUrl, credential, { method: "GET" }, fetcher);
+  }
   if (!result.ok) return null;
   const data = unwrapEnvelopeData(result.payload);
   const details = Array.isArray(data.details) ? data.details : void 0;
@@ -62077,7 +62099,7 @@ async function fetchClineUsageLimits(credential, product, fetcher = fetch, optio
 }
 
 // vendor/channel-pack/src/lobsterai-credits.ts
-import { randomUUID as randomUUID8 } from "node:crypto";
+import { randomUUID as randomUUID9 } from "node:crypto";
 var LOBSTERAI_ACTIVITY_SLOT_PATH = "/api/client-activities/slot";
 var LOBSTERAI_ACTIVITY_CONTEXT_PATH = "/api/client-activities";
 var LOBSTERAI_PROFILE_SUMMARY_PATH = "/api/user/profile-summary";
@@ -62190,7 +62212,7 @@ async function claimLobsteraiDailyCheckin(credential, product, clientVersion, fe
     body: JSON.stringify({
       configRevision: slot2.configRevision,
       // 客户端幂等键（对齐 sigin.py:63 的 uuid4）：服务端据此去重。
-      idempotencyKey: randomUUID8(),
+      idempotencyKey: randomUUID9(),
       payload: {}
     })
   });
@@ -67905,7 +67927,7 @@ function reply(rpcId, result) {
 
 // vendor/channel-pack/src/openai-gateway/server.ts
 import { createServer as createServer7 } from "node:http";
-import { randomUUID as randomUUID12 } from "node:crypto";
+import { randomUUID as randomUUID13 } from "node:crypto";
 import { homedir as homedir4 } from "node:os";
 import { join as join9 } from "node:path";
 
@@ -67948,7 +67970,7 @@ function loadOrCreateApiKey(home, env = process.env) {
 }
 
 // vendor/channel-pack/src/openai-gateway/messages.ts
-import { randomUUID as randomUUID9 } from "node:crypto";
+import { randomUUID as randomUUID10 } from "node:crypto";
 import { ReasoningEffortId as ReasoningEffortId12 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/openai-gateway/images.ts
@@ -68141,7 +68163,7 @@ function textFromContent(content) {
   }).join("");
 }
 function createGatewayMessage(role, content, source) {
-  return { id: randomUUID9(), role, content, source };
+  return { id: randomUUID10(), role, content, source };
 }
 function convertToolCalls(raw) {
   if (!Array.isArray(raw)) throw new OpenAiGatewayError("assistant.tool_calls must be an array");
@@ -68301,11 +68323,11 @@ function findCaseInsensitiveSuggestion(requested, catalog) {
 }
 
 // vendor/channel-pack/src/openai-gateway/responses.ts
-import { createHash as createHash7, randomUUID as randomUUID11 } from "node:crypto";
+import { createHash as createHash7, randomUUID as randomUUID12 } from "node:crypto";
 import { ReasoningEffortId as ReasoningEffortId13 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/openai-gateway/stream.ts
-import { randomUUID as randomUUID10 } from "node:crypto";
+import { randomUUID as randomUUID11 } from "node:crypto";
 
 // vendor/channel-pack/src/openai-gateway/usage.ts
 function count(value) {
@@ -68440,7 +68462,7 @@ function consumeChunk(state, chunk) {
       return void 0;
   }
 }
-async function* toOpenAiSse(chunks, requestId = `chatcmpl-${randomUUID10()}`, model, suggest) {
+async function* toOpenAiSse(chunks, requestId = `chatcmpl-${randomUUID11()}`, model, suggest) {
   const state = { content: "", reasoning: "", tools: /* @__PURE__ */ new Map() };
   try {
     for await (const chunk of chunks) {
@@ -68495,7 +68517,7 @@ async function* toOpenAiSse(chunks, requestId = `chatcmpl-${randomUUID10()}`, mo
     yield "data: [DONE]\n\n";
   }
 }
-async function collectOpenAiCompletion(chunks, requestId = `chatcmpl-${randomUUID10()}`, model, suggest) {
+async function collectOpenAiCompletion(chunks, requestId = `chatcmpl-${randomUUID11()}`, model, suggest) {
   const state = { content: "", reasoning: "", tools: /* @__PURE__ */ new Map() };
   try {
     for await (const chunk of chunks) {
@@ -68832,7 +68854,7 @@ async function toResponsesGenerateOptions(body, signal, reasoningEffortOverride,
   };
 }
 function hexId() {
-  return randomUUID11().replaceAll("-", "");
+  return randomUUID12().replaceAll("-", "");
 }
 function itemId(kind) {
   if (kind === "reasoning") return `rs_${hexId()}`;
@@ -69503,7 +69525,7 @@ function createOpenAiGateway(options) {
       });
       const stream = options.llm.stream(markGatewayChannel(generate));
       const fullId = `${route.provider}/${route.model}`;
-      const responseId = `resp_${randomUUID12().replaceAll("-", "")}`;
+      const responseId = `resp_${randomUUID13().replaceAll("-", "")}`;
       if (body.stream === true) {
         writeSseHead(response);
         for await (const event of toResponsesSse(stream, responseId, fullId, body, makeSuggestion(fullId))) {
@@ -72083,7 +72105,7 @@ import { Service as Service12 } from "@deepseek-ai/cordis";
 import { credentialRef as credentialRef16 } from "@deepseek-ai/dsh-credentials";
 
 // vendor/channel-pack/src/accio.ts
-import { createHash as createHash9, randomBytes as randomBytes14, randomUUID as randomUUID13 } from "node:crypto";
+import { createHash as createHash9, randomBytes as randomBytes14, randomUUID as randomUUID14 } from "node:crypto";
 function accioExpiresAtMs(raw) {
   const n = typeof raw === "number" ? raw : Number(raw);
   if (!Number.isFinite(n) || n <= 0) return void 0;
@@ -72101,7 +72123,7 @@ function isAccioRefreshable(credential) {
   return typeof credential?.refresh_token === "string" && credential.refresh_token !== "";
 }
 function accioRequestId() {
-  return `req-${Date.now()}-${randomUUID13().slice(0, 8)}`;
+  return `req-${Date.now()}-${randomUUID14().slice(0, 8)}`;
 }
 function accioSgK(requestId) {
   return createHash9("md5").update(requestId, "utf8").digest("hex");
@@ -74299,7 +74321,7 @@ function registerAccioLlm(ctx, options) {
 import { LlmAdapter as LlmAdapter13, LlmError as LlmError21 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/doubao-upstream.ts
-import { randomUUID as randomUUID14 } from "node:crypto";
+import { randomUUID as randomUUID15 } from "node:crypto";
 
 // vendor/channel-pack/src/doubao.ts
 import { createHash as createHash11 } from "node:crypto";
@@ -74419,7 +74441,7 @@ function doubaoHeaders(cookie, extra) {
     "sec-fetch-mode": "cors",
     "sec-fetch-site": "same-origin",
     "agw-js-conv": "str",
-    "x-flow-trace": randomUUID14().replace(/-/g, "") + "-" + randomUUID14().replace(/-/g, "") + "-01",
+    "x-flow-trace": randomUUID15().replace(/-/g, "") + "-" + randomUUID15().replace(/-/g, "") + "-01",
     "last-event-id": "undefined",
     cookie,
     ...extra
@@ -74450,7 +74472,7 @@ function doubaoQuery(credential) {
     web_platform: "desktop",
     samantha_web: "1",
     "use-olympus-account": "1",
-    web_tab_id: randomUUID14()
+    web_tab_id: randomUUID15()
   });
 }
 function parseDoubaoEnvelope(raw) {
@@ -77157,6 +77179,7 @@ function registerOpencodeLlm(ctx, options) {
 }
 
 // vendor/channel-pack/src/index.ts
+init_oauth();
 import { execFile as execFile4 } from "node:child_process";
 function lazyOpencodeUserAgent() {
   let pending2;
@@ -78531,6 +78554,7 @@ export {
   fetchTraeCreditBalance,
   findClineModelsDevEntry,
   fixDsmlMarkers,
+  generateDpopKeyPair,
   httpErrorCodeForZcode,
   inject,
   isAutoCheckinExcluded,
@@ -78549,6 +78573,7 @@ export {
   serializeTraeMessagesForTest,
   sessionIdFromCookie,
   shouldRefreshNow,
+  signDpopJws,
   stripClineSnapshotSuffix,
   traeMaxModeFields,
   traeSOLOHeaders,

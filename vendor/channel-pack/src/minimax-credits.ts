@@ -453,19 +453,45 @@ export async function fetchMinimaxCreditBalance(
    * 金额时，**界面总额彻底不动** —— 这正是「明明显示签到成功、积分却不涨」的
    * 直接原因。
    *
-   * ## 为什么取 1000（不是 50）
+   * ## 为什么取 **100** 而不是 1000（上游 issue #162）
    *
-   * 上游实测 50 够用，但**长期用户会再次撞上截断**（每天一个包 ⇒ 1000 天 ≈ 2.7 年）。
-   * 取大值是一次性把窗口推远，**不动架构**。
+   * 本 fork 曾照抄上游 `d12448ae` 的 **1000**，理由是「每天一个包 ⇒ 1000 天 ≈ 2.7 年，
+   * 长期用户也不撞第二次截断」。**这个论证是错的**：
    *
-   * ## ⚠️ 上游如实登记的残余风险
+   * - 该积分包有**有效期**，实测 **29.07–30.00 天**（15 个不同取值）；
+   * - **服务端只回未过期的包**；
+   * - ⇒ **活包数量天然被封在 30 个上下**，与「用户用了多久」无关。
    *
-   * 真超过 1000 个包时本函数仍会**静默少算**。根治要循环分页，但 `page` 参数
-   * **未实测**（猜错会死循环，比现在更糟）⇒ 本轮**不猜**。
-   * `total_count` 是唯一可用的自检点（见下方注释）。
+   * ⇒ **100 相对活包数有 3 倍以上余量，1000 换不来任何额外能力**，
+   *   只换来一次确定的 **400**：
+   *
+   * | `page_size` | 结果 |
+   * |---|---|
+   * | `50` | 200 |
+   * | **`100`** | **200，全量** |
+   * | `1000` | **400** |
+   *
+   * **往上调在这条端点上恰好是反直觉的：调大只会让整次余额查询失败。**
+   *
+   * 残余风险（若上游哪天活包真超过 100）：`total_count` 是自检点，
+   * 见下方注释；根治要循环分页（`page` 参数**未实测**，猜错会死循环，不猜）。
    */
-  const url = `${product.apiHost}${MINIMAX_CREDIT_DETAILS_PATH}?page_size=1000`
-  const result = await requestEnvelope(url, credential, { method: 'GET' }, fetcher)
+  const bareUrl = `${product.apiHost}${MINIMAX_CREDIT_DETAILS_PATH}`
+  const sizedUrl = `${bareUrl}?page_size=100`
+  /**
+   * ⚠️⚠️ **带 `page_size` 失败必须回退到不带参数**。
+   *
+   * 只加参数、不加回退会让修复**比原缺陷更糟**：若上游校验上限回 4xx，
+   * 本函数返回 `null` ⇒ 折算层判不可用 ⇒ **整家渠道从轮换里静默消失**，
+   * 用户丢的是「整家渠道」而不只是「少算几百分」。
+   *
+   * ⇒ 先按 100 取；**失败才退**回裸请求（拿到 20 条 = 旧行为，至少能用）。
+   *   这样最坏情况退化成修复前的样子，不会更差。
+   */
+  let result = await requestEnvelope(sizedUrl, credential, { method: 'GET' }, fetcher)
+  if (!result.ok) {
+    result = await requestEnvelope(bareUrl, credential, { method: 'GET' }, fetcher)
+  }
   if (!result.ok) return null
   // ⚠️ 余额响应是**平铺**的（`details` / `total_count` 与 `base_resp` 同级，
   // 无 `data`）；`unwrapEnvelopeData` 对这种形状会原样返回顶层。
