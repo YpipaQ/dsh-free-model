@@ -212,7 +212,7 @@ node scripts/client-lint.mjs         # 只跑浏览器半身（字典键一一�
 | `channel-upstream-followup` | 上游四条缺口的钉子：minimax 余额 `page_size` 必须是 100（1000 被上游 400 拒，回退后只算 20 个包）且带参数失败必须回退裸请求；trae 请求体必须带 `session_id`（缺则促销模型恒 `2001`）、`tools.parameters` 根级恒为 `object`（否则 `4027`）；codearts DPoP `iat` 回退 60s（否则本机时钟偏快即 `STS5.1804`）；buddy `refreshAll` 不得按池内 `refreshable` 跳过（单向门 ⇒ 误标后永不续期） |
 | `channel-upstream-batch2` | 病理重复工具名归一（`GrepGrepGrep` → `Grep`；该形态在 codearts 等渠道实测出现）且正常名逐字节不变；DSH authoring 裸属性表不得被补成空 `properties`（否则参数静默丢失，「响的变哑的」）；凭据含裸控制字符必须能解析且不吞字符（否则整个账号被静默跳过）；qoder 响应头阶段必须有独立预算（否则「重试后无限深度求索中」）|
 | `channel-trae-cooldown` | TRAE 限流冷却必须**按类别分档**：4011 是分钟级恢复，按 1 小时冷却会让账号在逐个试模型时叠加成「全部模型不可用」（4008 24h / 1005 12h / 4011 60s）；另钉住流内错误必须把结构化码带在 `cause` 上 |
-| `channel-account-test-notice` | 「测试」按钮的提示必须读**存在**的字段（失败原因是 `message`、响应里没有 `error`/`ms`）并写明**实际测试的模型**——测试会刻意挑已限流标记指向的模型，不写模型名会把「某模型限流」误读成「整号废了」 |
+| `channel-account-test-notice` | 「测试」按钮的提示必须读**存在**的字段（失败原因是 `message`、响应里没有 `error`/`ms`）并写明**实际测试的模型**——测试会刻意挑已限流标记指向的模型，不写模型名会把「某模型限流」误读成「账号不可用」 |
 
 上游的 45 个套件里，其余的都在测被删掉的车道，已一并移除。测试**只在仓库里跑**（npm 包不含 `scripts/`）。
 
