@@ -100,6 +100,9 @@ export { serializeTraeMessagesForTest } from './trae-adapter.js'
 // ⚠️ **仅供离线套件**：SOLO `token_usage` → DSH `TokenUsage` 的归一（含缓存互斥减法）。
 // 缺陷本体现在表现为 `cacheReadTokens` 恒缺席 ⇒ DSH 把它归一成 0 ⇒ 界面「命中 0%」。
 export { traeUsageFromTokenUsage } from './trae.js'
+// ⚠️ **仅供离线套件**：TRAE 冷却按类别分档（4011 必须 60s，不能 1h）。
+export { traeCooldownFor, TRAE_COOLDOWN_MS } from './trae-cooldown-table.js'
+export { classifyTraeStreamCode, isRotatableTraeStreamCode, TRAE_STREAM_ERROR_KINDS, TraeStreamErrorCause } from './trae-errors.js'
 // ⚠️ **仅供真机探针**：TRAE 请求构造三件套，用于离线外的「上游到底回不回传缓存」取证。
 export { traeSOLOHeaders, transformToSOLOBody, parseTraeSSELine, traeMaxModeFields } from './trae.js'
 export { TRAE as TRAE_PRODUCT_FOR_TEST } from './trae-product.js'

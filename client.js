@@ -98,8 +98,8 @@ window.__ModuleLoader__.load({
         'chan.login.expired': '等待超时，请重新发起登录。',
         'chan.login.done': '已接入：{login}',
         'chan.login.failed': '登录未完成：{reason}',
-        'chan.test.ok': '连接正常（{ms} ms）',
-        'chan.test.failed': '测试失败：{reason}',
+        'chan.test.ok': '连接正常（{ms} ms，测试模型 {model}）',
+        'chan.test.failed': '测试失败：{reason}（测试模型 {model}）',
         'chan.claim.result': '已领取 {count} 个账号，共 {credit} 积分。',
         'chan.claim.none': '今天没有可领取的积分。',
         'chan.credit.today': '今日已领 {credit}',
@@ -282,8 +282,8 @@ window.__ModuleLoader__.load({
         'chan.login.expired': 'Timed out — please start the sign-in again.',
         'chan.login.done': 'Connected: {login}',
         'chan.login.failed': 'Sign-in did not complete: {reason}',
-        'chan.test.ok': 'Connection healthy ({ms} ms)',
-        'chan.test.failed': 'Test failed: {reason}',
+        'chan.test.ok': 'Connection healthy ({ms} ms, tested {model})',
+        'chan.test.failed': 'Test failed: {reason} (tested {model})',
         'chan.claim.result': 'Claimed for {count} account(s), {credit} credits in total.',
         'chan.claim.none': 'Nothing to claim today.',
         'chan.credit.today': '{credit} claimed today',
@@ -1822,10 +1822,30 @@ window.__ModuleLoader__.load({
                     h('button', {
                       type: 'button', className: 'ofm_minibtn', disabled: busy !== '' || !rpc,
                       onClick: () => accountAction('test:' + row.id, row.id, async () => {
+                        const startedAt = Date.now()
                         const value = await rpc('account.test', { accountId: row.id }, 90_000)
+                        const elapsedMs = Date.now() - startedAt
+                        /**
+                         * ⚠️ 字段名以 `RpcTestAccountResponse` 为准：
+                         * - 失败原因是 **`message`**（旧实现读 `error`，恒 undefined ⇒
+                         *   显示成「测试失败：」一个空白的冒号）；
+                         * - 响应里**没有** `ms` / `latencyMs` 字段（旧实现读它们 ⇒
+                         *   成功时显示「连接正常（— ms）」）⇒ 在本地量耗时；
+                         * - `modelId` 是**实际发出请求用的模型**，必须显示：点「测试」
+                         *   时会优先挑**已限流标记指向的模型**（那里才是用户关心的），
+                         *   所以失败可能只说明**那个模型**还在限流，不代表账号不可用 ——
+                         *   不写明模型，用户会误判成「整号废了」。
+                         */
+                        const tested = typeof value?.modelId === 'string' && value.modelId !== ''
+                          ? value.modelId
+                          : '—'
                         setNotice(value?.ok === false
-                          ? t('chan.test.failed').replace('{reason}', value?.error ?? '')
-                          : t('chan.test.ok').replace('{ms}', String(value?.ms ?? value?.latencyMs ?? '—')))
+                          ? t('chan.test.failed')
+                            .replace('{reason}', value?.message ?? '')
+                            .replace('{model}', tested)
+                          : t('chan.test.ok')
+                            .replace('{ms}', String(elapsedMs))
+                            .replace('{model}', tested))
                       }),
                     }, t('chan.act.test')),
                     h('button', {

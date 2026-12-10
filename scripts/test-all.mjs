@@ -100,6 +100,12 @@ const suites = [
   // 上游第二批：病理重复工具名归一 / DSH 裸属性表不得丢参数 /
   // 凭据裸控制字符容错 / qoder 响应头阶段预算。
   ['channel-upstream-batch2', 'channel-upstream-batch2-test.mjs', []],
+  // TRAE 限流冷却必须按类别分档：4011 是分钟级恢复，按 1 小时冷却会在
+  // 逐个模型尝试时叠加成「全部模型不可用」。
+  ['channel-trae-cooldown', 'channel-trae-cooldown-test.mjs', []],
+  // 「测试」按钮提示：字段名必须是 message/modelId（旧实现读不存在的 error/ms，
+  // 且不显示测的是哪个模型 ⇒ 把「某模型限流」误读成「整号废了」）。
+  ['channel-account-test-notice', 'channel-account-test-notice-test.mjs', []],
   // ZCode：system 数组恒 3 块（第 4 块 ⇒ 405+3012），调用方 system 走 messages。
   ['channel-zcode-system-blocks', 'channel-zcode-system-blocks-test.mjs', []],
   // ZCode 405 恒不可重试（归 SERVER 会让 harness 白重试 5 轮并累积账号冷却惩罚）。

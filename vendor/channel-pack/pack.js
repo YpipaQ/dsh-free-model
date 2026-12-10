@@ -44466,6 +44466,51 @@ function recordsTraeRateLimit(kind) {
 function isTraeTerminalError(kind) {
   return kind === "session-dead";
 }
+var TRAE_STREAM_ERROR_KINDS = {
+  /** 套餐权益不足 ⇒ 长冷却 12h（与 `trae-credits.ts` 的 PlanLimit 同值）。 */
+  1005: "hard-plan",
+  /** `ide_credits` 日配额耗尽 ⇒ 24h。 */
+  4008: "quota-exceeded",
+  /** 频率超限 ⇒ 60s（分钟级恢复，放大到小时级是净损失）。 */
+  4011: "soft-rate"
+};
+function classifyTraeStreamCode(code) {
+  return TRAE_STREAM_ERROR_KINDS[code];
+}
+function isRotatableTraeStreamCode(code) {
+  return TRAE_STREAM_ERROR_KINDS[code] !== void 0;
+}
+var TraeStreamErrorCause = class extends Error {
+  constructor(code) {
+    super(`trae stream error code=${code}`);
+    this.code = code;
+    this.name = "TraeStreamErrorCause";
+  }
+};
+
+// vendor/channel-pack/src/trae-cooldown-table.ts
+var TRAE_COOLDOWN_MS = {
+  /** 配额耗尽：`ide_credits` 日配额（积分来自每日签到）⇒ 24 小时。 */
+  "quota-exceeded": 24 * 36e5,
+  /** Plan 权益不足：既有定义的长冷却 12h。 */
+  "hard-plan": 12 * 36e5,
+  /** 频率超限：既有定义的短冷却 60s（分钟级恢复，放大到小时级是净损失）。 */
+  "soft-rate": 6e4,
+  /** 404：1 小时（可能是暂时性路由问题）。 */
+  "not-found": 36e5,
+  /** 会话死亡：不靠冷却恢复（只能重登），记 0。 */
+  "session-dead": 0,
+  /** 5xx：1 小时。 */
+  "server": 36e5,
+  /** 4xx（其他）：1 小时。 */
+  "client": 36e5,
+  /** 成功，不需要冷却。 */
+  "none": 0
+};
+function traeCooldownFor(kind) {
+  if (kind === void 0) return 36e5;
+  return TRAE_COOLDOWN_MS[kind] ?? 36e5;
+}
 
 // vendor/channel-pack/src/trae-adapter.ts
 var TRAE_EFFORT_NAMES = {
@@ -44505,11 +44550,10 @@ function resolveFirstTokenTimeoutMs5() {
 function resolveChunkTimeoutMs5() {
   return Number.parseInt(process.env.DSH_TRAE_SSE_CHUNK_TIMEOUT_MS ?? "", 10) || 12e4;
 }
-var TRAE_RATE_LIMIT_FALLBACK_MS = 36e5;
 var TRAE_MAX_ROTATE = 3;
 var TRAE_ROTATABLE_STREAM_ERROR = "TRAE_ROTATABLE_STREAM_ERROR";
 function isRotatableStreamError(code) {
-  return code === 1005 || code === 4008 || code === 4011;
+  return isRotatableTraeStreamCode(code);
 }
 var TRAE_MACHINE_ID_ROTATE_EVERY = 4;
 function errorMessage5(error) {
@@ -45062,7 +45106,7 @@ var TraeAdapter = class extends LlmAdapter5 {
             await this.options.accountPool.updateModelRateLimit(
               currentAccountId,
               options.model,
-              Date.now() + TRAE_RATE_LIMIT_FALLBACK_MS
+              Date.now() + traeCooldownFor(lastKind)
             );
           }
           const next = await this.options.accountPool.getAvailableAccount(
@@ -45104,17 +45148,22 @@ var TraeAdapter = class extends LlmAdapter5 {
         return;
       } catch (error) {
         if (error instanceof LlmError8 && error.code === TRAE_ROTATABLE_STREAM_ERROR) {
-          if (this.options.accountPool === void 0 || rotateBudget <= 0) {
+          if (this.options.accountPool === void 0) {
             throw new LlmError8(error.message, "QUOTA_EXCEEDED");
           }
           if (options.signal?.aborted) throw error;
           rotateBudget -= 1;
           if (currentAccountId.length > 0) {
+            const streamErr = error.cause;
+            const kind = streamErr instanceof TraeStreamErrorCause ? classifyTraeStreamCode(streamErr.code) : void 0;
             await this.options.accountPool.updateModelRateLimit(
               currentAccountId,
               options.model,
-              Date.now() + TRAE_RATE_LIMIT_FALLBACK_MS
+              Date.now() + traeCooldownFor(kind)
             );
+          }
+          if (rotateBudget <= 0) {
+            throw new LlmError8(error.message, "QUOTA_EXCEEDED");
           }
           const next = await this.options.accountPool.getAvailableAccount(
             this.product.id,
@@ -45362,7 +45411,9 @@ var TraeAdapter = class extends LlmAdapter5 {
                   if (ev.errorCode !== void 0 && ev.errorMessage !== void 0) {
                     const message2 = traeStreamErrorMessage(ev.errorCode, ev.errorMessage, options.model);
                     if (isRotatableStreamError(ev.errorCode) && !gotAnyContent) {
-                      throw new LlmError8(message2, TRAE_ROTATABLE_STREAM_ERROR);
+                      throw new LlmError8(message2, TRAE_ROTATABLE_STREAM_ERROR, {
+                        cause: new TraeStreamErrorCause(ev.errorCode)
+                      });
                     }
                     throw new LlmError8(
                       message2,
@@ -78611,11 +78662,15 @@ export {
   CODEARTS_USER_AGENT,
   Config,
   KEEPALIVE_MAX_IDLE_MS,
+  TRAE_COOLDOWN_MS,
   TRAE as TRAE_PRODUCT_FOR_TEST,
+  TRAE_STREAM_ERROR_KINDS,
+  TraeStreamErrorCause,
   ZCODE_INFERENCE_MIN_APP_VERSION,
   apply,
   buildZcodeSystemBlocks,
   channelProxyBypassed,
+  classifyTraeStreamCode,
   codeartsContextWindow,
   httpErrorCode as codeartsHttpErrorCode,
   isAuthError as codeartsIsAuthError,
@@ -78632,6 +78687,7 @@ export {
   httpErrorCodeForZcode,
   inject,
   isAutoCheckinExcluded,
+  isRotatableTraeStreamCode,
   makeReadImage,
   makeReadImageRequest,
   maybeClaimBonus,
@@ -78650,6 +78706,7 @@ export {
   shouldRefreshNow,
   signDpopJws,
   stripClineSnapshotSuffix,
+  traeCooldownFor,
   traeMaxModeFields,
   traeSOLOHeaders,
   traeUsageFromTokenUsage,

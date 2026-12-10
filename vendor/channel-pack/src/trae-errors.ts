@@ -155,3 +155,64 @@ export function recordsTraeRateLimit(kind: TraeErrorKind): boolean {
 export function isTraeTerminalError(kind: TraeErrorKind): boolean {
   return kind === 'session-dead'
 }
+
+/**
+ * 流内 `event:error` 的**结构化码** → 类别（**全仓唯一一份**）。
+ *
+ * ⚠️ 这张表**同时**是「哪些流内错误值得换号」的唯一依据：
+ * 两处各写一份必然漂移，本仓库已因「同一张判据表的两个实现」复发多次。
+ */
+export const TRAE_STREAM_ERROR_KINDS: Readonly<Record<number, TraeErrorKind>> = {
+  /** 套餐权益不足 ⇒ 长冷却 12h（与 `trae-credits.ts` 的 PlanLimit 同值）。 */
+  1005: 'hard-plan',
+  /** `ide_credits` 日配额耗尽 ⇒ 24h。 */
+  4008: 'quota-exceeded',
+  /** 频率超限 ⇒ 60s（分钟级恢复，放大到小时级是净损失）。 */
+  4011: 'soft-rate',
+}
+
+/**
+ * 按流内 `event:error` 的**结构化码**判定类别（**只查表，不猜文案**）。
+ *
+ * ## 为什么不能直接把 `{code,message}` 喂给 `classifyTraeError`
+ *
+ * 那个入口是**文案（子串）匹配**表：它的 `hard-plan` 判定要求 body 里**同时**
+ * 出现 `1005` 与 `plan` 关键词（因为正文里恰好出现的数字 `1005` 不该被当成
+ * 权益不足）。而流内 `event:error` 的 `message` **可能是空字符串** ⇒ 文案腿
+ * 永远不满足 ⇒ 判成 `'none'` ⇒ 冷却 **0ms** ⇒ 限流标记写在失败那一瞬间
+ * ⇒ 下次选号**立刻又选回同一个号**，换号形同虚设。
+ *
+ * 流内给的是**上游明确下发的枚举码**，不是正文里偶然出现的数字，故这里只查表。
+ *
+ * @param code 流内事件的 `code` 字段（结构化数值，**不做子串匹配**）
+ * @returns 表内码的类别；**表外码返回 `undefined`**（由调用方用 1h 兜底）
+ */
+export function classifyTraeStreamCode(code: number): TraeErrorKind | undefined {
+  return TRAE_STREAM_ERROR_KINDS[code]
+}
+
+/**
+ * 该流内错误码是否**值得换号**。
+ *
+ * 表内三个码（1005 / 4008 / 4011）都换号。`4001`（模型不可调用）**刻意不在
+ * 表内** ⇒ 不换号：换账号也是同一个模型被拒，直接如实报错更省事。
+ * `4006`（体积超限）同理不换号 —— 它另有专用出口（归 `CONTEXT_WINDOW_EXCEEDED`
+ * 以触发溢出压缩）。
+ */
+export function isRotatableTraeStreamCode(code: number): boolean {
+  return TRAE_STREAM_ERROR_KINDS[code] !== undefined
+}
+
+/**
+ * 流内错误的**结构化 cause**：把上游的 `code` 带到外层轮换循环。
+ *
+ * 为什么需要：哨兵 `LlmError` 只携带一个字符串 message，冷却分档要按**类别**
+ * 取值（`quota-exceeded` 24h / `hard-plan` 12h / `soft-rate` 60s），
+ * 光凭 message 只能再去解析文案 —— 那是本文件反复警告的错误做法。
+ */
+export class TraeStreamErrorCause extends Error {
+  constructor(readonly code: number) {
+    super(`trae stream error code=${code}`)
+    this.name = 'TraeStreamErrorCause'
+  }
+}
