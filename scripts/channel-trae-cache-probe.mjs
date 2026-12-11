@@ -51,13 +51,28 @@ const ENDPOINT = 'https://trae-api-cn.mchost.guru/api/agent/v3/llm_utils_chat'
 
 // ── 读凭据（内存内解析，不打印）────────────────────────────────
 const credText = fs.readFileSync(path.join(process.env.HOME, '.dsh/.credentials.yaml'), 'utf8')
-const refName = process.env.TRAE_CRED_REF ?? 'TRAE_ACCOUNT_86166791'
-const lineRe = new RegExp(`^\\s*${refName}:\\s*'?(\\{.*?\\})'?\\s*$`, 'ms')
-const match = credText.match(lineRe)
-if (!match) {
-  console.error(`未找到凭据 ${refName}（可用 TRAE_CRED_REF 指定）`)
+/**
+ * ⚠️ **不得把真实凭据名写死在这里**：`TRAE_ACCOUNT_<id>` 是账号可追踪标识，
+ * 写进仓库等于把「谁的哪个账号」公开。故改为**自动探测**：优先读环境变量，
+ * 否则取文件里第一个 `TRAE_ACCOUNT_*` 条目（本机只有一个 TRAE 账号时就够用）。
+ */
+function findCredentialEntry(text) {
+  const explicit = process.env.TRAE_CRED_REF
+  if (typeof explicit === 'string' && explicit.length > 0) {
+    const m = text.match(new RegExp(`^\\s*${explicit}:\\s*'?(\\{.*?\\})'?\\s*$`, 'ms'))
+    return m ? { refName: explicit, json: m[1] } : undefined
+  }
+  // 自动探测：取第一个 TRAE_ACCOUNT_* 的 JSON 值
+  const all = [...text.matchAll(/^\s*(TRAE_ACCOUNT_[A-Za-z0-9]+):\s*'?(\{.*?\})'?\s*$/gms)]
+  if (all.length === 0) return undefined
+  return { refName: all[0][1], json: all[0][2] }
+}
+const found = findCredentialEntry(credText)
+if (found === undefined) {
+  console.error('未找到 TRAE 凭据（可用 TRAE_CRED_REF 指定条目名）')
   process.exit(2)
 }
+const match = [found.refName, found.json]
 const credential = JSON.parse(match[1])
 if (typeof credential.access_token !== 'string') {
   console.error('凭据缺少 access_token')
