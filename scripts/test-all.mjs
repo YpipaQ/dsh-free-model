@@ -106,6 +106,9 @@ const suites = [
   // 「测试」按钮提示：字段名必须是 message/modelId（旧实现读不存在的 error/ms，
   // 且不显示测的是哪个模型 ⇒ 把「某模型限流」误读成「整号废了」）。
   ['channel-account-test-notice', 'channel-account-test-notice-test.mjs', []],
+  // TRAE 对话头的 X-Device-Id 必须是 uid 派生的 15 位数字：
+  // 登录生成的 32hex 会稳定触发流内 4011（HTTP 仍是 200）。
+  ['channel-trae-device-id', 'channel-trae-device-id-test.mjs', []],
   // ZCode：system 数组恒 3 块（第 4 块 ⇒ 405+3012），调用方 system 走 messages。
   ['channel-zcode-system-blocks', 'channel-zcode-system-blocks-test.mjs', []],
   // ZCode 405 恒不可重试（归 SERVER 会让 harness 白重试 5 轮并累积账号冷却惩罚）。

@@ -232,7 +232,31 @@ export function traeSOLOHeaders(
   if (credential.machine_id.length > 0) {
     headers['X-Machine-Id'] = deriveRotatingMachineId(credential.machine_id, machineIdGeneration)
   }
-  if (credential.device_id.length > 0) {
+  /**
+   * ⚠️⚠️ **`X-Device-Id` 必须用 uid 派生的 15 位数字，不能用登录生成的 32 位 hex**
+   *
+   * 真实缺陷（上游 issue #1174 / #1178 的实测对照，本 fork 直接复现）：
+   *
+   * | `X-Device-Id` | 结果 |
+   * |---|---|
+   * | 32 位 hex（登录时生成，旧的 `credential.device_id`）| **稳定 4011** |
+   * | `deriveDeviceId15(uid)`，15 位数字 | HTTP 200 + 正常 SSE |
+   *
+   * 4011 是**按账号**的时间维度限流，且流内下发（HTTP 仍是 200）—— 只看状态码会
+   * 误判成「成功但没内容」。而这条辅助通道（`llm_utils_chat`）本来就被官方当
+   * title / 输入优化 / 插件推荐等**辅助调用**用，主对话走 cloud agent 任务传输
+   * ⇒ 拿它当主通道时，32hex 设备号会**叠加**成持续 4011。
+   *
+   * 签到头（`traeCheckinHeaders`）一直用的是派生值，故只有**对话**这条腿坏 ——
+   * 这也解释了「软件能用、插件不能」的形态。
+   *
+   * 兜底：`uid` 缺失（异常凭据）时退回旧的 32hex —— 派生需要 uid 作种子，
+   * 没有种子时派生值会对所有账号相同，反而更糟。
+   */
+  const derivedDeviceId = credential.uid.length > 0 ? deriveDeviceId15(credential.uid) : ''
+  if (derivedDeviceId.length > 0) {
+    headers['X-Device-Id'] = derivedDeviceId
+  } else if (credential.device_id.length > 0) {
     headers['X-Device-Id'] = credential.device_id
   }
   return headers

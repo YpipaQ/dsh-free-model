@@ -115,7 +115,7 @@ whose check-in has a cost (ZCode, Doubao) are excluded and are never attempted i
 
 Sizes: `src/` went from **58 modules to 5** (`store/key/chan-relay/egress/trust`), the host `index.js`
 from **2343 to 684 lines**, the browser half `client.js` from **5992 to 2595 lines**, and the offline
-suites from 45 to **39**. Every `animation` and `@keyframes` rule is gone as well.
+suites from 45 to **40**. Every `animation` and `@keyframes` rule is gone as well.
 
 ## DSH version compatibility
 
@@ -186,7 +186,7 @@ the browser half talks to it over the shell's `connection` RPC (`usage.tokenLedg
 ## Tests
 
 ```bash
-npm test                            # 39 offline suites: no network, no quota
+npm test                            # 40 offline suites: no network, no quota
 node scripts/host-smoke-test.mjs     # the host HTTP surface only
 node scripts/client-lint.mjs         # the browser half only (dictionary keys, CSS reachability)
 ```
@@ -224,6 +224,7 @@ node scripts/client-lint.mjs         # the browser half only (dictionary keys, C
 | `channel-upstream-batch2` | Collapses pathological repeated tool names (`GrepGrepGrep` → `Grep`, observed on codearts and other channels) while leaving normal names byte-identical; DSH authoring bare property tables must not be flattened to empty `properties` (parameters then vanish silently); credentials with raw control characters must parse without eating them (otherwise the whole account is skipped); qoder needs a header-phase budget (otherwise an endless "thinking" spinner after a retry) |
 | `channel-trae-cooldown` | TRAE rate-limit cooldowns must be **tiered by error class**: 4011 recovers in minutes, so a one-hour cooldown compounds across models into \"every model unusable\" (4008 24h / 1005 12h / 4011 60s); also pins that stream errors carry the structured code on `cause` |
 | `channel-account-test-notice` | The account 「Test」notice must read fields that **exist** (the failure reason is `message`; there is no `error`/`ms`) and must name **the model actually tested** — the probe deliberately targets the rate-limited model, so omitting the name makes a single-model limit look like an unusable account |
+| `channel-trae-device-id` | TRAE chat requests must send a **uid-derived 15-digit `X-Device-Id`**: the login-generated 32-hex value reliably triggers an in-stream `4011` (HTTP stays 200, so a status-code check misreads it as \"success but empty\"); also pins same-source as the check-in header, stable per uid, isolated across uids, and a fallback when uid is absent |
 
 The other 37 of upstream's 45 suites tested lanes this fork deletes. The suites run **from a checkout
 only** — the npm package does not ship `scripts/`.

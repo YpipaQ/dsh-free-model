@@ -106,7 +106,7 @@ dsh plugin --profile web add dsh-our-free-model         # 回滚到上游 2.1.0
 | `packages/standalone/`（独立 Web 产品）、`worker/`（EAC 的 Cloudflare 授权网关）、`feed/` + `catalog/`（公告源与发布清单） | 三块卫星全部 `import` 被删车道，留着就是一套永远跑不起来的代码。 |
 
 规模变化：`src/` 从 **58 个模块 → 5 个**（`store/key/chan-relay/egress/trust`），宿主 `index.js` 从
-**2343 行 → 684 行**，浏览器半身 `client.js` 从 **5992 行 → 2595 行**，离线测试从 45 个套件 → **39 个**。
+**2343 行 → 684 行**，浏览器半身 `client.js` 从 **5992 行 → 2595 行**，离线测试从 45 个套件 → **40 个**。
 界面里所有 `animation` 与 `@keyframes` 也已删除。
 
 ## DSH 版本兼容
@@ -175,7 +175,7 @@ POST /chan-gateway/rotate  轮换中继密钥
 ## 测试
 
 ```bash
-npm test                            # 39 个离线套件，无需网络、不花额度
+npm test                            # 40 个离线套件，无需网络、不花额度
 node scripts/host-smoke-test.mjs     # 只跑宿主 HTTP 面
 node scripts/client-lint.mjs         # 只跑浏览器半身（字典键一一对应 + CSS 规则可达）
 ```
@@ -213,6 +213,7 @@ node scripts/client-lint.mjs         # 只跑浏览器半身（字典键一一�
 | `channel-upstream-batch2` | 病理重复工具名归一（`GrepGrepGrep` → `Grep`；该形态在 codearts 等渠道实测出现）且正常名逐字节不变；DSH authoring 裸属性表不得被补成空 `properties`（否则参数静默丢失，「响的变哑的」）；凭据含裸控制字符必须能解析且不吞字符（否则整个账号被静默跳过）；qoder 响应头阶段必须有独立预算（否则「重试后无限深度求索中」）|
 | `channel-trae-cooldown` | TRAE 限流冷却必须**按类别分档**：4011 是分钟级恢复，按 1 小时冷却会让账号在逐个试模型时叠加成「全部模型不可用」（4008 24h / 1005 12h / 4011 60s）；另钉住流内错误必须把结构化码带在 `cause` 上 |
 | `channel-account-test-notice` | 「测试」按钮的提示必须读**存在**的字段（失败原因是 `message`、响应里没有 `error`/`ms`）并写明**实际测试的模型**——测试会刻意挑已限流标记指向的模型，不写模型名会把「某模型限流」误读成「账号不可用」 |
+| `channel-trae-device-id` | TRAE 对话头的 `X-Device-Id` 必须是 **uid 派生的 15 位数字**：登录生成的 32 位 hex 会稳定触发流内 `4011`（HTTP 仍是 200，只看状态码会误判成「成功但没内容」）；并与签到头同源、同 uid 恒定、不同 uid 隔离、uid 缺失时回落 |
 
 上游的 45 个套件里，其余的都在测被删掉的车道，已一并移除。测试**只在仓库里跑**（npm 包不含 `scripts/`）。
 

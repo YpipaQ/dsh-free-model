@@ -43779,7 +43779,10 @@ function traeSOLOHeaders(credential, product, stream, machineIdGeneration = 0) {
   if (credential.machine_id.length > 0) {
     headers["X-Machine-Id"] = deriveRotatingMachineId(credential.machine_id, machineIdGeneration);
   }
-  if (credential.device_id.length > 0) {
+  const derivedDeviceId = credential.uid.length > 0 ? deriveDeviceId15(credential.uid) : "";
+  if (derivedDeviceId.length > 0) {
+    headers["X-Device-Id"] = derivedDeviceId;
+  } else if (credential.device_id.length > 0) {
     headers["X-Device-Id"] = credential.device_id;
   }
   return headers;
@@ -78706,6 +78709,7 @@ export {
   shouldRefreshNow,
   signDpopJws,
   stripClineSnapshotSuffix,
+  traeCheckinHeaders,
   traeCooldownFor,
   traeMaxModeFields,
   traeSOLOHeaders,

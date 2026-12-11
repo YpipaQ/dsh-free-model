@@ -105,6 +105,8 @@ export { traeCooldownFor, TRAE_COOLDOWN_MS } from './trae-cooldown-table.js'
 export { classifyTraeStreamCode, isRotatableTraeStreamCode, TRAE_STREAM_ERROR_KINDS, TraeStreamErrorCause } from './trae-errors.js'
 // ⚠️ **仅供真机探针**：TRAE 请求构造三件套，用于离线外的「上游到底回不回传缓存」取证。
 export { traeSOLOHeaders, transformToSOLOBody, parseTraeSSELine, traeMaxModeFields } from './trae.js'
+// ⚠️ **仅供真机探针**：完整客户端头套（含 uid 派生的 15 位设备号）。
+export { traeCheckinHeaders } from './trae.js'
 export { TRAE as TRAE_PRODUCT_FOR_TEST } from './trae-product.js'
 // ⚠️ **仅供真机探针**：TRAE 积分余额查询，用于核对「token 消耗 ↔ 实际扣费」。
 export { fetchTraeCreditBalance } from './trae-credits.js'
