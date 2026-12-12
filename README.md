@@ -118,7 +118,7 @@ dsh plugin --profile web add dsh-our-free-model         # 回滚到上游 2.1.0
 "dsh": "^0.1.2-rc.1 || ^0.2.0-rc.1 || ^0.3.0-alpha.1"
 ```
 
-范围保留 3.4.2 已声明的 0.1/0.2 两代，并加入 **0.3 代**。本仓库实测的宿主是 **0.2.2-rc.5** 与
+范围保留 3.4.2 已声明的 0.1/0.2 两代，并加入 **0.3 代**。已验证的宿主为 **0.2.2-rc.5** 与
 **0.3.0-alpha.1**。3.4.2 在 0.3.0-alpha.1 上会被以 `incompatible-version` 拒绝，原因就是旧的
 dsh peer 范围止于 0.2.x —— `scripts/version-test.mjs` 会在 DSH 会话里核对运行中的宿主版本。
 

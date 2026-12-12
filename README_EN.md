@@ -128,7 +128,7 @@ and prereleases participate in the match:
 ```
 
 The range keeps the 0.1 and 0.2 generations that 3.4.2 declared and adds **0.3**. This repository has
-verified **0.2.2-rc.5** and **0.3.0-alpha.1**. 3.4.2 is refused by 0.3.0-alpha.1 with
+verified hosts are **0.2.2-rc.5** and **0.3.0-alpha.1**. 3.4.2 is refused by 0.3.0-alpha.1 with
 `incompatible-version` because its old dsh peer ranges stopped at 0.2.x; `scripts/version-test.mjs`
 matches the running host against the declaration inside a DSH shell.
 
