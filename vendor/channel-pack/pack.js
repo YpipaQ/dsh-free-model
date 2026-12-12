@@ -67613,14 +67613,19 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
         for (const provider of req.providers) {
           if (provider.length === 0) continue;
           const catalog = modelAdapters?.[provider]?.listAllModels();
-          const total = catalog?.length ?? 0;
           const disabledMap = pool.listDisabledModels(provider);
+          const knownIds = new Set((catalog ?? []).map((model) => model.id));
+          const extraDisabled = Object.keys(disabledMap).filter((id) => disabledMap[id] === true && !knownIds.has(id));
+          const deadIds = [...deadModelIdsFor(provider)].filter((id) => !knownIds.has(id));
+          const extras = /* @__PURE__ */ new Set([...extraDisabled, ...deadIds]);
+          const total = (catalog?.length ?? 0) + extras.size;
           let disabled = 0;
           if (catalog !== void 0) {
             for (const model of catalog) {
               if (disabledMap[model.id] === true) disabled++;
             }
           }
+          disabled += extraDisabled.length;
           const entries = pool.listAccountsByProvider(provider);
           statuses[provider] = {
             models: { total, disabled },

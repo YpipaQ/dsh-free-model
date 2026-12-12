@@ -30,6 +30,10 @@ for (let index = 2; index < process.argv.length; index += 1) {
 const { only } = options
 
 const suites = [
+  // The manifest is what DSH's loader reads before importing anything: it must
+  // claim the host generations this build accepts, including the one running
+  // the suite. A stale range refuses the whole bundle (incompatible-version).
+  ['manifest-version', 'version-test.mjs', []],
   // The browser half: it registers, every copy key exists in both languages, and
   // every style rule it declares is reachable from the code.
   ['client-lint', 'client-lint.mjs', []],
@@ -109,6 +113,9 @@ const suites = [
   // TRAE 对话头的 X-Device-Id 必须是 uid 派生的 15 位数字：
   // 登录生成的 32hex 会稳定触发流内 4011（HTTP 仍是 200）。
   ['channel-trae-device-id', 'channel-trae-device-id-test.mjs', []],
+  // 卡片统计与折叠详情必须同源：provider.status 曾只数目录，
+  // 而 model.list 还补回目录外的黑名单与 dead 条目 ⇒ 同一卡片三个数字互不相同。
+  ['channel-model-count', 'channel-model-count-test.mjs', []],
   // ZCode：system 数组恒 3 块（第 4 块 ⇒ 405+3012），调用方 system 走 messages。
   ['channel-zcode-system-blocks', 'channel-zcode-system-blocks-test.mjs', []],
   // ZCode 405 恒不可重试（归 SERVER 会让 harness 白重试 5 轮并累积账号冷却惩罚）。

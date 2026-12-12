@@ -115,17 +115,29 @@ whose check-in has a cost (ZCode, Doubao) are excluded and are never attempted i
 
 Sizes: `src/` went from **58 modules to 5** (`store/key/chan-relay/egress/trust`), the host `index.js`
 from **2343 to 684 lines**, the browser half `client.js` from **5992 to 2595 lines**, and the offline
-suites from 45 to **40**. Every `animation` and `@keyframes` rule is gone as well.
+suites from 45 to **42**. Every `animation` and `@keyframes` rule is gone as well.
 
 ## DSH version compatibility
 
-The plugin works on **both DSH 0.2.2 and 0.2.3 host generations**, via a two-tier resolution in the
-trust fence:
+The supported hosts are declared in `engines.dsh` in `package.json`. DSH reads that field alone
+before importing the plugin (when it is present, the dsh ranges in `peerDependencies` are ignored),
+and prereleases participate in the match:
+
+```json
+"dsh": "^0.1.2-rc.1 || ^0.2.0-rc.1 || ^0.3.0-alpha.1"
+```
+
+The range keeps the 0.1 and 0.2 generations that 3.4.2 declared and adds **0.3**. This repository has
+verified **0.2.2-rc.5** and **0.3.0-alpha.1**. 3.4.2 is refused by 0.3.0-alpha.1 with
+`incompatible-version` because its old dsh peer ranges stopped at 0.2.x; `scripts/version-test.mjs`
+matches the running host against the declaration inside a DSH shell.
+
+The trust fence resolves its admission service in two tiers:
 
 | Host | What `connection.admit` reads | How this plugin resolves it |
 |---|---|---|
-| 0.2.2 line (including the current `latest`) | `this.owner.get("webServer")` | The nested fiber is not ready ⇒ falls back to the `ctx.get('connection')` snapshot |
-| **≥ 0.2.3** | **`this.authentication.authenticate(request)`** | The nested `ctx.inject(['connection', 'connection.authentication'], …)` declares that key, so the read passes Cordis' strict validation |
+| 0.2.2 line (including `latest`) | `this.owner.get("webServer")` | The nested fiber is not ready ⇒ falls back to the `ctx.get('connection')` snapshot |
+| **≥ 0.2.3 (including 0.3.0-alpha.1)** | **`this.authentication.authenticate(request)`** | The nested `ctx.inject(['connection', 'connection.authentication'], …)` declares that key, so the read passes Cordis' strict validation |
 
 ⚠️ From 0.2.3 on, Cordis enforces **strict `inject` property validation**: reading a service key from
 a fiber that never declared it throws `cannot get property "…" without inject`. The trust fence turns
@@ -134,6 +146,12 @@ that throw into `503 admission unavailable` (rendered as "cannot reach the plugi
 fiber above only pends on its own and never holds up the rest of the plugin — the same shape used for
 `webServer` and `credentials`/`commands`/`llm`. When the host mounts none of these services, the
 fallback path behaves exactly as before.
+
+From 0.3.0 on, a webServer route defaults to `auth: "required"`: the plugin's `/api/our-free-model`
+prefix is admitted first by the host's admission (the browser cookie), then re-checked by the plugin's
+own fence through the same `connection.admit`; an unauthenticated request is answered 401 at the host
+layer. A composition that mounts no `connection.authentication` is answered 503 there, so the
+plugin's structural fallback fence is never reached.
 
 ## Configuration
 
@@ -186,7 +204,7 @@ the browser half talks to it over the shell's `connection` RPC (`usage.tokenLedg
 ## Tests
 
 ```bash
-npm test                            # 40 offline suites: no network, no quota
+npm test                            # 42 offline suites: no network, no quota
 node scripts/host-smoke-test.mjs     # the host HTTP surface only
 node scripts/client-lint.mjs         # the browser half only (dictionary keys, CSS reachability)
 ```

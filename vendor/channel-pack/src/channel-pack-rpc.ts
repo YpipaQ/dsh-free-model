@@ -4103,9 +4103,30 @@ function registerChannelPackEndpoints(
           // 无意义的键（前端按 PROVIDERS 取，多出来的键会被忽略，但脏数据不该产生）。
           if (provider.length === 0) continue
           const catalog = modelAdapters?.[provider]?.listAllModels()
-          const total = catalog?.length ?? 0
           // ⚠️ `listAllModels()` **不带 disabled 字段**，故必须另取黑名单再按 id 计数。
           const disabledMap = pool.listDisabledModels(provider)
+          /**
+           * ⚠️⚠️ **总数必须与 `model.list` 同一口径**，否则同一个卡片上会出现
+           * 三个互不相同的数字（`模型 9/26` 与 `模型 (27)` 与 `已开启 9/27`）。
+           *
+           * 根因：`model.list` 会把**两类目录外条目**补进它返回的列表 ——
+           *  1. 黑名单里、但不在 `listAllModels()` 中的 id（用户关掉的模型后来下架，
+           *     仍要能在设置页看到并重新打开）；
+           *  2. `dead` 表里的 id（`withDeadModelPruning` 会把它从目录两侧剔除，
+           *     不补回就彻底消失、用户没有恢复入口）。
+           * 而这里原先**只数目录长度**，于是「卡片头」比「折叠标题」少。
+           *
+           * ⇒ 这里把同样的补回规则再走一遍，只为了**计数**（不构造完整目录，
+           *   省掉 name/isFree 等无用的拷贝）。
+           */
+          const knownIds = new Set((catalog ?? []).map((model) => model.id))
+          const extraDisabled = Object.keys(disabledMap)
+            .filter((id) => disabledMap[id] === true && !knownIds.has(id))
+          const deadIds = [...deadModelIdsFor(provider)].filter((id) => !knownIds.has(id))
+          // 两类补回可能有交集（同一 id 既在黑名单又在 dead 表），**按 id 去重**后
+          // 才是真正要新增的条目数 —— 否则 `total` 与实际列出的行数又会差 1。
+          const extras = new Set([...extraDisabled, ...deadIds])
+          const total = (catalog?.length ?? 0) + extras.size
           let disabled = 0
           if (catalog !== undefined) {
             for (const model of catalog) {
@@ -4113,6 +4134,12 @@ function registerChannelPackEndpoints(
               if (disabledMap[model.id] === true) disabled++
             }
           }
+          // 目录外补回的条目里，**只有黑名单那条算「已关闭」**。
+          // ⚠️ dead 不算已关闭：那是失效，不是用户主动关（与 `model.list` 的
+          // `dead` 字段语义一致，两者不可混为一谈）。
+          // ⚠️ 只数 `extraDisabled`（不含 dead），且不必再与 dead 去重 ——
+          // 已关闭的判定只取决于黑名单，dead 的存在不影响它。
+          disabled += extraDisabled.length
           const entries = pool.listAccountsByProvider(provider)
           statuses[provider] = {
             models: { total, disabled },

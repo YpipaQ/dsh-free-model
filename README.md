@@ -106,23 +106,39 @@ dsh plugin --profile web add dsh-our-free-model         # 回滚到上游 2.1.0
 | `packages/standalone/`（独立 Web 产品）、`worker/`（EAC 的 Cloudflare 授权网关）、`feed/` + `catalog/`（公告源与发布清单） | 三块卫星全部 `import` 被删车道，留着就是一套永远跑不起来的代码。 |
 
 规模变化：`src/` 从 **58 个模块 → 5 个**（`store/key/chan-relay/egress/trust`），宿主 `index.js` 从
-**2343 行 → 684 行**，浏览器半身 `client.js` 从 **5992 行 → 2595 行**，离线测试从 45 个套件 → **40 个**。
+**2343 行 → 684 行**，浏览器半身 `client.js` 从 **5992 行 → 2595 行**，离线测试从 45 个套件 → **42 个**。
 界面里所有 `animation` 与 `@keyframes` 也已删除。
 
 ## DSH 版本兼容
 
-本插件在 **DSH 0.2.2 与 0.2.3 两代宿主上都能工作**，靠的是信任栅栏（trust fence）的两级解析：
+支持范围写在 `package.json` 的 `engines.dsh`，DSH 加载插件前只读这一项（存在 `engines.dsh`
+时，`peerDependencies` 里的 dsh 范围不参与判定），预发布版本也参与匹配：
+
+```json
+"dsh": "^0.1.2-rc.1 || ^0.2.0-rc.1 || ^0.3.0-alpha.1"
+```
+
+范围保留 3.4.2 已声明的 0.1/0.2 两代，并加入 **0.3 代**。本仓库实测的宿主是 **0.2.2-rc.5** 与
+**0.3.0-alpha.1**。3.4.2 在 0.3.0-alpha.1 上会被以 `incompatible-version` 拒绝，原因就是旧的
+dsh peer 范围止于 0.2.x —— `scripts/version-test.mjs` 会在 DSH 会话里核对运行中的宿主版本。
+
+信任栅栏（trust fence）的两级解析：
 
 | 宿主 | `connection.admit` 读什么 | 本插件的解析方式 |
 |---|---|---|
-| 0.2.2 系（含当前 `latest`） | `this.owner.get("webServer")` | 嵌套 fiber 未就绪 ⇒ 回退到 `ctx.get('connection')` 快照 |
-| **≥ 0.2.3** | **`this.authentication.authenticate(request)`** | 嵌套 `ctx.inject(['connection', 'connection.authentication'], …)` 已声明该 key，读取得以通过 Cordis 的严格校验 |
+| 0.2.2 系（含 `latest`） | `this.owner.get("webServer")` | 嵌套 fiber 未就绪 ⇒ 回退到 `ctx.get('connection')` 快照 |
+| **≥ 0.2.3（含 0.3.0-alpha.1）** | **`this.authentication.authenticate(request)`** | 嵌套 `ctx.inject(['connection', 'connection.authentication'], …)` 已声明该 key，读取得以通过 Cordis 的严格校验 |
 
 ⚠️ 0.2.3 起 Cordis 启用了**严格 `inject` 属性校验**：在从未声明某 service key 的 fiber 上读取它
 会抛 `cannot get property "…" without inject`。本插件的信任栅栏把该异常兜底成 `503 admission
 unavailable`（页面上显示「无法连接插件后端」），因此在 0.2.3 上若不声明 `connection.authentication`
 就是**全站 503**。上面的嵌套 fiber 只在它自己 pending，不阻塞插件其余部分 —— 与 `webServer`、
 `credentials`/`commands`/`llm` 几处同款写法。宿主没有挂载这些服务时，回退分支与旧行为一致。
+
+0.3.0 起 webServer 路由的默认 `auth` 是 `required`：本插件的 `/api/our-free-model` 前缀会先由宿主
+的 admission（浏览器 cookie）放行，再由插件自己的栅栏按同一份 `connection.admit` 复核，未认证请求
+在宿主层即 401。没有挂载 `connection.authentication` 的组合会在宿主层 503，插件的结构回退栅栏
+不再被触达。
 
 ## 配置
 
@@ -175,7 +191,7 @@ POST /chan-gateway/rotate  轮换中继密钥
 ## 测试
 
 ```bash
-npm test                            # 40 个离线套件，无需网络、不花额度
+npm test                            # 42 个离线套件，无需网络、不花额度
 node scripts/host-smoke-test.mjs     # 只跑宿主 HTTP 面
 node scripts/client-lint.mjs         # 只跑浏览器半身（字典键一一对应 + CSS 规则可达）
 ```

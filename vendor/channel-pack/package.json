@@ -81,9 +81,9 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.2",
-    "@deepseek-ai/dsh-commands": "^0.1.2-rc.1 || ^0.1.7-rc.2 || ^0.2.0-rc.1",
-    "@deepseek-ai/dsh-credentials": "^0.1.2-rc.1 || ^0.1.7-rc.2 || ^0.2.0-rc.1",
-    "@deepseek-ai/dsh-llm": "^0.1.2-rc.1 || ^0.1.7-rc.2 || ^0.2.0-rc.1",
+    "@deepseek-ai/dsh-commands": "^0.1.2-rc.1 || ^0.2.0-rc.1 || ^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-credentials": "^0.1.2-rc.1 || ^0.2.0-rc.1 || ^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-llm": "^0.1.2-rc.1 || ^0.2.0-rc.1 || ^0.3.0-alpha.1",
     "@deepseek-ai/schemastery": "^3.18.4"
   },
   "dependencies": {
@@ -95,9 +95,9 @@
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.0.2",
     "@deepseek-ai/dsh-agent": "0.1.2-rc.1",
-    "@deepseek-ai/dsh-commands": "^0.1.2-rc.1 || ^0.1.7-rc.2 || ^0.2.0-rc.1",
-    "@deepseek-ai/dsh-credentials": "^0.1.2-rc.1 || ^0.1.7-rc.2 || ^0.2.0-rc.1",
-    "@deepseek-ai/dsh-llm": "^0.1.2-rc.1 || ^0.1.7-rc.2 || ^0.2.0-rc.1",
+    "@deepseek-ai/dsh-commands": "^0.1.2-rc.1 || ^0.2.0-rc.1 || ^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-credentials": "^0.1.2-rc.1 || ^0.2.0-rc.1 || ^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-llm": "^0.1.2-rc.1 || ^0.2.0-rc.1 || ^0.3.0-alpha.1",
     "@deepseek-ai/schemastery": "^3.18.4",
     "@types/node": "^22.0.0",
     "cross-env": "^7.0.3",
@@ -107,7 +107,8 @@
     "vitest": "^3.0.0"
   },
   "engines": {
-    "node": "^22.19.0 || >=24.0.0"
+    "node": "^22.19.0 || >=24.0.0",
+    "dsh": "^0.1.2-rc.1 || ^0.2.0-rc.1 || ^0.3.0-alpha.1"
   },
   "license": "MIT",
   "//version": "本目录是上游渠道包的源码拷贝，版本号以本 fork 根 package.json 为准（此处刻意不写，避免两处漂移）"
