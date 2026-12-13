@@ -1,7 +1,9 @@
 import type { Context } from '@deepseek-ai/cordis'
+import { resolveChannelPackHome } from './channel-pack-store.js'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import Schema from '@deepseek-ai/schemastery'
+import { drainCredentialRecovery } from './credential-persist.js'
 import { broadcastCatalogChanged } from './catalog-broadcast.js'
 import { isPrewarmSpacingValid, startCatalogPrewarm } from './catalog-prewarm.js'
 import { isRemoteCatalogComplete } from './models.js'
@@ -129,6 +131,8 @@ export { createDsmlMarkerNormalizer, fixDsmlMarkers } from './sse.js'
 export { collapseRepeatedToolName } from './sse.js'
 // ⚠️ **仅供离线套件**：凭据 JSON 的裸控制字符容错（否则整个账号被静默跳过）。
 export { parseCredentialJson } from './credential-json.js'
+// ⚠️ **仅供离线套件**：续期凭据落盘加固（重试 → 恢复文件 → 启动补写）。
+export { persistCredentialSafely, drainCredentialRecovery, fingerprint } from './credential-persist.js'
 export { isAutoCheckinExcluded } from './auto-checkin.js'
 // ⚠️ **仅供离线套件**：ZCode 的 system 块构造与调用方 system 注入。
 // 「system 数组恒为 3 块」是上游实测的硬约束（第 4 块 ⇒ 405 + 3012），
@@ -461,6 +465,38 @@ export function apply(ctx: Context, config: { disableOpencode?: boolean; outlet?
       detachTokenLedger()
     }
   }, 'token-ledger-persistence')
+
+  // ── 凭据恢复补写（2026-12-13 加固）────────────────────────────────────
+  /**
+   * 续期时序是「先换新 token、再写回存储」。若写回两次都失败，新 token 会被
+   * 暂存到 `channel-pack/credential-recovery/<ref>.json`（见 `credential-persist.ts`）。
+   * 这里在**启动早期、任何续期循环之前**把它补写回正式存储，然后删掉恢复文件。
+   *
+   * ⚠️ 必须在续期之前跑：旧 refresh_token 已被消费，若先让续期循环跑一轮，
+   * 它会拿旧 token 去换、撞上「已被使用」并把账号标成不可续期 —— 而新 token
+   * 明明就躺在恢复文件里。
+   *
+   * 失败不阻断启动（只是下次再试）。
+   */
+  void drainCredentialRecovery(
+    async (refName, value) => {
+      await ctx.credentials.set(credentialRef(refName), value)
+    },
+    {
+      // `resolveChannelPackHome` 返回 `~/.dsh`（或 env 覆盖值），而文档在 `<home>/channel-pack/` 下
+      home: `${resolveChannelPackHome(ctx) ?? ''}/channel-pack`,
+      log: { info: (m) => ctx.logger.info(m), error: (m) => ctx.logger.error(m) },
+    },
+  ).then(({ restored, failed }) => {
+    if (restored.length > 0) {
+      ctx.logger.info(`[channel-pack] 已补写 ${restored.length} 份续期凭据：${restored.join(', ')}`)
+    }
+    if (failed.length > 0) {
+      ctx.logger.error(`[channel-pack] ${failed.length} 份续期凭据补写失败，下次启动再试：${failed.join(', ')}`)
+    }
+  }).catch((error: unknown) => {
+    ctx.logger.error(`[channel-pack] 凭据补写流程异常：${String(error)}`)
+  })
 
   // WorkBuddy provider 已从中国版（copilot.tencent.com）改造为国际版
   // （www.workbuddy.ai）。旧账号存的是中国版凭据，其 token.domain 指向旧端点，

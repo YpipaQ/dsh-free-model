@@ -116,6 +116,9 @@ const suites = [
   // 卡片统计与折叠详情必须同源：provider.status 曾只数目录，
   // 而 model.list 还补回目录外的黑名单与 dead 条目 ⇒ 同一卡片三个数字互不相同。
   ['channel-model-count', 'channel-model-count-test.mjs', []],
+  // 续期时「先换 token 再落盘」：落盘失败会白烧一次性 refresh_token，
+  // 故需「重试 → 恢复文件 → 启动补写」，不能直接判死。
+  ['channel-credential-persist', 'channel-credential-persist-test.mjs', []],
   // ZCode：system 数组恒 3 块（第 4 块 ⇒ 405+3012），调用方 system 走 messages。
   ['channel-zcode-system-blocks', 'channel-zcode-system-blocks-test.mjs', []],
   // ZCode 405 恒不可重试（归 SERVER 会让 harness 白重试 5 轮并累积账号冷却惩罚）。

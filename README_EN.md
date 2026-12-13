@@ -115,7 +115,7 @@ whose check-in has a cost (ZCode, Doubao) are excluded and are never attempted i
 
 Sizes: `src/` went from **58 modules to 5** (`store/key/chan-relay/egress/trust`), the host `index.js`
 from **2343 to 684 lines**, the browser half `client.js` from **5992 to 2595 lines**, and the offline
-suites from 45 to **42**. Every `animation` and `@keyframes` rule is gone as well.
+suites from 45 to **43**. Every `animation` and `@keyframes` rule is gone as well.
 
 ## DSH version compatibility
 
@@ -204,7 +204,7 @@ the browser half talks to it over the shell's `connection` RPC (`usage.tokenLedg
 ## Tests
 
 ```bash
-npm test                            # 42 offline suites: no network, no quota
+npm test                            # 43 offline suites: no network, no quota
 node scripts/host-smoke-test.mjs     # the host HTTP surface only
 node scripts/client-lint.mjs         # the browser half only (dictionary keys, CSS reachability)
 ```
@@ -316,3 +316,4 @@ real reason these channels work at all.
 This repository is MIT (see [`LICENSE`](https://github.com/YpipaQ/dsh-free-model/blob/slim-channels-only/LICENSE));
 the vendored channel pack is covered by `vendor/channel-pack/LICENSE` (© Jet) and `NOTICE.md`. All channel
 accounts, quotas and credit rules belong to their providers — follow their terms of service.
+| `channel-credential-persist` | Hardens the refresh-then-save ordering: a failed write burns the single-use `refresh_token` (Huawei STS answers `STS5.1806 has been used`), so the value must be **retried → parked in a 0600 recovery file → replayed on next start**, and only a total failure is terminal |

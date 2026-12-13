@@ -106,7 +106,7 @@ dsh plugin --profile web add dsh-our-free-model         # 回滚到上游 2.1.0
 | `packages/standalone/`（独立 Web 产品）、`worker/`（EAC 的 Cloudflare 授权网关）、`feed/` + `catalog/`（公告源与发布清单） | 三块卫星全部 `import` 被删车道，留着就是一套永远跑不起来的代码。 |
 
 规模变化：`src/` 从 **58 个模块 → 5 个**（`store/key/chan-relay/egress/trust`），宿主 `index.js` 从
-**2343 行 → 684 行**，浏览器半身 `client.js` 从 **5992 行 → 2595 行**，离线测试从 45 个套件 → **42 个**。
+**2343 行 → 684 行**，浏览器半身 `client.js` 从 **5992 行 → 2595 行**，离线测试从 45 个套件 → **43 个**。
 界面里所有 `animation` 与 `@keyframes` 也已删除。
 
 ## DSH 版本兼容
@@ -191,7 +191,7 @@ POST /chan-gateway/rotate  轮换中继密钥
 ## 测试
 
 ```bash
-npm test                            # 42 个离线套件，无需网络、不花额度
+npm test                            # 43 个离线套件，无需网络、不花额度
 node scripts/host-smoke-test.mjs     # 只跑宿主 HTTP 面
 node scripts/client-lint.mjs         # 只跑浏览器半身（字典键一一对应 + CSS 规则可达）
 ```
@@ -296,3 +296,4 @@ npm run channel-pack      # 从 vendor/channel-pack/src 重新打包（需要 es
 本仓库 MIT（见 [`LICENSE`](https://github.com/YpipaQ/dsh-free-model/blob/slim-channels-only/LICENSE)）；
 渠道包部分见 `vendor/channel-pack/LICENSE`（© Jet）与 `NOTICE.md`。
 所有渠道账号、额度与积分规则归各提供商所有，请遵守各自的服务条款。
+| `channel-credential-persist` | 续期「先换 token 再落盘」的时序加固：写回失败会白烧一次性 `refresh_token`（华为 STS 返回 `STS5.1806 has been used`）⇒ 必须**重试 → 落恢复文件（0600）→ 下次启动补写**，只有连恢复文件都写不成才判终态 |

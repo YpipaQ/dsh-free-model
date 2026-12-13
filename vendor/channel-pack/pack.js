@@ -993,7 +993,7 @@ __export(login_exports, {
 });
 import { createServer } from "node:http";
 import { spawn, execFileSync } from "node:child_process";
-import { existsSync as existsSync2 } from "node:fs";
+import { existsSync as existsSync3 } from "node:fs";
 import { getRandomValues, randomUUID, randomBytes as randomBytes2 } from "node:crypto";
 function generateRandomSecret() {
   const bytes = getRandomValues(new Uint8Array(32));
@@ -1128,10 +1128,10 @@ function startCallbackServer(ticketId, secret, options) {
       resolveResult({ access: directToken, expires: Date.now() + 864e5, loginUrl: "" });
       return;
     }
-    const fingerprint = params.get("fingerprint");
-    if (fingerprint) {
+    const fingerprint2 = params.get("fingerprint");
+    if (fingerprint2) {
       try {
-        const decoded = Buffer.from(fingerprint, "base64").toString();
+        const decoded = Buffer.from(fingerprint2, "base64").toString();
         const fpToken = pickToken(new URL(decoded).searchParams);
         if (fpToken) {
           response.writeHead(200, CORS_HEADERS).end();
@@ -1326,7 +1326,7 @@ function defaultBrowserExecutable() {
       if (raw === void 0) continue;
       const quoted = /^"([^"]+)"/.exec(raw);
       const exe = quoted?.[1] ?? raw.split(" ")[0];
-      if (exe !== void 0 && exe.length > 0 && existsSync2(exe)) return exe;
+      if (exe !== void 0 && exe.length > 0 && existsSync3(exe)) return exe;
     } catch {
     }
   }
@@ -2523,14 +2523,14 @@ var require_util = __commonJS({
         }
         const port = url.port != null ? url.port : url.protocol === "https:" ? 443 : 80;
         let origin = url.origin != null ? url.origin : `${url.protocol || ""}//${url.hostname || ""}:${port}`;
-        let path3 = url.path != null ? url.path : `${url.pathname || ""}${url.search || ""}`;
+        let path4 = url.path != null ? url.path : `${url.pathname || ""}${url.search || ""}`;
         if (origin[origin.length - 1] === "/") {
           origin = origin.slice(0, origin.length - 1);
         }
-        if (path3 && path3[0] !== "/") {
-          path3 = `/${path3}`;
+        if (path4 && path4[0] !== "/") {
+          path4 = `/${path4}`;
         }
-        return new URL(`${origin}${path3}`);
+        return new URL(`${origin}${path4}`);
       }
       if (!isHttpOrHttpsPrefixed(url.origin || url.protocol)) {
         throw new InvalidArgumentError("Invalid URL protocol: the URL must start with `http:` or `https:`.");
@@ -3382,9 +3382,9 @@ var require_diagnostics = __commonJS({
         "undici:client:sendHeaders",
         (evt) => {
           const {
-            request: { method, path: path3, origin }
+            request: { method, path: path4, origin }
           } = evt;
-          debugLog("sending request to %s %s%s", method, origin, path3);
+          debugLog("sending request to %s %s%s", method, origin, path4);
         }
       );
     }
@@ -3402,14 +3402,14 @@ var require_diagnostics = __commonJS({
         "undici:request:headers",
         (evt) => {
           const {
-            request: { method, path: path3, origin },
+            request: { method, path: path4, origin },
             response: { statusCode }
           } = evt;
           debugLog(
             "received response to %s %s%s - HTTP %d",
             method,
             origin,
-            path3,
+            path4,
             statusCode
           );
         }
@@ -3418,23 +3418,23 @@ var require_diagnostics = __commonJS({
         "undici:request:trailers",
         (evt) => {
           const {
-            request: { method, path: path3, origin }
+            request: { method, path: path4, origin }
           } = evt;
-          debugLog("trailers received from %s %s%s", method, origin, path3);
+          debugLog("trailers received from %s %s%s", method, origin, path4);
         }
       );
       diagnosticsChannel.subscribe(
         "undici:request:error",
         (evt) => {
           const {
-            request: { method, path: path3, origin },
+            request: { method, path: path4, origin },
             error
           } = evt;
           debugLog(
             "request to %s %s%s errored - %s",
             method,
             origin,
-            path3,
+            path4,
             error.message
           );
         }
@@ -5865,7 +5865,7 @@ var require_request = __commonJS({
     };
     var Request2 = class {
       constructor(origin, {
-        path: path3,
+        path: path4,
         method,
         body,
         headers,
@@ -5882,11 +5882,11 @@ var require_request = __commonJS({
         maxRedirections,
         typeOfService
       }, handler) {
-        if (typeof path3 !== "string") {
+        if (typeof path4 !== "string") {
           throw new InvalidArgumentError("path must be a string");
-        } else if (path3[0] !== "/" && !(path3.startsWith("http://") || path3.startsWith("https://")) && method !== "CONNECT") {
+        } else if (path4[0] !== "/" && !(path4.startsWith("http://") || path4.startsWith("https://")) && method !== "CONNECT") {
           throw new InvalidArgumentError("path must be an absolute URL or start with a slash");
-        } else if (invalidPathRegex.test(path3)) {
+        } else if (invalidPathRegex.test(path4)) {
           throw new InvalidArgumentError("invalid request path");
         }
         if (typeof method !== "string") {
@@ -5966,7 +5966,7 @@ var require_request = __commonJS({
         this.completed = false;
         this.aborted = false;
         this.upgrade = upgrade || null;
-        this.path = query ? serializePathWithQuery(path3, query) : path3;
+        this.path = query ? serializePathWithQuery(path4, query) : path4;
         this.origin = origin;
         this.protocol = getProtocolFromUrlString(origin);
         this.idempotent = idempotent == null ? method === "HEAD" || method === "GET" || method === "QUERY" : idempotent;
@@ -11546,7 +11546,7 @@ var require_client_h1 = __commonJS({
       }
     }
     function writeH1(client, request3) {
-      const { method, path: path3, host, upgrade, blocking, reset } = request3;
+      const { method, path: path4, host, upgrade, blocking, reset } = request3;
       let { body, headers, contentLength } = request3;
       const expectsPayload = method === "PUT" || method === "POST" || method === "PATCH" || method === "QUERY" || method === "PROPFIND" || method === "PROPPATCH";
       if (util.isFormDataLike(body)) {
@@ -11622,7 +11622,7 @@ var require_client_h1 = __commonJS({
         socket[kBlocking] = true;
       }
       setTypeOfService(socket, request3);
-      let header = `${method} ${path3} HTTP/1.1\r
+      let header = `${method} ${path4} HTTP/1.1\r
 `;
       if (typeof host === "string") {
         header += `host: ${host}\r
@@ -12784,7 +12784,7 @@ var require_client_h2 = __commonJS({
       const headersTimeout = request3.headersTimeout ?? client[kHeadersTimeout];
       const bodyTimeout = request3.bodyTimeout ?? client[kBodyTimeout];
       const session = client[kHTTP2Session];
-      const { method, path: path3, host, upgrade, expectContinue, signal, protocol, headers: reqHeaders } = request3;
+      const { method, path: path4, host, upgrade, expectContinue, signal, protocol, headers: reqHeaders } = request3;
       if (upgrade != null && upgrade !== "websocket") {
         util.errorRequest(client, request3, new InvalidArgumentError(`Custom upgrade "${upgrade}" not supported over HTTP/2`));
         return false;
@@ -12850,7 +12850,7 @@ var require_client_h2 = __commonJS({
           }
           headers[HTTP2_HEADER_METHOD] = "CONNECT";
           headers[HTTP2_HEADER_PROTOCOL] = "websocket";
-          headers[HTTP2_HEADER_PATH] = path3;
+          headers[HTTP2_HEADER_PATH] = path4;
           if (protocol === "ws:" || protocol === "wss:") {
             headers[HTTP2_HEADER_SCHEME] = protocol === "ws:" ? "http" : "https";
           } else {
@@ -12872,7 +12872,7 @@ var require_client_h2 = __commonJS({
         setupUpgradeStream(stream, state);
         return true;
       }
-      headers[HTTP2_HEADER_PATH] = path3;
+      headers[HTTP2_HEADER_PATH] = path4;
       headers[HTTP2_HEADER_SCHEME] = protocol === "http:" ? "http" : "https";
       const expectsPayload = method === "PUT" || method === "POST" || method === "PATCH" || method === "QUERY" || method === "PROPFIND" || method === "PROPPATCH";
       let body = state.body;
@@ -15842,10 +15842,10 @@ var require_proxy_agent = __commonJS({
         };
         const {
           origin,
-          path: path3 = "/",
+          path: path4 = "/",
           headers = {}
         } = opts;
-        opts.path = origin + path3;
+        opts.path = origin + path4;
         opts.headers = { ...this[kProxyHeaders], ...headers };
         if (!hasHostHeader(headers)) {
           opts.headers.host = new URL(origin).host;
@@ -18310,20 +18310,20 @@ var require_mock_utils = __commonJS({
       }
       return normalizedQp;
     }
-    function safeUrl(path3) {
-      if (typeof path3 !== "string") {
-        return path3;
+    function safeUrl(path4) {
+      if (typeof path4 !== "string") {
+        return path4;
       }
-      const pathSegments = path3.split("?", 3);
+      const pathSegments = path4.split("?", 3);
       if (pathSegments.length !== 2) {
-        return path3;
+        return path4;
       }
       const qp = new URLSearchParams(pathSegments.pop());
       qp.sort();
       return [...pathSegments, qp.toString()].join("?");
     }
-    function matchKey(mockDispatch2, { path: path3, method, body, headers }) {
-      const pathMatch = matchValue(mockDispatch2.path, path3);
+    function matchKey(mockDispatch2, { path: path4, method, body, headers }) {
+      const pathMatch = matchValue(mockDispatch2.path, path4);
       const methodMatch = matchValue(mockDispatch2.method, method);
       const bodyMatch = typeof mockDispatch2.body !== "undefined" ? matchValue(mockDispatch2.body, body) : true;
       const headersMatch = matchHeaders(mockDispatch2, headers);
@@ -18350,8 +18350,8 @@ var require_mock_utils = __commonJS({
       const basePath = key.query ? serializePathWithQuery(key.path, key.query) : key.path;
       const resolvedPath = typeof basePath === "string" ? safeUrl(basePath) : basePath;
       const resolvedPathWithoutTrailingSlash = removeTrailingSlash(resolvedPath);
-      let matchedMockDispatches = mockDispatches.filter(({ consumed }) => !consumed).filter(({ path: path3, ignoreTrailingSlash }) => {
-        return ignoreTrailingSlash ? matchValue(removeTrailingSlash(safeUrl(path3)), resolvedPathWithoutTrailingSlash) : matchValue(safeUrl(path3), resolvedPath);
+      let matchedMockDispatches = mockDispatches.filter(({ consumed }) => !consumed).filter(({ path: path4, ignoreTrailingSlash }) => {
+        return ignoreTrailingSlash ? matchValue(removeTrailingSlash(safeUrl(path4)), resolvedPathWithoutTrailingSlash) : matchValue(safeUrl(path4), resolvedPath);
       });
       if (matchedMockDispatches.length === 0) {
         throw new MockNotMatchedError(`Mock dispatch not matched for path '${resolvedPath}'`);
@@ -18390,27 +18390,27 @@ var require_mock_utils = __commonJS({
         mockDispatches.splice(index, 1);
       }
     }
-    function removeTrailingSlash(path3) {
-      if (typeof path3 !== "string") {
-        return path3;
+    function removeTrailingSlash(path4) {
+      if (typeof path4 !== "string") {
+        return path4;
       }
-      const queryIndex = path3.indexOf("?");
-      const search = queryIndex === -1 ? "" : path3.slice(queryIndex);
+      const queryIndex = path4.indexOf("?");
+      const search = queryIndex === -1 ? "" : path4.slice(queryIndex);
       if (queryIndex !== -1) {
-        path3 = path3.slice(0, queryIndex);
+        path4 = path4.slice(0, queryIndex);
       }
-      while (path3.endsWith("/")) {
-        path3 = path3.slice(0, -1);
+      while (path4.endsWith("/")) {
+        path4 = path4.slice(0, -1);
       }
-      if (path3.length === 0) {
-        path3 = "/";
+      if (path4.length === 0) {
+        path4 = "/";
       }
-      return path3 + search;
+      return path4 + search;
     }
     function buildKey(opts) {
-      const { path: path3, method, body, headers, query } = opts;
+      const { path: path4, method, body, headers, query } = opts;
       return {
-        path: path3,
+        path: path4,
         method,
         body,
         headers,
@@ -19282,10 +19282,10 @@ var require_pending_interceptors_formatter = __commonJS({
       }
       format(pendingInterceptors) {
         const withPrettyHeaders = pendingInterceptors.map(
-          ({ method, path: path3, data: { statusCode }, persist: persist2, times, timesInvoked, origin }) => ({
+          ({ method, path: path4, data: { statusCode }, persist: persist2, times, timesInvoked, origin }) => ({
             Method: method,
             Origin: origin,
-            Path: path3,
+            Path: path4,
             "Status code": statusCode,
             Persistent: persist2 ? PERSISTENT : NOT_PERSISTENT,
             Invocations: timesInvoked,
@@ -19384,9 +19384,9 @@ var require_mock_agent = __commonJS({
           }
         }
         if (acceptNonStandardSearchParameters && dispatchOpts.path) {
-          const [path3, searchParams] = dispatchOpts.path.split("?");
+          const [path4, searchParams] = dispatchOpts.path.split("?");
           const normalizedSearchParams = normalizeSearchParams(searchParams, acceptNonStandardSearchParameters);
-          dispatchOpts.path = `${path3}?${normalizedSearchParams}`;
+          dispatchOpts.path = `${path4}?${normalizedSearchParams}`;
         }
         return this[kAgent].dispatch(dispatchOpts, handler);
       }
@@ -19591,7 +19591,7 @@ var require_snapshot_utils = __commonJS({
 var require_snapshot_recorder = __commonJS({
   "../../../../usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/undici/lib/mock/snapshot-recorder.js"(exports, module) {
     "use strict";
-    var { writeFile: writeFile2, readFile: readFile2, mkdir: mkdir2 } = __require("node:fs/promises");
+    var { writeFile: writeFile3, readFile: readFile3, mkdir: mkdir3 } = __require("node:fs/promises");
     var { dirname: dirname3, resolve: resolve2 } = __require("node:path");
     var { setTimeout: setTimeout2, clearTimeout: clearTimeout2 } = __require("node:timers");
     var { InvalidArgumentError, UndiciError } = require_errors();
@@ -19804,12 +19804,12 @@ var require_snapshot_recorder = __commonJS({
        * @return {Promise<void>} - Resolves when snapshots are loaded
        */
       async loadSnapshots(filePath) {
-        const path3 = filePath || this.#snapshotPath;
-        if (!path3) {
+        const path4 = filePath || this.#snapshotPath;
+        if (!path4) {
           throw new InvalidArgumentError("Snapshot path is required");
         }
         try {
-          const data = await readFile2(resolve2(path3), "utf8");
+          const data = await readFile3(resolve2(path4), "utf8");
           const parsed = JSON.parse(data);
           if (Array.isArray(parsed)) {
             this.#snapshots.clear();
@@ -19823,7 +19823,7 @@ var require_snapshot_recorder = __commonJS({
           if (error.code === "ENOENT") {
             this.#snapshots.clear();
           } else {
-            throw new UndiciError(`Failed to load snapshots from ${path3}`, { cause: error });
+            throw new UndiciError(`Failed to load snapshots from ${path4}`, { cause: error });
           }
         }
       }
@@ -19834,17 +19834,17 @@ var require_snapshot_recorder = __commonJS({
        * @returns {Promise<void>} - Resolves when snapshots are saved
        */
       async saveSnapshots(filePath) {
-        const path3 = filePath || this.#snapshotPath;
-        if (!path3) {
+        const path4 = filePath || this.#snapshotPath;
+        if (!path4) {
           throw new InvalidArgumentError("Snapshot path is required");
         }
-        const resolvedPath = resolve2(path3);
-        await mkdir2(dirname3(resolvedPath), { recursive: true });
+        const resolvedPath = resolve2(path4);
+        await mkdir3(dirname3(resolvedPath), { recursive: true });
         const data = Array.from(this.#snapshots.entries()).map(([hash, snapshot]) => ({
           hash,
           snapshot
         }));
-        await writeFile2(resolvedPath, JSON.stringify(data, null, 2), { flush: true });
+        await writeFile3(resolvedPath, JSON.stringify(data, null, 2), { flush: true });
       }
       /**
        * Clears all recorded snapshots
@@ -20507,15 +20507,15 @@ var require_redirect_handler = __commonJS({
         });
         const baseUrl = requestOrigin ? new URL(this.opts.path, requestOrigin) : void 0;
         const { origin, pathname, search } = util.parseURL(new URL(this.location, baseUrl));
-        const path3 = search ? `${pathname}${search}` : pathname;
-        const redirectUrlString = `${origin}${path3}`;
+        const path4 = search ? `${pathname}${search}` : pathname;
+        const redirectUrlString = `${origin}${path4}`;
         for (const historyUrl of this.history) {
           if (historyUrl.toString() === redirectUrlString) {
             throw new InvalidArgumentError(`Redirect loop detected. Cannot redirect to ${origin}. This typically happens when using a Client or Pool with cross-origin redirects. Use an Agent for cross-origin redirects.`);
           }
         }
         this.opts.headers = cleanRequestHeaders(this.opts.headers, removeContentHeaders, requestOrigin !== origin, this.stripHeadersOnRedirect, this.stripHeadersOnCrossOriginRedirect);
-        this.opts.path = path3;
+        this.opts.path = path4;
         this.opts.origin = origin;
         this.opts[kRequestOrigin] = origin;
         this.opts.query = null;
@@ -22483,10 +22483,10 @@ var require_cache_handler = __commonJS({
       }
       return locationUrl.pathname + locationUrl.search;
     }
-    function deleteCachedUri(store2, cacheKey, path3) {
+    function deleteCachedUri(store2, cacheKey, path4) {
       deleteCachedValue(store2, {
         ...cacheKey,
-        path: path3
+        path: path4
       });
       for (let i = 0; i < util.safeHTTPMethods.length; i++) {
         const method = util.safeHTTPMethods[i];
@@ -22494,7 +22494,7 @@ var require_cache_handler = __commonJS({
           deleteCachedValue(store2, {
             ...cacheKey,
             method,
-            path: path3
+            path: path4
           });
         }
       }
@@ -22505,9 +22505,9 @@ var require_cache_handler = __commonJS({
       }
       const values = Array.isArray(headerValue) ? headerValue : [headerValue];
       for (let i = 0; i < values.length; i++) {
-        const path3 = getSameOriginPath(cacheKey, values[i]);
-        if (path3 !== void 0) {
-          deleteCachedUri(store2, cacheKey, path3);
+        const path4 = getSameOriginPath(cacheKey, values[i]);
+        if (path4 !== void 0) {
+          deleteCachedUri(store2, cacheKey, path4);
         }
       }
     }
@@ -28141,13 +28141,13 @@ var require_fetch = __commonJS({
       function dispatch({ body }) {
         const url = requestCurrentURL(request3);
         const agent = fetchParams.controller.dispatcher;
-        const path3 = url.pathname + url.search;
+        const path4 = url.pathname + url.search;
         const hasTrailingQuestionMark = url.search.length === 0 && url.href[url.href.length - url.hash.length - 1] === "?";
         return dispatchWithProtocolPreference(body);
         function dispatchWithProtocolPreference(body2, allowH2) {
           return new Promise((resolve2, reject) => agent.dispatch(
             {
-              path: hasTrailingQuestionMark ? `${path3}?` : path3,
+              path: hasTrailingQuestionMark ? `${path4}?` : path4,
               origin: url.origin,
               method: request3.method,
               body: agent.isMockActive ? request3.body && (request3.body.source || request3.body.stream) : body2,
@@ -29081,9 +29081,9 @@ var require_util4 = __commonJS({
         }
       }
     }
-    function validateCookiePath(path3) {
-      for (let i = 0; i < path3.length; ++i) {
-        const code = path3.charCodeAt(i);
+    function validateCookiePath(path4) {
+      for (let i = 0; i < path4.length; ++i) {
+        const code = path4.charCodeAt(i);
         if (code < 32 || // exclude CTLs (0-31)
         code > 126 || // exclude non-ascii and DEL
         code === 59) {
@@ -32612,11 +32612,11 @@ var require_undici = __commonJS({
           if (typeof opts.path !== "string") {
             throw new InvalidArgumentError("invalid opts.path");
           }
-          let path3 = opts.path;
+          let path4 = opts.path;
           if (!opts.path.startsWith("/")) {
-            path3 = `/${path3}`;
+            path4 = `/${path4}`;
           }
-          url = new URL(util.parseOrigin(url).origin + path3);
+          url = new URL(util.parseOrigin(url).origin + path4);
         } else {
           if (!opts) {
             opts = typeof url === "object" ? url : {};
@@ -32725,10 +32725,430 @@ ${captureLines}` : capture.stack;
   }
 });
 
+// vendor/channel-pack/src/channel-pack-store.ts
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import Schema from "@deepseek-ai/schemastery";
+
+// vendor/channel-pack/src/settings-compat.ts
+function readService(ctx, key) {
+  const get = ctx?.get;
+  if (typeof get !== "function") return void 0;
+  return get.call(ctx, key);
+}
+function settingsOf(ctx) {
+  return readService(ctx, "settings");
+}
+function hasLegacyNamespaceRegistration(settings) {
+  return typeof settings?.register === "function";
+}
+function suppressAutoSettingsPage(ctx) {
+  const settings = settingsOf(ctx);
+  if (typeof settings?.configure !== "function") return;
+  const configure = settings.configure.bind(settings);
+  const owner = ctx.fiber;
+  const effect = ctx.effect;
+  const register = () => configure({ auto: false }, owner);
+  try {
+    if (typeof effect === "function") effect.call(ctx, register, "channel-pack: settings presentation");
+    else register();
+  } catch {
+  }
+}
+
+// vendor/channel-pack/src/channel-pack-store.ts
+var CHANNEL_PACK_NS = "channel-pack";
+var channelPackSchema = Schema.object({
+  accounts: Schema.array(Schema.any()).default([]),
+  disabledModels: Schema.dict(Schema.any()).default({}),
+  loomyPermanentLocked: Schema.boolean().default(false),
+  gatewayEnabled: Schema.boolean().default(true),
+  providerOrder: Schema.array(Schema.string()).default([])
+});
+function sanitizeGatewayEnabled(raw) {
+  return raw !== false;
+}
+function sanitizeProviderOrder(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = /* @__PURE__ */ new Set();
+  const result = [];
+  for (const id of raw) {
+    if (typeof id !== "string" || id.length === 0 || seen.has(id)) continue;
+    seen.add(id);
+    result.push(id);
+  }
+  return result;
+}
+function sanitizePermanentLocks(raw) {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
+  const result = {};
+  for (const [provider, value] of Object.entries(raw)) {
+    if (value === true && provider.length > 0) result[provider] = true;
+  }
+  return result;
+}
+function mergeLegacyLoomyLock(locks, legacyLoomyLocked) {
+  if (locks.loomy === void 0 && legacyLoomyLocked === true) return { ...locks, loomy: true };
+  return locks;
+}
+function sanitizeDisabledModels(raw) {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
+  const result = {};
+  for (const [provider, value] of Object.entries(raw)) {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) continue;
+    const perProvider = {};
+    for (const [modelId, flag] of Object.entries(value)) {
+      if (flag === true) perProvider[modelId] = true;
+    }
+    if (Object.keys(perProvider).length > 0) result[provider] = perProvider;
+  }
+  return result;
+}
+function sanitizeAccounts(raw) {
+  if (!Array.isArray(raw)) return [];
+  const accounts = [];
+  for (const entry of raw) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
+    const candidate = entry;
+    if (typeof candidate.id !== "string" || candidate.id.length === 0) continue;
+    if (typeof candidate.provider !== "string" || candidate.provider.length === 0) continue;
+    if (typeof candidate.credentialRef !== "string" || candidate.credentialRef.length === 0) continue;
+    accounts.push({
+      ...candidate,
+      enabled: candidate.enabled !== false,
+      refreshable: candidate.refreshable !== false,
+      nickname: typeof candidate.nickname === "string" ? candidate.nickname : candidate.id,
+      createdAt: typeof candidate.createdAt === "number" ? candidate.createdAt : Date.now()
+    });
+  }
+  return accounts;
+}
+var SettingsStore = class {
+  constructor(scope) {
+    this.scope = scope;
+  }
+  kind = "settings";
+  load() {
+    const value = this.scope.get();
+    if (value === void 0 || value === null) return void 0;
+    return {
+      accounts: sanitizeAccounts(value.accounts),
+      disabledModels: sanitizeDisabledModels(value.disabledModels),
+      // 只是**镜像**（权威表在 permanent-locks.json）；老文档没这个键 → false。
+      loomyPermanentLocked: value.loomyPermanentLocked === true,
+      // 老文档没这个键 → 启用，与升级前行为一致。
+      gatewayEnabled: sanitizeGatewayEnabled(value.gatewayEnabled),
+      // 老文档没这个键 → 空数组（未自定义），展示侧按声明顺序渲染。
+      providerOrder: sanitizeProviderOrder(value.providerOrder)
+    };
+  }
+  async save(state) {
+    await this.scope.replace({
+      accounts: state.accounts,
+      disabledModels: state.disabledModels,
+      // 镜像字段由 AccountPool 与独立文档**同源写出**：同机上只认这个字段的
+      // 旧版本代码（其它 profile）读它、也会原样写回它，故两边不会脱节。
+      loomyPermanentLocked: state.loomyPermanentLocked === true,
+      // 开关丢失只会让网关回到默认启用（可逆），故接受老版本重写时丢掉本键。
+      gatewayEnabled: state.gatewayEnabled !== false,
+      // 顺序丢失只会回到声明顺序（可逆，重拖一次即恢复），同理接受丢失。
+      providerOrder: state.providerOrder ?? []
+    });
+  }
+};
+var MemoryStore = class {
+  kind = "memory";
+  state;
+  load() {
+    return this.state;
+  }
+  async save(state) {
+    this.state = state;
+  }
+};
+var REF_PREFIX_TO_PROVIDER = [
+  ["CODEARTS", "codearts"],
+  ["BUDDY", "buddy"],
+  ["WORKBUDDY", "workbuddy"],
+  ["LOBSTERAI", "lobsterai"],
+  ["QODER", "qoder"],
+  ["QODERCN", "qodercn"],
+  ["TRAE", "trae"],
+  ["CLINE", "cline"],
+  ["LOOMY", "loomy"],
+  ["RACCOON", "raccoon"],
+  // ⚠️ 第 12 个 provider（上游 2026-10-02 合并）—— 曾漏加，见上方注释 ②。
+  ["MINIMAX", "minimax"],
+  ["ZCODE", "zcode"],
+  // ⚠️ 第 13 个 provider（opencode，2026-10-01）—— 与上面 minimax 同款坑：
+  // 漏加会让「恢复备份」认不出 opencode 账号（见上方注释 ②）。
+  ["OPENCODE", "opencode"],
+  // ⚠️ 第 14 个 provider（gemini，2026-10-03）—— 同款坑第 **三** 次。
+  // 漏加 = `GEMINI_ACCOUNT_*` 的账号在 `state.json` 缺失时静默消失
+  //（凭据还在 `.credentials.yaml` 里，只是索引建不出来，用户只能重新授权）。
+  // 本表与客户端 `PROVIDERS` 的一致性由
+  // `tests/unit/channel-pack-store.spec.ts` 的「恢复表覆盖客户端 PROVIDERS 的全部
+  // provider（从真实清单派生）」用例锁死 —— 合并新增 provider 前**先跑它**。
+  ["GEMINI", "gemini"]
+];
+var ACCOUNT_REF_RE = new RegExp(
+  // ⚠️ 按前缀长度**降序**排列：`QODERCN` 必须排在 `QODER` 之前。虽然正则的
+  // 回溯最终仍能让 `QODERCN_*` 匹配成功（所以顺序错了也**暂时**看不出问题），
+  // 但那时匹配结果就取决于引擎的尝试顺序而非规则 —— 一旦将来加入更多同前缀的
+  // provider（如 `QODERX`），就会变成静默错归属：账号挂到 `qoder` 面板，而它的
+  // 凭据是 CN 的，请求必然失败。故这里显式定序，而非依赖回溯。
+  `^(${REF_PREFIX_TO_PROVIDER.map(([prefix]) => prefix).sort((a, b) => b.length - a.length).join("|")})_ACCOUNT_([0-9A-Fa-f]{6,})$`
+);
+function extractCredentialRefNames(text) {
+  const names = [];
+  let inRefs = false;
+  for (const line2 of text.split(/\r?\n/)) {
+    if (/^refs:\s*$/.test(line2)) {
+      inRefs = true;
+      continue;
+    }
+    if (!inRefs) continue;
+    if (/^\S/.test(line2)) break;
+    const match = /^\s{2,}([A-Z][A-Z0-9_]*):/.exec(line2);
+    if (match?.[1] !== void 0) names.push(match[1]);
+  }
+  return names;
+}
+function accountFromCredentialRef(ref) {
+  const match = ACCOUNT_REF_RE.exec(ref);
+  if (match === null) return void 0;
+  const prefix = match[1];
+  const suffix = match[2];
+  if (prefix === void 0 || suffix === void 0) return void 0;
+  const provider = REF_PREFIX_TO_PROVIDER.find(([candidate]) => candidate === prefix)?.[1];
+  if (provider === void 0) return void 0;
+  const id = `${provider}-${suffix.toLowerCase()}`;
+  return {
+    id,
+    provider,
+    nickname: id,
+    enabled: true,
+    credentialRef: ref,
+    createdAt: Date.now(),
+    refreshable: true
+  };
+}
+var FileStore = class {
+  constructor(home, path4, logger2) {
+    this.home = home;
+    this.path = path4;
+    this.logger = logger2;
+  }
+  kind = "file";
+  load() {
+    try {
+      if (!existsSync(this.path)) return this.bootstrapFromCredentialRefs();
+      const parsed = JSON.parse(readFileSync(this.path, "utf-8"));
+      if (typeof parsed !== "object" || parsed === null) return void 0;
+      const value = parsed;
+      return {
+        accounts: sanitizeAccounts(value.accounts),
+        disabledModels: sanitizeDisabledModels(value.disabledModels),
+        // 只是镜像（权威表在 permanent-locks.json）；老文档没这个键 → false。
+        loomyPermanentLocked: value.loomyPermanentLocked === true,
+        // 老文档没这个键 → 启用，与升级前行为一致。
+        gatewayEnabled: sanitizeGatewayEnabled(value.gatewayEnabled),
+        // 老文档没这个键 → 空数组（未自定义），展示侧按声明顺序渲染。
+        providerOrder: sanitizeProviderOrder(value.providerOrder)
+      };
+    } catch (error) {
+      this.logger?.warn(`[channel-pack] \u8BFB\u53D6 ${this.path} \u5931\u8D25\uFF0C\u672C\u6B21\u4EE5\u7A7A\u5217\u8868\u542F\u52A8: ${String(error)}`);
+      return void 0;
+    }
+  }
+  async save(state) {
+    this.write(state);
+  }
+  write(state) {
+    mkdirSync(join(this.home, "channel-pack"), { recursive: true });
+    const tmp = `${this.path}.tmp`;
+    writeFileSync(tmp, JSON.stringify(state, null, 2), "utf-8");
+    renameSync(tmp, this.path);
+  }
+  /**
+   * 首次启动的数据恢复（**仅在状态文档不存在时**执行一次）。
+   *
+   * 背景：0.1.7 启动时 `SettingsForms.importLegacyDocument()` 把
+   * `$DSH_HOME/settings.yaml` 改名为 `settings.yaml.imported`，并按「section id
+   * = profile 条目 id」逐段导入 —— `channel-pack` 不对应任何条目，该段导入失败、
+   * 只留在改名后的文件里。于是老用户的账号索引成了孤儿（凭据本体仍在
+   * `.credentials.yaml` 中，完好无损）。
+   *
+   * 这里据凭据 ref 名重建索引：能恢复「有哪些账号、属于哪个 provider、用哪个
+   * credentialRef」，**恢复不了**昵称/顺序/限流时间戳（那三项只在旧 settings
+   * 文档里，而本项目没有 YAML 解析依赖）。重建结果立即落盘，故只做一次。
+   */
+  bootstrapFromCredentialRefs() {
+    const credentialsPath = join(this.home, ".credentials.yaml");
+    try {
+      if (!existsSync(credentialsPath)) return void 0;
+      const accounts = extractCredentialRefNames(readFileSync(credentialsPath, "utf-8")).flatMap((ref) => accountFromCredentialRef(ref) ?? []);
+      if (accounts.length === 0) return void 0;
+      const state = {
+        accounts,
+        disabledModels: {},
+        // 凭据文件里没有任何锁定信息 → 镜像写 false（权威表另有其文档）。
+        loomyPermanentLocked: false,
+        // 恢复出的文档本来就不含任何开关信息 → 启用（与全新安装一致）。
+        gatewayEnabled: true,
+        // 凭据文件里也没有顺序信息 → 空数组（未自定义，与全新安装一致）。
+        providerOrder: []
+      };
+      try {
+        this.write(state);
+      } catch (error) {
+        this.logger?.warn(`[channel-pack] \u6062\u590D\u51FA\u7684\u8D26\u53F7\u672A\u80FD\u843D\u76D8\uFF08\u4EC5\u672C\u6B21\u6709\u6548\uFF09: ${String(error)}`);
+      }
+      this.logger?.info(
+        `[channel-pack] \u5DF2\u4ECE .credentials.yaml \u6062\u590D ${accounts.length} \u4E2A\u8D26\u53F7\uFF08\u6635\u79F0/\u987A\u5E8F/\u9650\u6D41\u6807\u8BB0\u65E0\u6CD5\u6062\u590D\uFF1B\u65E7\u6570\u636E\u4ECD\u5728 settings.yaml.imported \u7684 channel-pack \u6BB5\uFF09`
+      );
+      return state;
+    } catch (error) {
+      this.logger?.warn(`[channel-pack] \u8D26\u53F7\u6062\u590D\u5931\u8D25\uFF08\u5FFD\u7565\uFF09: ${String(error)}`);
+      return void 0;
+    }
+  }
+};
+function resolveChannelPackHome(ctx) {
+  const override = process.env.DSH_CHANNEL_PACK_STATE_DIR;
+  if (override !== void 0 && override.trim().length > 0) return override.trim();
+  const profileHome = readService(ctx, "profileContext")?.home;
+  if (typeof profileHome === "string" && profileHome.length > 0) return profileHome;
+  const envHome = process.env.DSH_HOME;
+  if (envHome !== void 0 && envHome.trim().length > 0) return envHome.trim();
+  return join(homedir(), ".dsh");
+}
+function createChannelPackStore(ctx) {
+  const settings = settingsOf(ctx);
+  if (hasLegacyNamespaceRegistration(settings) && settings !== void 0) {
+    try {
+      const scope = settings.register(CHANNEL_PACK_NS, channelPackSchema);
+      return new SettingsStore(scope);
+    } catch (error) {
+      ctx.logger?.warn?.(`[channel-pack] settings namespace \u6CE8\u518C\u5931\u8D25\uFF0C\u6539\u7528\u672C\u5730\u72B6\u6001\u6587\u6863: ${String(error)}`);
+    }
+  }
+  const home = resolveChannelPackHome(ctx);
+  if (home === void 0) {
+    ctx.logger?.warn?.("[channel-pack] \u65E0\u6CD5\u5B9A\u4F4D DSH home\uFF0C\u8D26\u53F7\u5217\u8868\u4E0E\u6A21\u578B\u9ED1\u540D\u5355\u4EC5\u5B58\u5728\u4E8E\u5185\u5B58\u4E2D");
+    return new MemoryStore();
+  }
+  return new FileStore(home, join(home, "channel-pack", "state.json"), ctx.logger);
+}
+
 // vendor/channel-pack/src/index.ts
 import { credentialRef as credentialRef18 } from "@deepseek-ai/dsh-credentials";
 import { LlmError as LlmError23 } from "@deepseek-ai/dsh-llm";
 import Schema2 from "@deepseek-ai/schemastery";
+
+// vendor/channel-pack/src/credential-persist.ts
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+var RECOVERY_DIR = "credential-recovery";
+var toError = (value) => value instanceof Error ? value : new Error(String(value));
+async function persistCredentialSafely(set, value, options) {
+  const errors = [];
+  try {
+    await set(value);
+    return { status: "stored", errors };
+  } catch (error) {
+    errors.push(toError(error));
+  }
+  const delay2 = options.retryDelayMs ?? 50;
+  if (delay2 > 0) await new Promise((resolve2) => setTimeout(resolve2, delay2));
+  try {
+    await set(value);
+    options.log?.warn?.(
+      `[credential] ${options.refName} \u9996\u6B21\u843D\u76D8\u5931\u8D25\u3001\u91CD\u8BD5\u6210\u529F\uFF08\u9519\u8BEF\uFF1A${errors[0]?.message ?? ""}\uFF09`
+    );
+    return { status: "retried", errors };
+  } catch (error) {
+    errors.push(toError(error));
+  }
+  const recoveryPath = await writeRecoveryFile(options, value, errors);
+  if (recoveryPath !== void 0) {
+    options.log?.error?.(
+      `[credential] ${options.refName} \u8FDE\u7EED\u4E24\u6B21\u843D\u76D8\u5931\u8D25\uFF0C\u65B0\u51ED\u636E\u5DF2\u5199\u5165\u6062\u590D\u6587\u4EF6 ${recoveryPath}\uFF1B\u4E0B\u6B21\u542F\u52A8\u4F1A\u81EA\u52A8\u8865\u5199\u3002\u8BF7\u5728\u8865\u5199\u5B8C\u6210\u524D\u4E0D\u8981\u518D\u7528\u8BE5\u8D26\u53F7\u7EED\u671F\u3002`
+    );
+    return { status: "recovered", errors };
+  }
+  options.log?.error?.(
+    `[credential] ${options.refName} \u843D\u76D8\u4E0E\u6062\u590D\u6587\u4EF6\u5747\u5931\u8D25\uFF0C\u65B0\u51ED\u636E\u53EF\u80FD\u5DF2\u4E22\u5931\uFF08\u65E7 refresh_token \u53EF\u80FD\u5DF2\u88AB\u6D88\u8D39\uFF0C\u6392\u67E5\u65F6\u53EF\u636E\u6B64\u5224\u65AD\u662F\u5426\u9700\u8981\u91CD\u65B0\u767B\u5F55\uFF09\u3002\u6307\u7EB9=${fingerprint(value)} \u9519\u8BEF=${errors.map((e) => e.message).join(" | ")}`
+  );
+  return { status: "lost", errors };
+}
+function fingerprint(value) {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}
+function recoveryFilePath(home, refName) {
+  const safe = refName.replace(/[^A-Za-z0-9._-]/g, "_");
+  return path.join(home, RECOVERY_DIR, `${safe}.json`);
+}
+async function writeRecoveryFile(options, value, errors) {
+  if (options.home === void 0 || options.home === "") return void 0;
+  const file = recoveryFilePath(options.home, options.refName);
+  try {
+    await mkdir(path.dirname(file), { recursive: true, mode: 448 });
+    await writeFile(file, JSON.stringify({
+      refName: options.refName,
+      savedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      errors: errors.map((e) => e.message),
+      value
+    }), { mode: 384 });
+    return file;
+  } catch {
+    return void 0;
+  }
+}
+async function drainCredentialRecovery(set, options) {
+  const restored = [];
+  const failed = [];
+  if (options.home === void 0 || options.home === "") return { restored, failed };
+  const dir = path.join(options.home, RECOVERY_DIR);
+  let names;
+  try {
+    names = await readdir(dir);
+  } catch {
+    return { restored, failed };
+  }
+  for (const name2 of names) {
+    if (!name2.endsWith(".json")) continue;
+    const file = path.join(dir, name2);
+    try {
+      const raw = await readFile(file, "utf8");
+      const parsed = JSON.parse(raw);
+      const refName = typeof parsed.refName === "string" ? parsed.refName : "";
+      const value = typeof parsed.value === "string" ? parsed.value : "";
+      if (refName === "" || value === "") {
+        failed.push(name2);
+        continue;
+      }
+      await set(refName, value);
+      await rm(file, { force: true });
+      restored.push(refName);
+      options.log?.info?.(
+        `[credential] \u5DF2\u8865\u5199\u6062\u590D\u6587\u4EF6\u91CC\u7684\u51ED\u636E\uFF1A${refName}\uFF08\u8BE5\u8D26\u53F7\u65E0\u9700\u91CD\u65B0\u767B\u5F55\uFF09`
+      );
+    } catch (error) {
+      failed.push(name2);
+      options.log?.error?.(
+        `[credential] \u8865\u5199\u6062\u590D\u6587\u4EF6\u5931\u8D25\uFF1A${name2}\uFF08${toError(error).message}\uFF09\uFF1B\u4E0B\u6B21\u542F\u52A8\u518D\u8BD5`
+      );
+    }
+  }
+  return { restored, failed };
+}
 
 // vendor/channel-pack/src/catalog-broadcast.ts
 var pending = /* @__PURE__ */ new WeakSet();
@@ -32868,7 +33288,7 @@ function isPrewarmSpacingValid(delays = CATALOG_PREWARM_DELAYS_MS) {
 }
 
 // vendor/channel-pack/src/models.ts
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync2, renameSync as renameSync2, writeFileSync as writeFileSync2 } from "node:fs";
 
 // vendor/channel-pack/src/sign.ts
 async function sha256Hex(data) {
@@ -32949,10 +33369,10 @@ function parseModelInfo(m, seen) {
   seen.add(id);
   return { id, name: name2 };
 }
-function extractJsonArray(text, path3) {
+function extractJsonArray(text, path4) {
   try {
     let value = JSON.parse(text);
-    for (const key of path3) {
+    for (const key of path4) {
       if (typeof value !== "object" || value === null) return void 0;
       value = value[key];
     }
@@ -33047,14 +33467,14 @@ function benefitCachePath() {
   return dir === void 0 ? void 0 : `${dir}/${CODEARTS_BENEFIT_CACHE_FILENAME}`;
 }
 function saveModelsCache(models) {
-  const path3 = modelsCachePath();
-  if (!path3) return;
-  const dir = path3.slice(0, path3.lastIndexOf("/"));
+  const path4 = modelsCachePath();
+  if (!path4) return;
+  const dir = path4.slice(0, path4.lastIndexOf("/"));
   try {
-    mkdirSync(dir, { recursive: true });
-    const tmp = path3 + ".tmp";
-    writeFileSync(tmp, JSON.stringify(models), "utf-8");
-    renameSync(tmp, path3);
+    mkdirSync2(dir, { recursive: true });
+    const tmp = path4 + ".tmp";
+    writeFileSync2(tmp, JSON.stringify(models), "utf-8");
+    renameSync2(tmp, path4);
   } catch {
   }
 }
@@ -33062,23 +33482,23 @@ function setMemoryCache(models) {
   memoryCache = models;
 }
 function saveBenefitCache(ids) {
-  const path3 = benefitCachePath();
-  if (!path3) return;
-  const dir = path3.slice(0, path3.lastIndexOf("/"));
+  const path4 = benefitCachePath();
+  if (!path4) return;
+  const dir = path4.slice(0, path4.lastIndexOf("/"));
   try {
-    mkdirSync(dir, { recursive: true });
-    const tmp = path3 + ".tmp";
-    writeFileSync(tmp, JSON.stringify(ids), "utf-8");
-    renameSync(tmp, path3);
+    mkdirSync2(dir, { recursive: true });
+    const tmp = path4 + ".tmp";
+    writeFileSync2(tmp, JSON.stringify(ids), "utf-8");
+    renameSync2(tmp, path4);
   } catch {
   }
 }
 function loadBenefitCache() {
-  const path3 = benefitCachePath();
-  if (!path3) return void 0;
+  const path4 = benefitCachePath();
+  if (!path4) return void 0;
   try {
-    if (!existsSync(path3)) return void 0;
-    const text = readFileSync(path3, "utf-8");
+    if (!existsSync2(path4)) return void 0;
+    const text = readFileSync2(path4, "utf-8");
     const ids = JSON.parse(text);
     if (!Array.isArray(ids) || ids.length === 0) return void 0;
     return ids.filter((id) => typeof id === "string");
@@ -34287,323 +34707,6 @@ function parseCredentialJson(raw) {
   }
 }
 
-// vendor/channel-pack/src/channel-pack-store.ts
-import { existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync2, renameSync as renameSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
-import Schema from "@deepseek-ai/schemastery";
-
-// vendor/channel-pack/src/settings-compat.ts
-function readService(ctx, key) {
-  const get = ctx?.get;
-  if (typeof get !== "function") return void 0;
-  return get.call(ctx, key);
-}
-function settingsOf(ctx) {
-  return readService(ctx, "settings");
-}
-function hasLegacyNamespaceRegistration(settings) {
-  return typeof settings?.register === "function";
-}
-function suppressAutoSettingsPage(ctx) {
-  const settings = settingsOf(ctx);
-  if (typeof settings?.configure !== "function") return;
-  const configure = settings.configure.bind(settings);
-  const owner = ctx.fiber;
-  const effect = ctx.effect;
-  const register = () => configure({ auto: false }, owner);
-  try {
-    if (typeof effect === "function") effect.call(ctx, register, "channel-pack: settings presentation");
-    else register();
-  } catch {
-  }
-}
-
-// vendor/channel-pack/src/channel-pack-store.ts
-var CHANNEL_PACK_NS = "channel-pack";
-var channelPackSchema = Schema.object({
-  accounts: Schema.array(Schema.any()).default([]),
-  disabledModels: Schema.dict(Schema.any()).default({}),
-  loomyPermanentLocked: Schema.boolean().default(false),
-  gatewayEnabled: Schema.boolean().default(true),
-  providerOrder: Schema.array(Schema.string()).default([])
-});
-function sanitizeGatewayEnabled(raw) {
-  return raw !== false;
-}
-function sanitizeProviderOrder(raw) {
-  if (!Array.isArray(raw)) return [];
-  const seen = /* @__PURE__ */ new Set();
-  const result = [];
-  for (const id of raw) {
-    if (typeof id !== "string" || id.length === 0 || seen.has(id)) continue;
-    seen.add(id);
-    result.push(id);
-  }
-  return result;
-}
-function sanitizePermanentLocks(raw) {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
-  const result = {};
-  for (const [provider, value] of Object.entries(raw)) {
-    if (value === true && provider.length > 0) result[provider] = true;
-  }
-  return result;
-}
-function mergeLegacyLoomyLock(locks, legacyLoomyLocked) {
-  if (locks.loomy === void 0 && legacyLoomyLocked === true) return { ...locks, loomy: true };
-  return locks;
-}
-function sanitizeDisabledModels(raw) {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
-  const result = {};
-  for (const [provider, value] of Object.entries(raw)) {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) continue;
-    const perProvider = {};
-    for (const [modelId, flag] of Object.entries(value)) {
-      if (flag === true) perProvider[modelId] = true;
-    }
-    if (Object.keys(perProvider).length > 0) result[provider] = perProvider;
-  }
-  return result;
-}
-function sanitizeAccounts(raw) {
-  if (!Array.isArray(raw)) return [];
-  const accounts = [];
-  for (const entry of raw) {
-    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
-    const candidate = entry;
-    if (typeof candidate.id !== "string" || candidate.id.length === 0) continue;
-    if (typeof candidate.provider !== "string" || candidate.provider.length === 0) continue;
-    if (typeof candidate.credentialRef !== "string" || candidate.credentialRef.length === 0) continue;
-    accounts.push({
-      ...candidate,
-      enabled: candidate.enabled !== false,
-      refreshable: candidate.refreshable !== false,
-      nickname: typeof candidate.nickname === "string" ? candidate.nickname : candidate.id,
-      createdAt: typeof candidate.createdAt === "number" ? candidate.createdAt : Date.now()
-    });
-  }
-  return accounts;
-}
-var SettingsStore = class {
-  constructor(scope) {
-    this.scope = scope;
-  }
-  kind = "settings";
-  load() {
-    const value = this.scope.get();
-    if (value === void 0 || value === null) return void 0;
-    return {
-      accounts: sanitizeAccounts(value.accounts),
-      disabledModels: sanitizeDisabledModels(value.disabledModels),
-      // 只是**镜像**（权威表在 permanent-locks.json）；老文档没这个键 → false。
-      loomyPermanentLocked: value.loomyPermanentLocked === true,
-      // 老文档没这个键 → 启用，与升级前行为一致。
-      gatewayEnabled: sanitizeGatewayEnabled(value.gatewayEnabled),
-      // 老文档没这个键 → 空数组（未自定义），展示侧按声明顺序渲染。
-      providerOrder: sanitizeProviderOrder(value.providerOrder)
-    };
-  }
-  async save(state) {
-    await this.scope.replace({
-      accounts: state.accounts,
-      disabledModels: state.disabledModels,
-      // 镜像字段由 AccountPool 与独立文档**同源写出**：同机上只认这个字段的
-      // 旧版本代码（其它 profile）读它、也会原样写回它，故两边不会脱节。
-      loomyPermanentLocked: state.loomyPermanentLocked === true,
-      // 开关丢失只会让网关回到默认启用（可逆），故接受老版本重写时丢掉本键。
-      gatewayEnabled: state.gatewayEnabled !== false,
-      // 顺序丢失只会回到声明顺序（可逆，重拖一次即恢复），同理接受丢失。
-      providerOrder: state.providerOrder ?? []
-    });
-  }
-};
-var MemoryStore = class {
-  kind = "memory";
-  state;
-  load() {
-    return this.state;
-  }
-  async save(state) {
-    this.state = state;
-  }
-};
-var REF_PREFIX_TO_PROVIDER = [
-  ["CODEARTS", "codearts"],
-  ["BUDDY", "buddy"],
-  ["WORKBUDDY", "workbuddy"],
-  ["LOBSTERAI", "lobsterai"],
-  ["QODER", "qoder"],
-  ["QODERCN", "qodercn"],
-  ["TRAE", "trae"],
-  ["CLINE", "cline"],
-  ["LOOMY", "loomy"],
-  ["RACCOON", "raccoon"],
-  // ⚠️ 第 12 个 provider（上游 2026-10-02 合并）—— 曾漏加，见上方注释 ②。
-  ["MINIMAX", "minimax"],
-  ["ZCODE", "zcode"],
-  // ⚠️ 第 13 个 provider（opencode，2026-10-01）—— 与上面 minimax 同款坑：
-  // 漏加会让「恢复备份」认不出 opencode 账号（见上方注释 ②）。
-  ["OPENCODE", "opencode"],
-  // ⚠️ 第 14 个 provider（gemini，2026-10-03）—— 同款坑第 **三** 次。
-  // 漏加 = `GEMINI_ACCOUNT_*` 的账号在 `state.json` 缺失时静默消失
-  //（凭据还在 `.credentials.yaml` 里，只是索引建不出来，用户只能重新授权）。
-  // 本表与客户端 `PROVIDERS` 的一致性由
-  // `tests/unit/channel-pack-store.spec.ts` 的「恢复表覆盖客户端 PROVIDERS 的全部
-  // provider（从真实清单派生）」用例锁死 —— 合并新增 provider 前**先跑它**。
-  ["GEMINI", "gemini"]
-];
-var ACCOUNT_REF_RE = new RegExp(
-  // ⚠️ 按前缀长度**降序**排列：`QODERCN` 必须排在 `QODER` 之前。虽然正则的
-  // 回溯最终仍能让 `QODERCN_*` 匹配成功（所以顺序错了也**暂时**看不出问题），
-  // 但那时匹配结果就取决于引擎的尝试顺序而非规则 —— 一旦将来加入更多同前缀的
-  // provider（如 `QODERX`），就会变成静默错归属：账号挂到 `qoder` 面板，而它的
-  // 凭据是 CN 的，请求必然失败。故这里显式定序，而非依赖回溯。
-  `^(${REF_PREFIX_TO_PROVIDER.map(([prefix]) => prefix).sort((a, b) => b.length - a.length).join("|")})_ACCOUNT_([0-9A-Fa-f]{6,})$`
-);
-function extractCredentialRefNames(text) {
-  const names = [];
-  let inRefs = false;
-  for (const line2 of text.split(/\r?\n/)) {
-    if (/^refs:\s*$/.test(line2)) {
-      inRefs = true;
-      continue;
-    }
-    if (!inRefs) continue;
-    if (/^\S/.test(line2)) break;
-    const match = /^\s{2,}([A-Z][A-Z0-9_]*):/.exec(line2);
-    if (match?.[1] !== void 0) names.push(match[1]);
-  }
-  return names;
-}
-function accountFromCredentialRef(ref) {
-  const match = ACCOUNT_REF_RE.exec(ref);
-  if (match === null) return void 0;
-  const prefix = match[1];
-  const suffix = match[2];
-  if (prefix === void 0 || suffix === void 0) return void 0;
-  const provider = REF_PREFIX_TO_PROVIDER.find(([candidate]) => candidate === prefix)?.[1];
-  if (provider === void 0) return void 0;
-  const id = `${provider}-${suffix.toLowerCase()}`;
-  return {
-    id,
-    provider,
-    nickname: id,
-    enabled: true,
-    credentialRef: ref,
-    createdAt: Date.now(),
-    refreshable: true
-  };
-}
-var FileStore = class {
-  constructor(home, path3, logger2) {
-    this.home = home;
-    this.path = path3;
-    this.logger = logger2;
-  }
-  kind = "file";
-  load() {
-    try {
-      if (!existsSync3(this.path)) return this.bootstrapFromCredentialRefs();
-      const parsed = JSON.parse(readFileSync2(this.path, "utf-8"));
-      if (typeof parsed !== "object" || parsed === null) return void 0;
-      const value = parsed;
-      return {
-        accounts: sanitizeAccounts(value.accounts),
-        disabledModels: sanitizeDisabledModels(value.disabledModels),
-        // 只是镜像（权威表在 permanent-locks.json）；老文档没这个键 → false。
-        loomyPermanentLocked: value.loomyPermanentLocked === true,
-        // 老文档没这个键 → 启用，与升级前行为一致。
-        gatewayEnabled: sanitizeGatewayEnabled(value.gatewayEnabled),
-        // 老文档没这个键 → 空数组（未自定义），展示侧按声明顺序渲染。
-        providerOrder: sanitizeProviderOrder(value.providerOrder)
-      };
-    } catch (error) {
-      this.logger?.warn(`[channel-pack] \u8BFB\u53D6 ${this.path} \u5931\u8D25\uFF0C\u672C\u6B21\u4EE5\u7A7A\u5217\u8868\u542F\u52A8: ${String(error)}`);
-      return void 0;
-    }
-  }
-  async save(state) {
-    this.write(state);
-  }
-  write(state) {
-    mkdirSync2(join(this.home, "channel-pack"), { recursive: true });
-    const tmp = `${this.path}.tmp`;
-    writeFileSync2(tmp, JSON.stringify(state, null, 2), "utf-8");
-    renameSync2(tmp, this.path);
-  }
-  /**
-   * 首次启动的数据恢复（**仅在状态文档不存在时**执行一次）。
-   *
-   * 背景：0.1.7 启动时 `SettingsForms.importLegacyDocument()` 把
-   * `$DSH_HOME/settings.yaml` 改名为 `settings.yaml.imported`，并按「section id
-   * = profile 条目 id」逐段导入 —— `channel-pack` 不对应任何条目，该段导入失败、
-   * 只留在改名后的文件里。于是老用户的账号索引成了孤儿（凭据本体仍在
-   * `.credentials.yaml` 中，完好无损）。
-   *
-   * 这里据凭据 ref 名重建索引：能恢复「有哪些账号、属于哪个 provider、用哪个
-   * credentialRef」，**恢复不了**昵称/顺序/限流时间戳（那三项只在旧 settings
-   * 文档里，而本项目没有 YAML 解析依赖）。重建结果立即落盘，故只做一次。
-   */
-  bootstrapFromCredentialRefs() {
-    const credentialsPath = join(this.home, ".credentials.yaml");
-    try {
-      if (!existsSync3(credentialsPath)) return void 0;
-      const accounts = extractCredentialRefNames(readFileSync2(credentialsPath, "utf-8")).flatMap((ref) => accountFromCredentialRef(ref) ?? []);
-      if (accounts.length === 0) return void 0;
-      const state = {
-        accounts,
-        disabledModels: {},
-        // 凭据文件里没有任何锁定信息 → 镜像写 false（权威表另有其文档）。
-        loomyPermanentLocked: false,
-        // 恢复出的文档本来就不含任何开关信息 → 启用（与全新安装一致）。
-        gatewayEnabled: true,
-        // 凭据文件里也没有顺序信息 → 空数组（未自定义，与全新安装一致）。
-        providerOrder: []
-      };
-      try {
-        this.write(state);
-      } catch (error) {
-        this.logger?.warn(`[channel-pack] \u6062\u590D\u51FA\u7684\u8D26\u53F7\u672A\u80FD\u843D\u76D8\uFF08\u4EC5\u672C\u6B21\u6709\u6548\uFF09: ${String(error)}`);
-      }
-      this.logger?.info(
-        `[channel-pack] \u5DF2\u4ECE .credentials.yaml \u6062\u590D ${accounts.length} \u4E2A\u8D26\u53F7\uFF08\u6635\u79F0/\u987A\u5E8F/\u9650\u6D41\u6807\u8BB0\u65E0\u6CD5\u6062\u590D\uFF1B\u65E7\u6570\u636E\u4ECD\u5728 settings.yaml.imported \u7684 channel-pack \u6BB5\uFF09`
-      );
-      return state;
-    } catch (error) {
-      this.logger?.warn(`[channel-pack] \u8D26\u53F7\u6062\u590D\u5931\u8D25\uFF08\u5FFD\u7565\uFF09: ${String(error)}`);
-      return void 0;
-    }
-  }
-};
-function resolveChannelPackHome(ctx) {
-  const override = process.env.DSH_CHANNEL_PACK_STATE_DIR;
-  if (override !== void 0 && override.trim().length > 0) return override.trim();
-  const profileHome = readService(ctx, "profileContext")?.home;
-  if (typeof profileHome === "string" && profileHome.length > 0) return profileHome;
-  const envHome = process.env.DSH_HOME;
-  if (envHome !== void 0 && envHome.trim().length > 0) return envHome.trim();
-  return join(homedir(), ".dsh");
-}
-function createChannelPackStore(ctx) {
-  const settings = settingsOf(ctx);
-  if (hasLegacyNamespaceRegistration(settings) && settings !== void 0) {
-    try {
-      const scope = settings.register(CHANNEL_PACK_NS, channelPackSchema);
-      return new SettingsStore(scope);
-    } catch (error) {
-      ctx.logger?.warn?.(`[channel-pack] settings namespace \u6CE8\u518C\u5931\u8D25\uFF0C\u6539\u7528\u672C\u5730\u72B6\u6001\u6587\u6863: ${String(error)}`);
-    }
-  }
-  const home = resolveChannelPackHome(ctx);
-  if (home === void 0) {
-    ctx.logger?.warn?.("[channel-pack] \u65E0\u6CD5\u5B9A\u4F4D DSH home\uFF0C\u8D26\u53F7\u5217\u8868\u4E0E\u6A21\u578B\u9ED1\u540D\u5355\u4EC5\u5B58\u5728\u4E8E\u5185\u5B58\u4E2D");
-    return new MemoryStore();
-  }
-  return new FileStore(home, join(home, "channel-pack", "state.json"), ctx.logger);
-}
-
 // vendor/channel-pack/src/permanent-lock-store.ts
 import { existsSync as existsSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync3, renameSync as renameSync3, writeFileSync as writeFileSync3 } from "node:fs";
 import { join as join2 } from "node:path";
@@ -34621,8 +34724,8 @@ var MemoryLockStore = class {
   }
 };
 var FileLockStore = class {
-  constructor(path3, logger2) {
-    this.path = path3;
+  constructor(path4, logger2) {
+    this.path = path4;
     this.logger = logger2;
   }
   kind = "file";
@@ -36471,8 +36574,8 @@ var MemoryDeadModelStore = class {
   }
 };
 var FileDeadModelStore = class {
-  constructor(path3, logger2) {
-    this.path = path3;
+  constructor(path4, logger2) {
+    this.path = path4;
     this.logger = logger2;
   }
   kind = "file";
@@ -46200,9 +46303,9 @@ function makeClineModelsDevLoader(options = {}) {
 }
 
 // vendor/channel-pack/src/cline-routing.ts
-function dig(value, path3) {
+function dig(value, path4) {
   let current = value;
-  for (const key of path3) {
+  for (const key of path4) {
     if (typeof current !== "object" || current === null) return void 0;
     current = current[key];
   }
@@ -48054,14 +48157,29 @@ async function refreshAccountWithReconcile(params) {
   if (refreshed === void 0) {
     throw new Error(`${tag2} \u7EED\u671F\u54CD\u5E94\u7F3A\u5C11\u8BBF\u95EE\u4EE4\u724C\uFF0C\u51ED\u636E\u672A\u66F4\u65B0`);
   }
-  try {
-    await save(refreshed);
-  } catch (error) {
+  const outcome = await persistCredentialSafely(
+    async () => {
+      await save(refreshed);
+    },
+    JSON.stringify(refreshed),
+    {
+      refName: params.credentialRefName ?? accountId,
+      home: params.stateHome,
+      log: { error: params.error, warn: params.warn }
+    }
+  );
+  if (outcome.status === "lost") {
+    const detail = outcome.errors.map((e) => e.message).join(" | ");
     params.warn?.(
-      `${tag2} \u8D26\u53F7 ${accountId} \u7EED\u671F**\u5DF2\u6210\u529F\u4F46\u843D\u76D8\u5931\u8D25**\uFF08${provider}\uFF09\uFF1A${error instanceof Error ? error.message : String(error)} \u21D2 refresh_token \u5DF2\u5728\u670D\u52A1\u7AEF\u88AB\u6D88\u8017\uFF0C\u672C\u5730\u51ED\u636E\u5DF2\u5931\u6548\uFF0C\u9700\u91CD\u65B0\u767B\u5F55`
+      `${tag2} \u8D26\u53F7 ${accountId} \u7EED\u671F**\u5DF2\u6210\u529F\u4F46\u843D\u76D8\u5931\u8D25**\uFF08${provider}\uFF09\uFF1A${detail} \u21D2 refresh_token \u5DF2\u5728\u670D\u52A1\u7AEF\u88AB\u6D88\u8017\uFF0C\u672C\u5730\u51ED\u636E\u5DF2\u5931\u6548\uFF0C\u9700\u91CD\u65B0\u767B\u5F55`
     );
     throw params.makeTerminalError(
-      `${tag2} \u8D26\u53F7 ${accountId} \u7EED\u671F\u6210\u529F\u4F46**\u65B0\u51ED\u636E\u843D\u76D8\u5931\u8D25**\uFF1A${provider} \u7684 refresh_token \u662F\u4E00\u6B21\u6027\u7684\uFF0C\u670D\u52A1\u7AEF\u90A3\u4EFD\u5DF2\u88AB\u6D88\u8017\uFF0C\u672C\u5730\u4ECD\u505C\u7559\u5728\u65E7 token \u4E0A\uFF0C\u7EE7\u7EED\u91CD\u8BD5\u53EA\u4F1A\u5F97\u5230\u300C\u5DF2\u88AB\u4F7F\u7528\u300D\u21D2 \u5FC5\u987B\u91CD\u65B0\u767B\u5F55\u3002\u843D\u76D8\u9519\u8BEF\uFF1A${error instanceof Error ? error.message : String(error)}`
+      `${tag2} \u8D26\u53F7 ${accountId} \u7EED\u671F\u6210\u529F\u4F46**\u65B0\u51ED\u636E\u843D\u76D8\u5931\u8D25**\uFF1A${provider} \u7684 refresh_token \u662F\u4E00\u6B21\u6027\u7684\uFF0C\u670D\u52A1\u7AEF\u90A3\u4EFD\u5DF2\u88AB\u6D88\u8017\uFF0C\u672C\u5730\u4ECD\u505C\u7559\u5728\u65E7 token \u4E0A\uFF0C\u7EE7\u7EED\u91CD\u8BD5\u53EA\u4F1A\u5F97\u5230\u300C\u5DF2\u88AB\u4F7F\u7528\u300D\u21D2 \u5FC5\u987B\u91CD\u65B0\u767B\u5F55\u3002\u843D\u76D8\u9519\u8BEF\uFF1A${detail}`
+    );
+  }
+  if (outcome.status === "recovered") {
+    params.warn?.(
+      `${tag2} \u8D26\u53F7 ${accountId} \u7EED\u671F\u6210\u529F\u4F46**\u672A\u5199\u5165\u6B63\u5F0F\u5B58\u50A8**\uFF0C\u65B0\u51ED\u636E\u5DF2\u6682\u5B58\u5230\u6062\u590D\u6587\u4EF6\uFF08\u4E0B\u6B21\u542F\u52A8\u81EA\u52A8\u8865\u5199\uFF09\u21D2 \u672C\u8F6E\u4E0D\u8981\u518D\u7528\u8BE5\u8D26\u53F7\u7EED\u671F`
     );
   }
   await syncAccountExpiry({
@@ -51823,19 +51941,19 @@ function buildLoomyAccountBody(product, param) {
     param
   };
 }
-async function postLoomyAccount(path3, body, product, fetcher) {
+async function postLoomyAccount(path4, body, product, fetcher) {
   const serialized = JSON.stringify(body);
   const headers = loomyAuthHeaders({
     accessKeyId: product.accessKeyId,
     accessKeySecret: product.accessKeySecret,
     method: "POST",
-    path: path3,
+    path: path4,
     body: serialized,
     contentType: "application/json"
   });
   let response;
   try {
-    response = await fetcher(`${product.accountBase}${path3}`, {
+    response = await fetcher(`${product.accountBase}${path4}`, {
       method: "POST",
       headers,
       body: serialized,
@@ -51843,18 +51961,18 @@ async function postLoomyAccount(path3, body, product, fetcher) {
     });
   } catch (error) {
     throw new Error(
-      `\u8BAF\u98DE\u8D26\u53F7\u8BF7\u6C42\u5931\u8D25\uFF08${path3}\uFF09\uFF1A${error instanceof Error ? error.message : String(error)}`
+      `\u8BAF\u98DE\u8D26\u53F7\u8BF7\u6C42\u5931\u8D25\uFF08${path4}\uFF09\uFF1A${error instanceof Error ? error.message : String(error)}`
     );
   }
   let parsed;
   try {
     parsed = await response.json();
   } catch {
-    throw new Error(`\u8BAF\u98DE\u8D26\u53F7\u54CD\u5E94\u4E0D\u662F JSON\uFF08${path3}\uFF0CHTTP ${response.status}\uFF09`);
+    throw new Error(`\u8BAF\u98DE\u8D26\u53F7\u54CD\u5E94\u4E0D\u662F JSON\uFF08${path4}\uFF0CHTTP ${response.status}\uFF09`);
   }
   const envelope = parseLoomyEnvelope(parsed);
   if (!envelope.ok) {
-    throw new Error(envelope.message.length > 0 ? envelope.message : `\u8BAF\u98DE\u8D26\u53F7\u8BF7\u6C42\u5931\u8D25\uFF08${path3}\uFF09`);
+    throw new Error(envelope.message.length > 0 ? envelope.message : `\u8BAF\u98DE\u8D26\u53F7\u8BF7\u6C42\u5931\u8D25\uFF08${path4}\uFF09`);
   }
   return envelope.data;
 }
@@ -52412,7 +52530,7 @@ function renderQrPage(qrDataUrl) {
 }
 
 // vendor/channel-pack/src/loomy-credits.ts
-async function tryRequestLoomy(credential, product, path3, init, fetcher) {
+async function tryRequestLoomy(credential, product, path4, init, fetcher) {
   const headers = { Accept: "application/json", token: credential.access_token };
   let payload;
   if (init.body !== void 0) {
@@ -52421,7 +52539,7 @@ async function tryRequestLoomy(credential, product, path3, init, fetcher) {
   }
   let response;
   try {
-    response = await fetcher(`${product.apiBase}${path3}`, {
+    response = await fetcher(`${product.apiBase}${path4}`, {
       method: init.method,
       headers,
       ...payload === void 0 ? {} : { body: payload },
@@ -52553,7 +52671,7 @@ function normalizeTasks(raw) {
   }
   return normalized;
 }
-async function requestLoomy(credential, product, path3, init, fetcher) {
+async function requestLoomy(credential, product, path4, init, fetcher) {
   const headers = { Accept: "application/json", token: credential.access_token };
   let payload;
   if (init.body !== void 0) {
@@ -52562,20 +52680,20 @@ async function requestLoomy(credential, product, path3, init, fetcher) {
   }
   let response;
   try {
-    response = await fetcher(`${product.apiBase}${path3}`, {
+    response = await fetcher(`${product.apiBase}${path4}`, {
       method: init.method,
       headers,
       ...payload === void 0 ? {} : { body: payload },
       signal: AbortSignal.timeout(LOOMY_REQUEST_TIMEOUT_MS)
     });
   } catch (error) {
-    throw new Error(`loomy: \u8BF7\u6C42\u5931\u8D25\uFF08${path3}\uFF09\uFF1A${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`loomy: \u8BF7\u6C42\u5931\u8D25\uFF08${path4}\uFF09\uFF1A${error instanceof Error ? error.message : String(error)}`);
   }
   let parsed;
   try {
     parsed = await response.json();
   } catch {
-    throw new Error(`loomy: \u54CD\u5E94\u4E0D\u662F JSON\uFF08${path3}\uFF0CHTTP ${response.status}\uFF09`);
+    throw new Error(`loomy: \u54CD\u5E94\u4E0D\u662F JSON\uFF08${path4}\uFF0CHTTP ${response.status}\uFF09`);
   }
   const envelope = parseLoomyEnvelope(parsed);
   if (!envelope.ok) {
@@ -56392,8 +56510,8 @@ var CarrierPageServer = class {
    * 旧路由）在这个服务上必须 404，否则两处语义会悄悄合并成一条。
    */
   handle(request3, response) {
-    const path3 = (request3.url ?? "").split("?")[0];
-    if (path3 !== CARRIER_PAGE_ROUTE) {
+    const path4 = (request3.url ?? "").split("?")[0];
+    if (path4 !== CARRIER_PAGE_ROUTE) {
       response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
       response.end("not found");
       return;
@@ -60434,9 +60552,9 @@ function readStringArray(source, key) {
   return Array.isArray(value) ? value.filter((item) => typeof item === "string") : [];
 }
 var UNPARSABLE_RESPONSE_MESSAGE = "\u8BF7\u6C42\u5931\u8D25\u6216\u54CD\u5E94\u65E0\u6CD5\u89E3\u6790";
-async function postJson2(path3, credential, product, fetcher) {
+async function postJson2(path4, credential, product, fetcher) {
   try {
-    const response = await fetcher(`${product.endpoint}${path3}`, {
+    const response = await fetcher(`${product.endpoint}${path4}`, {
       method: "POST",
       headers: checkinHeaders(credential, product),
       body: "{}",
@@ -60778,8 +60896,8 @@ async function requestEnvelope(url, credential, init, fetcher) {
     };
   }
 }
-function withTimezone(base, path3, timezoneId) {
-  const url = new URL(`${base}${path3}`);
+function withTimezone(base, path4, timezoneId) {
+  const url = new URL(`${base}${path4}`);
   url.searchParams.set("timezone_id", timezoneId);
   return url.toString();
 }
@@ -61635,10 +61753,10 @@ function candidatePaths() {
   }
   return paths;
 }
-function parseFile(path3) {
+function parseFile(path4) {
   let raw;
   try {
-    raw = readFileSync6(path3, "utf8");
+    raw = readFileSync6(path4, "utf8");
   } catch {
     return void 0;
   }
@@ -61663,8 +61781,8 @@ async function resolveQoderMachineIdentityAsync(forceExecutable) {
     cached = live;
     return live;
   }
-  for (const path3 of candidatePaths()) {
-    const identity = parseFile(path3);
+  for (const path4 of candidatePaths()) {
+    const identity = parseFile(path4);
     if (identity !== void 0) {
       cached = identity;
       return identity;
@@ -62731,13 +62849,13 @@ function readClaimCode(body) {
   if (typeof raw === "string" && /^-?\d+$/.test(raw.trim())) return Number(raw.trim());
   return raw === void 0 ? 0 : -1;
 }
-async function postJson3(path3, credential, body, fetcher, userId) {
+async function postJson3(path4, credential, body, fetcher, userId) {
   const uid = userId ?? credential.uid;
   if (uid.length === 0) {
     return { ok: false, message: "\u7F3A\u5C11 user_id\uFF0C\u65E0\u6CD5\u6784\u9020\u8BBE\u5907\u8EAB\u4EFD", httpStatus: 0 };
   }
   try {
-    const response = await fetcher(`https://api.trae.cn${path3}`, {
+    const response = await fetcher(`https://api.trae.cn${path4}`, {
       method: "POST",
       headers: traeCheckinHeaders(credential, {}, uid),
       body,
@@ -64229,9 +64347,9 @@ function opencodeUserAgent(override) {
   const value = override?.trim();
   return value !== void 0 && value.length > 0 ? value : OPENCODE.defaultUserAgent;
 }
-function opencodeHeaders(fingerprint, sessionId, requestId, userAgent) {
+function opencodeHeaders(fingerprint2, sessionId, requestId, userAgent) {
   return {
-    "x-opencode-project": fingerprint.projectId,
+    "x-opencode-project": fingerprint2.projectId,
     "x-opencode-session": sessionId,
     "x-opencode-request": requestId,
     "x-opencode-client": "cli",
@@ -64642,8 +64760,8 @@ var MemoryPreferenceStore = class {
   }
 };
 var FilePreferenceStore = class {
-  constructor(path3, logger2) {
-    this.path = path3;
+  constructor(path4, logger2) {
+    this.path = path4;
     this.logger = logger2;
   }
   kind = "file";
@@ -64923,8 +65041,8 @@ var MemoryAutoCheckinStore = class {
   }
 };
 var FileAutoCheckinStore = class {
-  constructor(path3, logger2) {
-    this.path = path3;
+  constructor(path4, logger2) {
+    this.path = path4;
     this.logger = logger2;
   }
   kind = "file";
@@ -68073,32 +68191,32 @@ function loadOrCreateApiKey(home, env = process.env) {
   const configured = env.DSH_OPENAI_GATEWAY_API_KEY?.trim();
   if (configured) return { value: configured, fromEnv: true, path: null };
   const directory = join8(home, "openai-gateway");
-  const path3 = join8(directory, KEY_FILE);
+  const path4 = join8(directory, KEY_FILE);
   let stored;
   try {
-    stored = readFileSync9(path3, "utf8").trim();
+    stored = readFileSync9(path4, "utf8").trim();
   } catch {
   }
   if (stored) {
-    if (KEY_PATTERN2.test(stored)) return { value: stored, fromEnv: false, path: path3 };
+    if (KEY_PATTERN2.test(stored)) return { value: stored, fromEnv: false, path: path4 };
     throw new Error(
-      `\u7F51\u5173\u5BC6\u94A5\u6587\u4EF6\u5185\u5BB9\u5F02\u5E38\uFF08\u4E0D\u662F\u672C\u63D2\u4EF6\u751F\u6210\u7684\u5F62\u6001\uFF09\uFF1A${path3}\u3002\u53EF\u80FD\u662F\u88AB\u624B\u5DE5\u7F16\u8F91\u6216\u88AB\u5176\u5B83\u7A0B\u5E8F\u6539\u5199\uFF1B\u672C\u63D2\u4EF6\u4E0D\u4F1A\u9759\u9ED8\u66F4\u6362\u5B83\uFF0C\u5426\u5219\u5DF2\u914D\u7F6E\u7684\u5BA2\u6237\u7AEF\u4F1A\u5168\u90E8\u5931\u6548\u3002\u5982\u9700\u66F4\u6362\uFF1A\u5220\u9664\u8BE5\u6587\u4EF6\u540E\u91CD\u542F DSH\uFF08\u4F1A\u91CD\u65B0\u751F\u6210\uFF09\uFF0C\u6216\u6539\u7528 DSH_OPENAI_GATEWAY_API_KEY \u73AF\u5883\u53D8\u91CF\u3002`
+      `\u7F51\u5173\u5BC6\u94A5\u6587\u4EF6\u5185\u5BB9\u5F02\u5E38\uFF08\u4E0D\u662F\u672C\u63D2\u4EF6\u751F\u6210\u7684\u5F62\u6001\uFF09\uFF1A${path4}\u3002\u53EF\u80FD\u662F\u88AB\u624B\u5DE5\u7F16\u8F91\u6216\u88AB\u5176\u5B83\u7A0B\u5E8F\u6539\u5199\uFF1B\u672C\u63D2\u4EF6\u4E0D\u4F1A\u9759\u9ED8\u66F4\u6362\u5B83\uFF0C\u5426\u5219\u5DF2\u914D\u7F6E\u7684\u5BA2\u6237\u7AEF\u4F1A\u5168\u90E8\u5931\u6548\u3002\u5982\u9700\u66F4\u6362\uFF1A\u5220\u9664\u8BE5\u6587\u4EF6\u540E\u91CD\u542F DSH\uFF08\u4F1A\u91CD\u65B0\u751F\u6210\uFF09\uFF0C\u6216\u6539\u7528 DSH_OPENAI_GATEWAY_API_KEY \u73AF\u5883\u53D8\u91CF\u3002`
     );
   }
   const key = randomBytes11(32).toString("base64url");
   mkdirSync7(directory, { recursive: true });
-  const temporary = `${path3}.${process.pid}.${Date.now()}.tmp`;
+  const temporary = `${path4}.${process.pid}.${Date.now()}.tmp`;
   writeFileSync8(temporary, key, { encoding: "utf8", mode: 384 });
   try {
-    renameSync7(temporary, path3);
+    renameSync7(temporary, path4);
   } catch (error) {
-    if (existsSync10(path3)) {
-      const existing = readFileSync9(path3, "utf8").trim();
-      if (KEY_PATTERN2.test(existing)) return { value: existing, fromEnv: false, path: path3 };
+    if (existsSync10(path4)) {
+      const existing = readFileSync9(path4, "utf8").trim();
+      if (KEY_PATTERN2.test(existing)) return { value: existing, fromEnv: false, path: path4 };
     }
     throw error;
   }
-  return { value: key, fromEnv: false, path: path3 };
+  return { value: key, fromEnv: false, path: path4 };
 }
 
 // vendor/channel-pack/src/openai-gateway/messages.ts
@@ -69685,21 +69803,21 @@ function createOpenAiGateway(options) {
       jsonResponse(response, 401, { error: { message: "Missing or invalid API key", type: "authentication_error", code: "invalid_api_key" } });
       return;
     }
-    const path3 = new URL(request3.url ?? "/", "http://127.0.0.1").pathname;
-    if (path3 === "/v1/models" && request3.method === "GET") {
+    const path4 = new URL(request3.url ?? "/", "http://127.0.0.1").pathname;
+    if (path4 === "/v1/models" && request3.method === "GET") {
       void handleModels(response).catch((error) => jsonResponse(response, 502, { error: { message: String(error), type: "server_error", code: "model_list_failed" } }));
       return;
     }
-    if (path3 === "/v1/reasoning-efforts" && request3.method === "GET") {
+    if (path4 === "/v1/reasoning-efforts" && request3.method === "GET") {
       void handleReasoningEfforts(response).catch((error) => jsonResponse(response, 502, { error: { message: String(error), type: "server_error", code: "model_list_failed" } }));
       return;
     }
-    if ((path3 === "/v1/chat/completions" || path3 === "/v1/responses") && request3.method === "POST") {
+    if ((path4 === "/v1/chat/completions" || path4 === "/v1/responses") && request3.method === "POST") {
       if (!request3.headers["content-type"]?.toLowerCase().startsWith("application/json")) {
         jsonResponse(response, 415, { error: { message: "Content-Type must be application/json", type: "invalid_request_error", code: "invalid_content_type" } });
         return;
       }
-      void (path3 === "/v1/responses" ? handleResponses(request3, response) : handleChat(request3, response));
+      void (path4 === "/v1/responses" ? handleResponses(request3, response) : handleChat(request3, response));
       return;
     }
     jsonResponse(response, 404, { error: { message: "Not found", type: "invalid_request_error", code: "not_found" } });
@@ -69954,8 +70072,8 @@ var MemoryLedgerStore = class {
   }
 };
 var FileLedgerStore = class {
-  constructor(path3, logger2) {
-    this.path = path3;
+  constructor(path4, logger2) {
+    this.path = path4;
     this.logger = logger2;
     this.days = this.readFile();
     this.written = cloneDays(this.days);
@@ -71443,14 +71561,14 @@ import { credentialRef as credentialRef15 } from "@deepseek-ai/dsh-credentials";
 var import_undici2 = __toESM(require_undici(), 1);
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import path from "node:path";
+import path2 from "node:path";
 function parseWindowsProxy(output) {
   const value = (name2) => new RegExp(`^\\s*${name2}\\s+REG_\\w+\\s+(.+)$`, "mi").exec(output)?.[1]?.trim() ?? "";
   if (Number(value("ProxyEnable")) !== 1 || value("ProxyServer") === "") return void 0;
   return { server: value("ProxyServer"), bypass: value("ProxyOverride") };
 }
 async function readWindowsProxy() {
-  const executable = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "reg.exe");
+  const executable = path2.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "reg.exe");
   try {
     const { stdout } = await promisify(execFile)(executable, [
       "query",
@@ -72372,40 +72490,40 @@ function openBrowser2(url) {
   } catch {
   }
 }
-function unwrapTokenEnvelope(path3, status, text) {
+function unwrapTokenEnvelope(path4, status, text) {
   let body;
   try {
     body = JSON.parse(text);
   } catch {
-    throw new Error(`accio: ${path3} \u8FD4\u56DE\u975E JSON\uFF08HTTP ${status}\uFF09\uFF1A${text.slice(0, 200)}`);
+    throw new Error(`accio: ${path4} \u8FD4\u56DE\u975E JSON\uFF08HTTP ${status}\uFF09\uFF1A${text.slice(0, 200)}`);
   }
   const env = body;
   if (env?.success !== true) {
     const code = env?.code ?? status;
     const message2 = env?.message ?? "";
-    throw new Error(`accio: ${path3} \u5931\u8D25\uFF08${String(code)} ${String(message2)}\uFF09`.trim());
+    throw new Error(`accio: ${path4} \u5931\u8D25\uFF08${String(code)} ${String(message2)}\uFF09`.trim());
   }
   const data = env?.data;
   if (data === null || typeof data !== "object") {
-    throw new Error(`accio: ${path3} \u54CD\u5E94\u7F3A data \u5BF9\u8C61`);
+    throw new Error(`accio: ${path4} \u54CD\u5E94\u7F3A data \u5BF9\u8C61`);
   }
   return data;
 }
-function toTokenResult(path3, data) {
+function toTokenResult(path4, data) {
   const access = data.accessToken;
   const refresh = data.refreshToken;
   const expiresAt = accioExpiresAtMs(data.expiresAt);
-  if (typeof access !== "string" || access === "") throw new Error(`accio: ${path3} \u54CD\u5E94\u7F3A accessToken`);
-  if (typeof refresh !== "string" || refresh === "") throw new Error(`accio: ${path3} \u54CD\u5E94\u7F3A refreshToken`);
-  if (expiresAt === void 0) throw new Error(`accio: ${path3} \u54CD\u5E94\u7F3A expiresAt\uFF08\u6216\u975E\u6B63\u6570\uFF09`);
+  if (typeof access !== "string" || access === "") throw new Error(`accio: ${path4} \u54CD\u5E94\u7F3A accessToken`);
+  if (typeof refresh !== "string" || refresh === "") throw new Error(`accio: ${path4} \u54CD\u5E94\u7F3A refreshToken`);
+  if (expiresAt === void 0) throw new Error(`accio: ${path4} \u54CD\u5E94\u7F3A expiresAt\uFF08\u6216\u975E\u6B63\u6570\uFF09`);
   const out = { access_token: access, refresh_token: refresh, expires_at: expiresAt };
   if (typeof data.sgcookie === "string" && data.sgcookie !== "") out.sgcookie = data.sgcookie;
   return out;
 }
 async function exchangeAccioCode(options) {
   const fetcher = options.fetcher ?? fetch;
-  const path3 = ACCIO_TOKEN_EXCHANGE_PATH;
-  const res = await fetcher(`${ACCIO.gatewayBaseUrl}${path3}`, {
+  const path4 = ACCIO_TOKEN_EXCHANGE_PATH;
+  const res = await fetcher(`${ACCIO.gatewayBaseUrl}${path4}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({
@@ -72417,12 +72535,12 @@ async function exchangeAccioCode(options) {
     signal: AbortSignal.timeout(ACCIO_REQUEST_TIMEOUT_MS)
   });
   const text = await res.text();
-  return toTokenResult(path3, unwrapTokenEnvelope(path3, res.status, text));
+  return toTokenResult(path4, unwrapTokenEnvelope(path4, res.status, text));
 }
 async function refreshAccioCredential(options) {
   const fetcher = options.fetcher ?? fetch;
-  const path3 = ACCIO_REFRESH_PATH;
-  const res = await fetcher(`${ACCIO.gatewayBaseUrl}${path3}`, {
+  const path4 = ACCIO_REFRESH_PATH;
+  const res = await fetcher(`${ACCIO.gatewayBaseUrl}${path4}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({
@@ -72432,7 +72550,7 @@ async function refreshAccioCredential(options) {
     signal: AbortSignal.timeout(ACCIO_REQUEST_TIMEOUT_MS)
   });
   const text = await res.text();
-  return toTokenResult(path3, unwrapTokenEnvelope(path3, res.status, text));
+  return toTokenResult(path4, unwrapTokenEnvelope(path4, res.status, text));
 }
 
 // vendor/channel-pack/src/accio-auth.ts
@@ -75204,8 +75322,8 @@ function trimGeminiSignature(signature) {
   return signature.trim();
 }
 var GeminiSigStore = class {
-  constructor(path3, logger2) {
-    this.path = path3;
+  constructor(path4, logger2) {
+    this.path = path4;
     this.logger = logger2;
     this.entries = this.load();
   }
@@ -75374,7 +75492,7 @@ import * as fs from "node:fs";
 import * as https from "node:https";
 import * as net from "node:net";
 import * as os from "node:os";
-import * as path2 from "node:path";
+import * as path3 from "node:path";
 import { credentialRef as credentialRef17 } from "@deepseek-ai/dsh-credentials";
 var CLAW_BASE = "https://agentarts.cn-southwest-2.myhuaweicloud.com";
 var TOKEN_URL = "https://sts.cn-north-4.myhuaweicloud.com/v1/oauth2/tokens";
@@ -75383,22 +75501,22 @@ var REDIRECT_URI = `${CLAW_BASE}/v1/claw/auth/callback`;
 function officeaceHome() {
   const override = process.env.DSH_OFFICEACE_HOME;
   if (override !== void 0 && override.trim().length > 0) return override.trim();
-  return path2.join(os.homedir(), ".dsh-officeace");
+  return path3.join(os.homedir(), ".dsh-officeace");
 }
 function officeAceClientHome() {
   const override = process.env.DSH_OFFICEACE_HOME;
   if (override !== void 0 && override.trim().length > 0) {
-    return path2.join(override.trim(), ".office-claw");
+    return path3.join(override.trim(), ".office-claw");
   }
-  return path2.join(os.homedir(), ".office-claw");
+  return path3.join(os.homedir(), ".office-claw");
 }
 function storeFile() {
-  return path2.join(officeaceHome(), "session.json");
+  return path3.join(officeaceHome(), "session.json");
 }
 function storeFileFor(ref) {
   if (ref === void 0 || ref.length === 0) return storeFile();
   const safe = ref.replace(/[^A-Za-z0-9._-]/g, "_");
-  return path2.join(officeaceHome(), `session-${safe}.json`);
+  return path3.join(officeaceHome(), `session-${safe}.json`);
 }
 function credentialUsable(credential) {
   return credential !== void 0 && typeof credential.access === "string" && credential.access.length > 0 && typeof credential.securityToken === "string" && credential.securityToken.length > 0;
@@ -75595,7 +75713,7 @@ async function fetchModelTokenRates() {
 }
 function readSessionCookie() {
   try {
-    const file = path2.join(officeAceClientHome(), "session.cookie");
+    const file = path3.join(officeAceClientHome(), "session.cookie");
     const raw = fs.readFileSync(file, "utf8").trim();
     if (!raw.startsWith("OC-DPAPI-1")) return void 0;
     const bare = raw.replace(/^OC-DPAPI-1\s*/, "");
@@ -75791,9 +75909,9 @@ async function refreshAll(pool) {
 }
 function subscriptionCacheFile(ref) {
   if (ref === void 0 || ref.length === 0) {
-    return path2.join(officeaceHome(), "subscription-cache.json");
+    return path3.join(officeaceHome(), "subscription-cache.json");
   }
-  return path2.join(officeaceHome(), `subscription-cache-${ref.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
+  return path3.join(officeaceHome(), `subscription-cache-${ref.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
 }
 function readSubscriptionCache(ref) {
   try {
@@ -75838,7 +75956,7 @@ async function fetchSubscriptionSummary(staleHours = 48, ref, credential, creden
     if (sidValue !== void 0) {
       const caCandidates = [
         // ⚠️ 同上：受 `DSH_OFFICEACE_HOME` 覆盖，避免单测读用户真实证书目录。
-        path2.join(officeAceClientHome(), "certs", "root-ca.pem"),
+        path3.join(officeAceClientHome(), "certs", "root-ca.pem"),
         "D:\\Users\\Z\\AppData\\Local\\Programs\\OfficeAce\\.office-claw\\certs\\root-ca.pem"
       ];
       let ca;
@@ -76266,9 +76384,9 @@ function officeaceCredentialFingerprint(credential) {
 }
 var rejections = /* @__PURE__ */ new Map();
 function noteOfficeaceRejection(credential, body = "", now = Date.now(), env = process.env) {
-  const fingerprint = officeaceCredentialFingerprint(credential);
-  if (fingerprint.length === 0) return { open: false, consecutive: 0 };
-  const previous = rejections.get(fingerprint);
+  const fingerprint2 = officeaceCredentialFingerprint(credential);
+  if (fingerprint2.length === 0) return { open: false, consecutive: 0 };
+  const previous = rejections.get(fingerprint2);
   const consecutive = (previous?.consecutive ?? 0) + 1;
   const minutes = officeaceBreakerMinutes(env);
   const shouldOpen = minutes > 0 && consecutive >= OFFICEACE_BREAKER_THRESHOLD;
@@ -76278,19 +76396,19 @@ function noteOfficeaceRejection(credential, body = "", now = Date.now(), env = p
     until: shouldOpen ? now + minutes * 60 * 1e3 : 0,
     lastReason: body.slice(0, 200)
   };
-  rejections.set(fingerprint, record);
+  rejections.set(fingerprint2, record);
   return { open: shouldOpen, consecutive };
 }
 function noteOfficeaceSuccess(credential) {
-  const fingerprint = officeaceCredentialFingerprint(credential);
-  if (fingerprint.length === 0) return;
-  rejections.delete(fingerprint);
+  const fingerprint2 = officeaceCredentialFingerprint(credential);
+  if (fingerprint2.length === 0) return;
+  rejections.delete(fingerprint2);
 }
 function officeaceBreakerState(credential, now = Date.now(), env = process.env) {
   const closed = { open: false, remainingMs: 0, consecutive: 0, lastReason: "" };
-  const fingerprint = officeaceCredentialFingerprint(credential);
-  if (fingerprint.length === 0) return closed;
-  const record = rejections.get(fingerprint);
+  const fingerprint2 = officeaceCredentialFingerprint(credential);
+  if (fingerprint2.length === 0) return closed;
+  const record = rejections.get(fingerprint2);
   if (record === void 0) return closed;
   if (officeaceBreakerMs(env) <= 0) return { ...closed, consecutive: record.consecutive, lastReason: record.lastReason };
   if (record.until <= now) return { ...closed, consecutive: record.consecutive, lastReason: record.lastReason };
@@ -76824,7 +76942,7 @@ function buildOpencodePayload(input) {
 }
 
 // vendor/channel-pack/src/opencode-capability.ts
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir as mkdir2, readFile as readFile2, writeFile as writeFile2 } from "node:fs/promises";
 import { readFileSync as readFileSync13 } from "node:fs";
 import { homedir as homedir6 } from "node:os";
 import { join as join13 } from "node:path";
@@ -76900,7 +77018,7 @@ async function ensureDiskLoaded() {
   if (diskLoaded) return;
   diskLoaded = true;
   try {
-    const raw = await readFile(cacheFilePath(), "utf8");
+    const raw = await readFile2(cacheFilePath(), "utf8");
     const parsed = JSON.parse(raw);
     if (parsed?.version === 2 && Array.isArray(parsed.entries) && parsed.entries.length > 0) {
       memory = parsed.entries;
@@ -76924,10 +77042,10 @@ function loadDiskCacheSync() {
 }
 async function writeDiskCache(entries) {
   try {
-    const path3 = cacheFilePath();
-    await mkdir(join13(path3, ".."), { recursive: true });
+    const path4 = cacheFilePath();
+    await mkdir2(join13(path4, ".."), { recursive: true });
     const payload = { version: 2, at: Date.now(), entries };
-    await writeFile(path3, JSON.stringify(payload), "utf8");
+    await writeFile2(path4, JSON.stringify(payload), "utf8");
   } catch {
   }
 }
@@ -77454,6 +77572,25 @@ function apply(ctx, config = {}) {
       detachTokenLedger();
     }
   }, "token-ledger-persistence");
+  void drainCredentialRecovery(
+    async (refName, value) => {
+      await ctx.credentials.set(credentialRef18(refName), value);
+    },
+    {
+      // `resolveChannelPackHome` 返回 `~/.dsh`（或 env 覆盖值），而文档在 `<home>/channel-pack/` 下
+      home: `${resolveChannelPackHome(ctx) ?? ""}/channel-pack`,
+      log: { info: (m) => ctx.logger.info(m), error: (m) => ctx.logger.error(m) }
+    }
+  ).then(({ restored, failed }) => {
+    if (restored.length > 0) {
+      ctx.logger.info(`[channel-pack] \u5DF2\u8865\u5199 ${restored.length} \u4EFD\u7EED\u671F\u51ED\u636E\uFF1A${restored.join(", ")}`);
+    }
+    if (failed.length > 0) {
+      ctx.logger.error(`[channel-pack] ${failed.length} \u4EFD\u7EED\u671F\u51ED\u636E\u8865\u5199\u5931\u8D25\uFF0C\u4E0B\u6B21\u542F\u52A8\u518D\u8BD5\uFF1A${failed.join(", ")}`);
+    }
+  }).catch((error) => {
+    ctx.logger.error(`[channel-pack] \u51ED\u636E\u8865\u5199\u6D41\u7A0B\u5F02\u5E38\uFF1A${String(error)}`);
+  });
   void pool.pruneAccountsWithForeignDomain(WORKBUDDY).then((removed) => {
     if (removed.length > 0) {
       ctx.logger.info(
@@ -78688,8 +78825,10 @@ export {
   diffChangedProviders as diffChangedProvidersForTest,
   doubaoDerivedDeviceIdentity,
   doubaoDeviceIdentityOf,
+  drainCredentialRecovery,
   fetchTraeCreditBalance,
   findClineModelsDevEntry,
+  fingerprint,
   fixDsmlMarkers,
   generateDpopKeyPair,
   httpErrorCodeForZcode,
@@ -78705,6 +78844,7 @@ export {
   parseDoubaoCredential,
   parseTraeSSELine,
   parseWindowsProxy,
+  persistCredentialSafely,
   refreshCatalogsOnce,
   resolveCacheKey,
   rewriteTencentContentFingerprints,

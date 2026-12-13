@@ -1,6 +1,7 @@
 import type { AccountPool } from './account-pool.js'
 import type { ProviderAccountEntry } from './types.js'
 import { REFRESH_LEAD_MS } from './refresh.js'
+import { persistCredentialSafely } from './credential-persist.js'
 
 /**
  * 账号池「有效期」的共享回写与 lead-time 判据。
@@ -311,6 +312,19 @@ export async function refreshAccountWithReconcile<TCredential>(params: {
   makeTerminalError: (message: string) => Error
   warn?: (message: string) => void
   info?: (message: string) => void
+  /**
+   * 落盘失败时的**恢复**辅助（2026-12-13 加固）。
+   *
+   * - `credentialRefName`：恢复文件名用它（缺省回落到 `accountId`）；
+   * - `stateHome`：恢复目录的父目录（通常是 channel-pack 的 home）。
+   *   缺失时退化成旧行为：两次重试皆失败即判终态。
+   *
+   * ⚠️ 两个都是可选的：不传时行为与加固前**逐字节一致**（不改变既有调用方语义）。
+   */
+  credentialRefName?: string
+  stateHome?: string
+  /** 落盘失败用的日志出口（比 `warn` 更醒目；缺失时回落 `warn`）。 */
+  error?: (message: string) => void
 }): Promise<boolean> {
   const { pool, provider, tag, accountId, credential, accessors, current, refresh, save } = params
   const expiresAt = accessors.expiresAtOf(credential)
@@ -353,19 +367,51 @@ export async function refreshAccountWithReconcile<TCredential>(params: {
   // 账号被当成临时故障继续重试，**静默死号**。
   //
   // ⇒ 这里必须抛**调用方注入的**终态错误（类型由 `makeTerminalError` 决定）。
-  try {
-    await save(refreshed)
-  } catch (error) {
+  //
+  // ⚠️⚠️ **但在判终态之前，必须先尽一切可能把新凭据留住**（2026-12-13 加固）：
+  // 上面那个判断把「落盘失败」直接等同于「只能重新登录」，可实际上**新 token
+  // 是好的、只是没存下来**。落到磁盘上的困难（EBUSY / 瞬时 EACCES / 存储提供方
+  // 抖动）多半是一次性的 —— 重试一次、或把它写进恢复文件下次启动补写，
+  // 就能救回账号。只有连恢复文件都写不成，才真的只能重新登录。
+  //
+  // ⇒ 用 `persistCredentialSafely` 包住，它返回 `status` 而不是抛异常；
+  //   只有 `lost`（彻底没救）才抛终态错误。
+  /**
+   * ⚠️ 这里的 `set` **刻意忽略传入的字符串、只调 `save(refreshed)`**：
+   * 调用方的 `save` 收的是**凭据对象**（各家内部自己做 `JSON.stringify`，
+   * 并可能顺带合并别的字段）。`persistCredentialSafely` 传进来的那份 JSON 只用于
+   * **写恢复文件**（内容与 `save` 实际落盘的等价），不参与正式写入路径，
+   * 以免把对象→字符串的转换做两遍、产生两份可能不一致的值。
+   */
+  const outcome = await persistCredentialSafely(
+    async () => { await save(refreshed) },
+    JSON.stringify(refreshed),
+    {
+      refName: params.credentialRefName ?? accountId,
+      home: params.stateHome,
+      log: { error: params.error, warn: params.warn },
+    },
+  )
+  if (outcome.status === 'lost') {
+    const detail = outcome.errors.map((e) => e.message).join(' | ')
     params.warn?.(
-      `${tag} 账号 ${accountId} 续期**已成功但落盘失败**（${provider}）：`
-      + `${error instanceof Error ? error.message : String(error)}`
+      `${tag} 账号 ${accountId} 续期**已成功但落盘失败**（${provider}）：${detail}`
       + ` ⇒ refresh_token 已在服务端被消耗，本地凭据已失效，需重新登录`,
     )
     throw params.makeTerminalError(
       `${tag} 账号 ${accountId} 续期成功但**新凭据落盘失败**：`
       + `${provider} 的 refresh_token 是一次性的，服务端那份已被消耗，`
       + `本地仍停留在旧 token 上，继续重试只会得到「已被使用」⇒ 必须重新登录。`
-      + `落盘错误：${error instanceof Error ? error.message : String(error)}`,
+      + `落盘错误：${detail}`,
+    )
+  }
+  if (outcome.status === 'recovered') {
+    // 新凭据没进正式存储，但已落到恢复文件、下次启动会补写 —— 这不是终态。
+    // ⚠️ 必须**明确告知**：在补写完成前，本地存储里仍是旧 token，
+    // 若此时进程重启前又触发续期，仍会撞「已被使用」。
+    params.warn?.(
+      `${tag} 账号 ${accountId} 续期成功但**未写入正式存储**，`
+      + `新凭据已暂存到恢复文件（下次启动自动补写）⇒ 本轮不要再用该账号续期`,
     )
   }
   await syncAccountExpiry({

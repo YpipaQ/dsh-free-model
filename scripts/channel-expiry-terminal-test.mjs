@@ -61,12 +61,24 @@ await step('① makeTerminalError 是必填参数（不是可选带默认值）'
 await step('② 落盘失败必须抛终态（不能冒泡成普通 Error）', async () => {
   const saveAt = expirySrc.indexOf('await save(refreshed)')
   assert.ok(saveAt > 0, '应有 save 调用')
-  // save 必须包在 try 里，且 catch 里 throw makeTerminalError
-  const around = expirySrc.slice(saveAt - 300, saveAt + 1600)
-  assert.match(around, /try \{[\s\S]{0,200}?await save\(refreshed\)/,
-    'save 必须包在 try 里')
-  assert.match(around, /catch \(error\) \{[\s\S]{0,900}?throw params\.makeTerminalError\(/,
-    '落盘失败必须 throw 终态错误（一次性 refresh_token 已被消耗，继续重试只会「已被使用」）')
+  const around = expirySrc.slice(Math.max(0, saveAt - 800), saveAt + 2600)
+
+  /**
+   * ⚠️ 本条判的是**语义**而非某种固定写法（2026-12-13 起落盘改走
+   * `persistCredentialSafely`：它内部重试一次、失败再落恢复文件，只有彻底
+   * 没救才返回 `lost`）。故不再强制「save 外面必须套 try」——
+   * 那样会逼着实现放弃重试/恢复能力。真正要钉住的是：
+   *
+   *   1. 落盘这一步被**显式处理**（不是裸 await 让它冒泡）；
+   *   2. 最终**仍会**抛出调用方注入的终态错误（写盘彻底失败时）。
+   */
+  assert.match(around, /persistCredentialSafely\(|try \{[\s\S]{0,200}?await save\(refreshed\)/,
+    'save 必须被显式处理（persistCredentialSafely 或 try 包住），不能裸 await')
+  assert.match(around, /throw params\.makeTerminalError\(/,
+    '写盘彻底失败时必须 throw 终态错误（一次性 refresh_token 已被消耗，继续重试只会「已被使用」）')
+  // 且必须按「是否真的没救」来决定，而不是无条件抛（否则重试/恢复就白做了）
+  assert.match(around, /outcome\.status === 'lost'|catch \(error\)/,
+    '终态判定必须发生在「确认真失败」之后')
 })
 
 await step('③ 每家必须注入**自己那家**的类（跨模块 instanceof 恒 false）', async () => {
