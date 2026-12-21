@@ -667,6 +667,8 @@ export function applyTraeRefresh(
 
 /** TRAE 远端模型条目。 */
 export interface TraeRemoteModel {
+  /** 官方 access 功能声明的套餐身份白名单，未声明时不推断权限。 */
+  allowedIdentities?: readonly number[]
   id: string
   name: string
   /**
@@ -1080,6 +1082,28 @@ function parseJsonObject(raw: string): Record<string, unknown> | undefined {
 }
 
 /** 解析单条 `config_info_list` 条目（两个端点的条目形状一致）。 */
+/**
+ * 读取官方 `access` 功能声明的套餐身份白名单。
+ *
+ * 对齐客户端 access 判定：**空名单、功能关闭、格式异常都不能证明账号无权使用**
+ * —— 一律返回 `undefined`（= 未声明，不做权限推断）。
+ */
+export function readTraeAllowedIdentities(entry: Record<string, unknown>): number[] | undefined {
+  const raw = entry.display_contact_config ?? entry.DisplayContactConfig
+  if (typeof raw !== 'string') return undefined
+  let parsed: unknown
+  try { parsed = JSON.parse(raw) } catch { return undefined }
+  if (typeof parsed !== 'object' || parsed === null) return undefined
+  const feature = (parsed as Record<string, unknown>).access
+  if (typeof feature !== 'object' || feature === null) return undefined
+  if ((feature as Record<string, unknown>).enable !== true) return undefined
+  const data = (feature as Record<string, unknown>).data
+  if (typeof data !== 'object' || data === null) return undefined
+  const ids = (data as Record<string, unknown>).identity_list
+  return Array.isArray(ids) && ids.length > 0 && ids.every(id => Number.isSafeInteger(id) && (id as number) >= 0)
+    ? ids as number[] : undefined
+}
+
 function parseTraeConfigEntry(
   entry: Record<string, unknown>,
   channel: string | undefined,
@@ -1124,6 +1148,8 @@ function parseTraeConfigEntry(
       ?? readBooleanField(displayRecord, 'ToolResponseMultimodal')
   const reasoningConfig = readReasoningEffortConfig(entry)
   // 计费：`display_contact_config` 里的倍率与活动折扣（两次 JSON.parse）。
+  // 官方 access 功能声明的套餐身份白名单（用于按账号判定会员档是否含该模型）。
+  const allowedIdentities = readTraeAllowedIdentities(entry)
   const creditsRate = readConsumptionRate(entry)
   const discount = readActivityDiscount(entry)
   return {
@@ -1142,6 +1168,7 @@ function parseTraeConfigEntry(
     ...maxModeOutputTokens === undefined ? {} : { maxModeOutputTokens },
     ...contextWindow === undefined ? {} : { contextWindow },
     ...maxOutputTokens === undefined ? {} : { maxOutputTokens },
+    ...allowedIdentities === undefined ? {} : { allowedIdentities },
     ...creditsRate === undefined ? {} : { creditsRate },
     ...discount === undefined ? {} : { originalCreditsRate: discount.originalRate },
     ...discount?.endsAtSec === undefined ? {} : { discountEndsAtSec: discount.endsAtSec },

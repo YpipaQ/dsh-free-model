@@ -804,6 +804,21 @@ export interface RpcModelListEntry {
   /** true = 已关闭（不出现在对话框的模型选择里）。 */
   disabled: boolean
   /**
+   * 目录声明的**账号级**限制，与用户手动关闭模型、运行时 429 冷却相互独立。
+   *
+   * `quota` / `membership` / `unavailable` 是**目录或上游明确给出**的限制；
+   * `catalog-failed` 表示**这份目录根本没读成功**（Cookie 401、网关 5xx/429、
+   * 网络抖动）—— 它对该账号的**每个**模型都成立，不能与「目录里没有这个模型」
+   * 混成同一句文案，否则面板会把认证/网关故障误报成权限问题。
+   */
+  accountRestrictions?: readonly {
+    accountId: string
+    reason: 'quota' | 'membership' | 'unavailable' | 'catalog-failed'
+    /** 上游明确给出的额度重置时间（Unix 毫秒）。 */
+    resetAt?: number
+  }[]
+
+  /**
    * 是否为**免费额度模型**（适配器按远端 `free` 集合判定的权威标记）。
    *
    * ⚠️ **缺失 = 该适配器没报**（不是「确认收费」）：Channel Pack 的模型列表按

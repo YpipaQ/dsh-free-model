@@ -48,6 +48,7 @@ import {
   type TraeRemoteModel,
 } from './trae.js'
 import { TRAE, type TraeFallbackModel, type TraeProduct } from './trae-product.js'
+import type { TraeModelAccess } from './trae-model-access.js'
 import {
   classifyTraeError,
   classifyTraeStreamCode,
@@ -253,6 +254,13 @@ export interface TraeAdapterOptions {
   fetchImpl?: typeof fetch
   /** 多账号池（用于限流时切换账号）。 */
   accountPool?: AccountPool
+  /**
+   * 按账号的**会员权限**判定（目录里 `access.identity_list` 与 1005 拒绝记忆）。
+   *
+   * 未提供时行为与原实现一致（不做权限过滤）—— 这样单测与不接该模块的
+   * 调用点都不受影响。
+   */
+  modelAccess?: TraeModelAccess
   /**
    * 读取图片附件的原始字节（内联为 `data:` URL 用）。
    *
@@ -920,7 +928,13 @@ export class TraeAdapter extends LlmAdapter {
     const source = this.remoteModels === undefined
       ? this.staticFallbackModels()
       : this.remoteModels.filter((model) => isTraeModelCallable(model) && model.isHidden !== true)
-    return source.map((model) => ({ id: model.id, name: traeDisplayName(model) }))
+    // 账号权限**只在内存里合并**，不写进各账号共享的磁盘目录（与上游同一取舍）。
+    return source.map((model) => {
+      const accountRestrictions = this.options.modelAccess?.restrictions(model.id)
+      return accountRestrictions !== undefined && accountRestrictions.length > 0
+        ? { id: model.id, name: traeDisplayName(model), accountRestrictions }
+        : { id: model.id, name: traeDisplayName(model) }
+    })
   }
 
   async listModels(_provider: string): Promise<readonly LlmModelInfo[]> {
@@ -952,7 +966,17 @@ export class TraeAdapter extends LlmAdapter {
     const listed = disabled === undefined || disabled.size === 0
       ? source
       : source.filter((model) => !disabled.has(model.id))
-    return listed.map((model) => ({
+    /**
+     * 第三层（运行时，**按账号会员权限**）：只要没有任何账号（含目录失败）能调
+     * 这个模型，就不把它列出来 —— 否则用户选中后必然 1005/4011。
+     *
+     * ⚠️ 冷启动首帧 `modelAccess` 快照可能未就绪（`listModels` 是同步契约、
+     * 不能 await），此时 `permitted` 对空池返回 true（fail-open），短暂列出是
+     * 已接受的瞬态；`stream()` 里会再复查一次。
+     */
+    const access = this.options.modelAccess
+    const permitted = access === undefined ? listed : listed.filter((model) => access.permitted(model.id))
+    return permitted.map((model) => ({
       provider: this.product.id,
       id: model.id,
       name: model.name,
@@ -998,6 +1022,24 @@ export class TraeAdapter extends LlmAdapter {
     //    （`channelFor`）。`prepareCall` 通常已通过 `resolveModel` 触发过，
     //    这里只作兜底（已加载时是空操作）。
     await this.ensureRemoteModels()
+
+    /**
+     * 0.5 按**账号会员权限**复查：没有任何账号能调这个模型时，立刻给出准确文案。
+     *
+     * ⚠️ 三个文案必须分开：池里可能同时有「会员不含」与「只是 429 冷却」的账号，
+     * 只要有后者，等冷却结束就能用 —— 不能因为存在 membership 就一律报「检查会员」。
+     */
+    const access = this.options.modelAccess
+    if (access !== undefined
+      && access.excluded(options.model).size > 0
+      && !access.routable(options.model)) {
+      const hint = access.blockedByRateLimit(options.model)
+        ? '请稍后重试'
+        : access.restrictions(options.model).some((r) => r.reason === 'membership')
+          ? '请检查会员权限或换号'
+          : '请检查模型目录或稍后重试'
+      throw new LlmError(`trae: 模型 ${options.model} 当前没有可用账号，${hint}`, 'QUOTA_EXCEEDED')
+    }
 
     // 1. 获取凭据（过期则先静默续期）
     //
@@ -1182,7 +1224,15 @@ export class TraeAdapter extends LlmAdapter {
 
         const maxRotate = TRAE_MAX_ROTATE - 1
         for (let round = 0; round < maxRotate; round++) {
-          if (currentAccountId && recordsTraeRateLimit(lastKind)) {
+          /**
+           * ⚠️ **1005（`hard-plan`）是「该账号的套餐不含这个模型」，不是限流。**
+           * 记进 `modelRateLimits` 会污染普通冷却语义（UI 显示「限额重置」、
+           * 到期后又会重试同一个必然失败的模型）。改用 `modelAccess.reject`
+           * 单独记忆为 `membership`，并让目录按账号权限过滤掉它。
+           */
+          if (currentAccountId && lastKind === 'hard-plan' && this.options.modelAccess !== undefined) {
+            this.options.modelAccess.reject(currentAccountId, options.model, Date.now() + traeCooldownFor(lastKind))
+          } else if (currentAccountId && recordsTraeRateLimit(lastKind)) {
             /**
              * ⚠️ 冷却时长必须**按类别**取，不能一律 1 小时兜底：
              * `soft-rate`（4011 频率超限）是**分钟级**恢复，按 1 小时冷却会白白
@@ -1279,11 +1329,16 @@ export class TraeAdapter extends LlmAdapter {
             const kind = streamErr instanceof TraeStreamErrorCause
               ? classifyTraeStreamCode(streamErr.code)
               : undefined
-            await this.options.accountPool.updateModelRateLimit(
-              currentAccountId,
-              options.model,
-              Date.now() + traeCooldownFor(kind),
-            )
+            if (kind === 'hard-plan' && this.options.modelAccess !== undefined) {
+              // 流内 1005 同上：记 membership，不写限流表。
+              this.options.modelAccess.reject(currentAccountId, options.model, Date.now() + traeCooldownFor(kind))
+            } else {
+              await this.options.accountPool.updateModelRateLimit(
+                currentAccountId,
+                options.model,
+                Date.now() + traeCooldownFor(kind),
+              )
+            }
           }
           if (rotateBudget <= 0) {
             throw new LlmError(error.message, 'QUOTA_EXCEEDED')

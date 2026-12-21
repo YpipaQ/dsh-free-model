@@ -44186,6 +44186,24 @@ function parseJsonObject(raw) {
     return void 0;
   }
 }
+function readTraeAllowedIdentities(entry) {
+  const raw = entry.display_contact_config ?? entry.DisplayContactConfig;
+  if (typeof raw !== "string") return void 0;
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return void 0;
+  }
+  if (typeof parsed !== "object" || parsed === null) return void 0;
+  const feature = parsed.access;
+  if (typeof feature !== "object" || feature === null) return void 0;
+  if (feature.enable !== true) return void 0;
+  const data = feature.data;
+  if (typeof data !== "object" || data === null) return void 0;
+  const ids = data.identity_list;
+  return Array.isArray(ids) && ids.length > 0 && ids.every((id) => Number.isSafeInteger(id) && id >= 0) ? ids : void 0;
+}
 function parseTraeConfigEntry(entry, channel) {
   const id = readStringField3(entry, "config_name") || readStringField3(entry, "ConfigName");
   if (id.length === 0) return void 0;
@@ -44204,6 +44222,7 @@ function parseTraeConfigEntry(entry, channel) {
   const multimodal = displayRecord === void 0 ? void 0 : readBooleanField(displayRecord, "multimodal") ?? readBooleanField(displayRecord, "Multimodal");
   const toolResponseMultimodal = displayRecord === void 0 ? void 0 : readBooleanField(displayRecord, "tool_response_multimodal") ?? readBooleanField(displayRecord, "ToolResponseMultimodal");
   const reasoningConfig = readReasoningEffortConfig(entry);
+  const allowedIdentities = readTraeAllowedIdentities(entry);
   const creditsRate = readConsumptionRate(entry);
   const discount = readActivityDiscount(entry);
   return {
@@ -44222,6 +44241,7 @@ function parseTraeConfigEntry(entry, channel) {
     ...maxModeOutputTokens === void 0 ? {} : { maxModeOutputTokens },
     ...contextWindow === void 0 ? {} : { contextWindow },
     ...maxOutputTokens === void 0 ? {} : { maxOutputTokens },
+    ...allowedIdentities === void 0 ? {} : { allowedIdentities },
     ...creditsRate === void 0 ? {} : { creditsRate },
     ...discount === void 0 ? {} : { originalCreditsRate: discount.originalRate },
     ...discount?.endsAtSec === void 0 ? {} : { discountEndsAtSec: discount.endsAtSec }
@@ -45061,7 +45081,10 @@ var TraeAdapter = class extends LlmAdapter5 {
    */
   listAllModels() {
     const source = this.remoteModels === void 0 ? this.staticFallbackModels() : this.remoteModels.filter((model) => isTraeModelCallable(model) && model.isHidden !== true);
-    return source.map((model) => ({ id: model.id, name: traeDisplayName(model) }));
+    return source.map((model) => {
+      const accountRestrictions = this.options.modelAccess?.restrictions(model.id);
+      return accountRestrictions !== void 0 && accountRestrictions.length > 0 ? { id: model.id, name: traeDisplayName(model), accountRestrictions } : { id: model.id, name: traeDisplayName(model) };
+    });
   }
   async listModels(_provider) {
     if (!await providerCatalogVisible(this.options.accountPool, this.product.id)) return [];
@@ -45069,7 +45092,9 @@ var TraeAdapter = class extends LlmAdapter5 {
     const source = this.listAllModels();
     const disabled = this.options.accountPool?.disabledModelsFor(this.product.id);
     const listed = disabled === void 0 || disabled.size === 0 ? source : source.filter((model) => !disabled.has(model.id));
-    return listed.map((model) => ({
+    const access = this.options.modelAccess;
+    const permitted = access === void 0 ? listed : listed.filter((model) => access.permitted(model.id));
+    return permitted.map((model) => ({
       provider: this.product.id,
       id: model.id,
       name: model.name,
@@ -45104,6 +45129,11 @@ var TraeAdapter = class extends LlmAdapter5 {
   }
   async *stream(options) {
     await this.ensureRemoteModels();
+    const access = this.options.modelAccess;
+    if (access !== void 0 && access.excluded(options.model).size > 0 && !access.routable(options.model)) {
+      const hint = access.blockedByRateLimit(options.model) ? "\u8BF7\u7A0D\u540E\u91CD\u8BD5" : access.restrictions(options.model).some((r) => r.reason === "membership") ? "\u8BF7\u68C0\u67E5\u4F1A\u5458\u6743\u9650\u6216\u6362\u53F7" : "\u8BF7\u68C0\u67E5\u6A21\u578B\u76EE\u5F55\u6216\u7A0D\u540E\u91CD\u8BD5";
+      throw new LlmError8(`trae: \u6A21\u578B ${options.model} \u5F53\u524D\u6CA1\u6709\u53EF\u7528\u8D26\u53F7\uFF0C${hint}`, "QUOTA_EXCEEDED");
+    }
     let credential = await this.options.resolveCredential(options.model);
     if (credential === void 0 || isTraeExpired(credential)) {
       await this.options.refresh();
@@ -45208,7 +45238,9 @@ var TraeAdapter = class extends LlmAdapter5 {
         if (currentAccountId) tried.add(currentAccountId);
         const maxRotate = TRAE_MAX_ROTATE - 1;
         for (let round = 0; round < maxRotate; round++) {
-          if (currentAccountId && recordsTraeRateLimit(lastKind)) {
+          if (currentAccountId && lastKind === "hard-plan" && this.options.modelAccess !== void 0) {
+            this.options.modelAccess.reject(currentAccountId, options.model, Date.now() + traeCooldownFor(lastKind));
+          } else if (currentAccountId && recordsTraeRateLimit(lastKind)) {
             await this.options.accountPool.updateModelRateLimit(
               currentAccountId,
               options.model,
@@ -45262,11 +45294,15 @@ var TraeAdapter = class extends LlmAdapter5 {
           if (currentAccountId.length > 0) {
             const streamErr = error.cause;
             const kind = streamErr instanceof TraeStreamErrorCause ? classifyTraeStreamCode(streamErr.code) : void 0;
-            await this.options.accountPool.updateModelRateLimit(
-              currentAccountId,
-              options.model,
-              Date.now() + traeCooldownFor(kind)
-            );
+            if (kind === "hard-plan" && this.options.modelAccess !== void 0) {
+              this.options.modelAccess.reject(currentAccountId, options.model, Date.now() + traeCooldownFor(kind));
+            } else {
+              await this.options.accountPool.updateModelRateLimit(
+                currentAccountId,
+                options.model,
+                Date.now() + traeCooldownFor(kind)
+              );
+            }
           }
           if (rotateBudget <= 0) {
             throw new LlmError8(error.message, "QUOTA_EXCEEDED");
@@ -45627,6 +45663,395 @@ function registerTraeLlm(ctx, options) {
   return adapter;
 }
 
+// vendor/channel-pack/src/trae-model-access.ts
+function isPolicyBlockedAccount(account) {
+  return typeof account.policyBlockedAtMs === "number" && Number.isFinite(account.policyBlockedAtMs) && account.policyBlockedAtMs > 0;
+}
+var TraeModelAccess = class {
+  constructor(sources) {
+    this.sources = sources;
+  }
+  snapshots = /* @__PURE__ */ new Map();
+  rejected = /* @__PURE__ */ new Map();
+  retryAt = Infinity;
+  enabled() {
+    return this.sources.accounts().filter((a) => a.enabled && !isPolicyBlockedAccount(a));
+  }
+  incompleteSnapshot(snapshot) {
+    if (!snapshot.models.size) return true;
+    for (const model of snapshot.models.values()) {
+      if (model.allowedIdentities && snapshot.identity === void 0) return true;
+    }
+    return false;
+  }
+  needsRefresh() {
+    const accounts = this.enabled();
+    if (accounts.length !== this.snapshots.size) return true;
+    let anyIncomplete = false;
+    for (const account of accounts) {
+      const snapshot = this.snapshots.get(account.id);
+      if (!snapshot || snapshot.ref !== account.credentialRef) return true;
+      if (this.incompleteSnapshot(snapshot)) anyIncomplete = true;
+    }
+    return anyIncomplete && Date.now() >= this.retryAt;
+  }
+  async read(account) {
+    const snapshot = { ref: account.credentialRef, models: /* @__PURE__ */ new Map() };
+    try {
+      const credential = await this.sources.credential(account.credentialRef);
+      if (!credential?.access_token) return snapshot;
+      const models = await this.sources.catalog(credential, account.id);
+      for (const model of models) {
+        if (isTraeModelCallable(model) && !model.isHidden) snapshot.models.set(model.id, model);
+      }
+      if (models.some((m) => m.allowedIdentities)) {
+        snapshot.identity = await this.sources.payIdentity(credential, account.id);
+      }
+    } catch {
+    }
+    return snapshot;
+  }
+  async refresh() {
+    const accounts = this.enabled();
+    const now = Date.now();
+    const previous = this.snapshots;
+    const sameSet = accounts.length === previous.size && accounts.every((a) => previous.get(a.id)?.ref === a.credentialRef);
+    const retryOnly = sameSet && now >= this.retryAt && [...previous.values()].some((snapshot) => this.incompleteSnapshot(snapshot));
+    const next = /* @__PURE__ */ new Map();
+    const pending2 = [];
+    for (const account of accounts) {
+      const old = previous.get(account.id);
+      if (old && old.ref === account.credentialRef && retryOnly && !this.incompleteSnapshot(old)) {
+        next.set(account.id, old);
+      } else {
+        pending2.push(account);
+      }
+    }
+    for (let i = 0; i < pending2.length; i += 4) {
+      const batch = pending2.slice(i, i + 4);
+      const snapshots = await Promise.all(batch.map((a) => this.read(a)));
+      for (const [index, snapshot] of snapshots.entries()) {
+        const account = batch[index];
+        next.set(account.id, snapshot);
+      }
+    }
+    const merged = /* @__PURE__ */ new Map();
+    const allowed = /* @__PURE__ */ new Set();
+    let incomplete = false;
+    for (const account of accounts) {
+      const snapshot = next.get(account.id);
+      if (this.incompleteSnapshot(snapshot)) incomplete = true;
+      for (const model of snapshot.models.values()) {
+        const usable = !model.allowedIdentities || snapshot.identity !== void 0 && model.allowedIdentities.includes(snapshot.identity);
+        if (!merged.has(model.id) || usable && !allowed.has(model.id)) merged.set(model.id, model);
+        if (usable) allowed.add(model.id);
+      }
+    }
+    for (const [id, denials] of this.rejected) {
+      const row = next.get(id);
+      if (!row || row.ref !== previous.get(id)?.ref) {
+        this.rejected.delete(id);
+        continue;
+      }
+      for (const [model, rejection] of denials) {
+        if (rejection.until <= now) {
+          denials.delete(model);
+          continue;
+        }
+        const item = row.models.get(model);
+        if (!item) continue;
+        const currentAllowed = item.allowedIdentities;
+        if (currentAllowed === void 0) {
+          const identityChanged = rejection.identity !== void 0 && row.identity !== void 0 && rejection.identity !== row.identity;
+          if (rejection.allowed !== void 0 || identityChanged) denials.delete(model);
+          continue;
+        }
+        const currentIdentity = row.identity;
+        if (currentIdentity === void 0) continue;
+        const allowedChanged = rejection.allowed === void 0 || rejection.allowed.length !== currentAllowed.length || rejection.allowed.some((id2) => !currentAllowed.includes(id2));
+        const basisChanged = rejection.identity !== currentIdentity || allowedChanged;
+        if (basisChanged && currentAllowed.includes(currentIdentity)) denials.delete(model);
+      }
+      if (denials.size === 0) this.rejected.delete(id);
+    }
+    this.snapshots = next;
+    this.retryAt = incomplete ? Date.now() + 6e4 : Infinity;
+    return [...merged.values()];
+  }
+  /** 1005 是套餐拒绝。独立记忆，避免污染普通限流和手动开关。 */
+  reject(accountId, model, until) {
+    const denials = this.rejected.get(accountId) ?? /* @__PURE__ */ new Map();
+    const row = this.snapshots.get(accountId);
+    const allowed = row?.models.get(model)?.allowedIdentities;
+    denials.set(model, {
+      until,
+      ...row?.identity === void 0 ? {} : { identity: row.identity },
+      ...allowed === void 0 ? {} : { allowed: [...allowed] }
+    });
+    this.rejected.set(accountId, denials);
+  }
+  reason(account, model) {
+    const row = this.snapshots.get(account.id);
+    if (row && row.ref !== account.credentialRef) return void 0;
+    if ((this.rejected.get(account.id)?.get(model)?.until ?? 0) > Date.now()) return "membership";
+    if (!row) return void 0;
+    if (!row.models.size) return "catalog-failed";
+    const item = row.models.get(model);
+    if (!item) return "unavailable";
+    if (!item.allowedIdentities) return void 0;
+    if (row.identity === void 0) return "catalog-failed";
+    return item.allowedIdentities.includes(row.identity) ? void 0 : "membership";
+  }
+  restrictions(model) {
+    return this.enabled().flatMap((account) => {
+      const reason = this.reason(account, model);
+      return reason ? [{ accountId: account.id, reason }] : [];
+    });
+  }
+  excluded(model) {
+    return new Set(this.restrictions(model).filter((r) => r.reason !== "catalog-failed").map((r) => r.accountId));
+  }
+  /** 目录只过滤权限。正常限流仍由账号池在派发时判断，过期即可恢复。 */
+  permitted(model) {
+    const accounts = this.enabled();
+    return !accounts.length || accounts.some((a) => {
+      const reason = this.reason(a, model);
+      return !reason || reason === "catalog-failed";
+    });
+  }
+  /**
+   * 当前挡住这个模型的账号是否至少有一个只是普通模型限流（429/冷却）在生效。
+   * 有这类账号时，早抛提示应说「稍后重试」，不能因为池里同时存在会员受限账号
+   * 就一律报「请检查会员权限」。
+   */
+  blockedByRateLimit(model) {
+    const now = Date.now();
+    let rateLimited = false;
+    for (const account of this.enabled()) {
+      const reason = this.reason(account, model);
+      if (reason === "membership" || reason === "unavailable") continue;
+      const until = account.modelRateLimits?.[model];
+      if (typeof until === "number" && Number.isFinite(until) && until > now) {
+        rateLimited = true;
+        continue;
+      }
+      return false;
+    }
+    return rateLimited;
+  }
+  /** 目录失败时仍可尝试。若有明确受限账号，不能靠另一枚正在冷却的账号进入聚合。 */
+  routable(model) {
+    const accounts = this.enabled();
+    const now = Date.now();
+    return !accounts.length || accounts.some((account) => {
+      const reason = this.reason(account, model);
+      if (reason && reason !== "catalog-failed") return false;
+      const until = account.modelRateLimits?.[model];
+      return typeof until !== "number" || !Number.isFinite(until) || until <= now;
+    });
+  }
+};
+
+// vendor/channel-pack/src/trae-credits.ts
+function classifyTraeCheckinError(httpStatus, code) {
+  if (httpStatus === 200 && code === 1005) {
+    return { type: "PlanLimit", cooldownSecs: 43200 };
+  }
+  if (httpStatus === 429) {
+    return { type: "SoftRate", cooldownSecs: 60 };
+  }
+  if (httpStatus === 401) {
+    return { type: "SessionDead", cooldownSecs: -1 };
+  }
+  if (httpStatus === 404) {
+    return { type: "NotFound", cooldownSecs: 60 };
+  }
+  if (httpStatus >= 500 && httpStatus < 600) {
+    return { type: "Server", cooldownSecs: 600 };
+  }
+  if (httpStatus >= 400 && httpStatus < 500) {
+    return { type: "Client", cooldownSecs: 600 };
+  }
+  if (code !== void 0 && code !== 0) {
+    return { type: "BusinessError", cooldownSecs: 300 };
+  }
+  return { type: "Unknown", cooldownSecs: 0 };
+}
+function readNumber(source, key) {
+  const value = source[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+function readString2(source, key) {
+  const value = source[key];
+  return typeof value === "string" ? value : "";
+}
+function readClaimCode(body) {
+  const raw = body.code;
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (typeof raw === "string" && /^-?\d+$/.test(raw.trim())) return Number(raw.trim());
+  return raw === void 0 ? 0 : -1;
+}
+async function postJson(path4, credential, body, fetcher, userId, timeoutMs = TRAE_REQUEST_TIMEOUT_MS) {
+  const uid = userId ?? credential.uid;
+  if (uid.length === 0) {
+    return { ok: false, message: "\u7F3A\u5C11 user_id\uFF0C\u65E0\u6CD5\u6784\u9020\u8BBE\u5907\u8EAB\u4EFD", httpStatus: 0 };
+  }
+  try {
+    const response = await fetcher(`https://api.trae.cn${path4}`, {
+      method: "POST",
+      headers: traeCheckinHeaders(credential, {}, uid),
+      body,
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    const httpStatus = response.status;
+    const text = await response.text();
+    if (!response.ok) {
+      const snippet = text.trim().slice(0, 80).replace(/\s+/g, " ");
+      return { ok: false, message: `HTTP ${response.status}: ${snippet}`, httpStatus };
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return { ok: false, message: `\u975E JSON \u54CD\u5E94: ${text.trim().slice(0, 80)}`, httpStatus };
+    }
+    if (typeof parsed !== "object" || parsed === null) {
+      return { ok: false, message: "\u54CD\u5E94\u4E0D\u662F\u5BF9\u8C61", httpStatus };
+    }
+    return { ok: true, body: parsed, httpStatus };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error), httpStatus: 0 };
+  }
+}
+async function fetchTraeCheckinStatus(credential, _product, fetcher = fetch) {
+  const result = await postJson(TRAE_CHECKIN_STATUS_PATH, credential, "{}", fetcher, credential.uid);
+  if (!result.ok) return null;
+  const body = result.body;
+  const code = readClaimCode(body);
+  if (code !== 0) return null;
+  return {
+    active: body.enable === true,
+    todayCheckedIn: body.checked_in === true,
+    streakDays: readNumber(body, "streak_days") || 0,
+    dailyCredit: readNumber(body, "credits") || 0,
+    todayCredit: 0,
+    isStreakDay: false,
+    totalCredits: readNumber(body, "total_credits") || 0,
+    checkinDates: [],
+    activityName: "",
+    themeName: "",
+    endTime: ""
+  };
+}
+async function fetchTraePayIdentity(credential, fetcher = fetch) {
+  const result = await postJson("/trae/api/v1/pay/ide_user_pay_status", credential, "{}", fetcher, credential.uid, 5e3);
+  if (!result.ok) return void 0;
+  if (result.body.code !== void 0 && result.body.code !== 0) return void 0;
+  const identity = result.body.user_pay_identity;
+  return typeof identity === "number" && Number.isSafeInteger(identity) && identity >= 0 ? identity : void 0;
+}
+async function claimTraeDailyCheckin(credential, product, fetcher = fetch, generation = 0, onRotate, userId, retryCount = 3) {
+  const uid = userId ?? credential.uid;
+  const doClaim = async () => {
+    let lastError = { ok: false, httpStatus: 0, message: "", code: 0 };
+    for (let attempt = 0; attempt <= Math.max(0, retryCount); attempt++) {
+      const result = await postJson(TRAE_CHECKIN_CLAIM_PATH, credential, "{}", fetcher, uid);
+      if (result.ok) {
+        const c = readClaimCode(result.body);
+        return { ok: true, body: result.body, httpStatus: result.httpStatus, message: "", code: c };
+      }
+      lastError = { ok: false, httpStatus: result.httpStatus, message: result.message, code: 0 };
+      if (result.httpStatus > 0) {
+        return lastError;
+      }
+      if (attempt < retryCount) {
+        await new Promise((r) => setTimeout(r, 1e3));
+      }
+    }
+    return lastError;
+  };
+  const response = await doClaim();
+  if (!response.ok) {
+    return { kind: "failed", code: -1, message: response.message, errorType: "Unknown", cooldownSecs: 0 };
+  }
+  const body = response.body;
+  const code = readClaimCode(body);
+  if (code === 9074) {
+    return {
+      kind: "failed",
+      code: 9074,
+      message: readString2(body, "message") || readString2(body, "msg") || "\u7B7E\u5230\u4EBA\u6570\u8FC7\u591A\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5",
+      errorType: "BusinessError",
+      cooldownSecs: 300
+    };
+  }
+  const msg = readString2(body, "message") || readString2(body, "msg") || "";
+  if (code === 0) {
+    const status = await fetchTraeCheckinStatus(credential, product, fetcher);
+    return {
+      kind: "claimed",
+      credit: status?.dailyCredit ?? 0,
+      streakDays: status?.streakDays ?? 0,
+      isStreakDay: false
+    };
+  }
+  const { type, cooldownSecs } = classifyTraeCheckinError(response.httpStatus, code);
+  return {
+    kind: "failed",
+    code,
+    message: msg.length > 0 ? msg : `\u7B7E\u5230\u5931\u8D25\uFF08code=${code}\uFF09`,
+    errorType: type,
+    cooldownSecs
+  };
+}
+async function fetchTraeCreditBalance(credential, _product, fetcher = fetch) {
+  const result = await postJson(
+    TRAE_ENT_USAGE_PATH,
+    credential,
+    JSON.stringify({ require_usage: true, req_source: 2 }),
+    fetcher,
+    credential.uid
+  );
+  if (!result.ok) return null;
+  const body = result.body;
+  const packList = body.user_entitlement_pack_list;
+  if (!Array.isArray(packList) || packList.length === 0) return null;
+  const packages = [];
+  let total = 0;
+  let expiredTotal = 0;
+  for (const item of packList) {
+    if (typeof item !== "object" || item === null) continue;
+    const entry = item;
+    const base = entry.entitlement_base_info;
+    if (typeof base !== "object" || base === null) continue;
+    const quota = base.quota;
+    if (typeof quota !== "object" || quota === null) continue;
+    const creditsLimit = readNumber(quota, "credits_limit");
+    if (creditsLimit <= 0) continue;
+    const usage = entry.usage;
+    const used = typeof usage === "object" && usage !== null ? readNumber(usage, "credits_amount") : 0;
+    const expireSec = readNumber(entry, "expire_time");
+    const deductionEndMs = expireSec > 0 ? expireSec * 1e3 : void 0;
+    const pkg = {
+      // ⚠️ 包名用 `display_desc`（实测"每月登录赠送"/"签到奖励"/"免费"），
+      // 不是 `base.name` —— 后者实测为 undefined，旧代码全部回退成了"资源包"。
+      name: readString2(base, "display_desc") || readString2(entry, "display_desc") || "\u8D44\u6E90\u5305",
+      unit: "credits",
+      remaining: creditsLimit - used,
+      total: creditsLimit,
+      used,
+      active: true,
+      cycleStartTime: "",
+      cycleEndTime: "",
+      expiredTime: "",
+      ...deductionEndMs !== void 0 ? { deductionEndTime: deductionEndMs } : {}
+    };
+    packages.push(pkg);
+    total += pkg.remaining;
+  }
+  return { total, packages, expiredTotal };
+}
+
 // vendor/channel-pack/src/cline-adapter.ts
 import { LlmAdapter as LlmAdapter6, LlmError as LlmError9, ReasoningEffortId as ReasoningEffortId6 } from "@deepseek-ai/dsh-llm";
 
@@ -45730,7 +46155,7 @@ function clineExhaustedAdvice(status, hint, resetAtMs) {
 }
 
 // vendor/channel-pack/src/cline.ts
-function readString2(source, keys) {
+function readString3(source, keys) {
   for (const key of keys) {
     const value = source[key];
     if (typeof value === "string" && value.trim().length > 0) return value.trim();
@@ -45753,14 +46178,14 @@ function parseClineTokenPayload(value) {
   }
   const envelope = value;
   const inner = typeof envelope.data === "object" && envelope.data !== null && !Array.isArray(envelope.data) ? envelope.data : envelope;
-  const accessToken = readString2(inner, ["accessToken", "access_token"]) ?? "";
-  const refreshToken2 = readString2(inner, ["refreshToken", "refresh_token"]);
+  const accessToken = readString3(inner, ["accessToken", "access_token"]) ?? "";
+  const refreshToken2 = readString3(inner, ["refreshToken", "refresh_token"]);
   const expiresAt = parseClineTimestamp(inner.expiresAt ?? inner.expires_at ?? inner.expire_time);
   const userInfo = typeof inner.userInfo === "object" && inner.userInfo !== null && !Array.isArray(inner.userInfo) ? inner.userInfo : void 0;
-  const accountId = userInfo === void 0 ? readString2(inner, ["accountId", "account_id"]) : readString2(userInfo, ["clineUserId", "accountId"]) ?? readString2(inner, ["accountId", "account_id"]);
-  const email = userInfo === void 0 ? readString2(inner, ["email"]) : readString2(userInfo, ["email"]) ?? readString2(inner, ["email"]);
-  const firstName = userInfo === void 0 ? void 0 : readString2(userInfo, ["firstName"]);
-  const lastName = userInfo === void 0 ? void 0 : readString2(userInfo, ["lastName"]);
+  const accountId = userInfo === void 0 ? readString3(inner, ["accountId", "account_id"]) : readString3(userInfo, ["clineUserId", "accountId"]) ?? readString3(inner, ["accountId", "account_id"]);
+  const email = userInfo === void 0 ? readString3(inner, ["email"]) : readString3(userInfo, ["email"]) ?? readString3(inner, ["email"]);
+  const firstName = userInfo === void 0 ? void 0 : readString3(userInfo, ["firstName"]);
+  const lastName = userInfo === void 0 ? void 0 : readString3(userInfo, ["lastName"]);
   const displayName = [firstName, lastName].filter((part) => part !== void 0).join(" ").trim();
   return {
     accessToken,
@@ -51223,6 +51648,15 @@ var TraeAuth = class _TraeAuth extends Service5 {
       credential = parseCredential5(resolved.value);
       if (credential === void 0) return [];
     }
+    return this.fetchAccountModels(credential);
+  }
+  /**
+   * 按**指定账号**读取目录。
+   *
+   * ⚠️ 不能复用上面的「取一个可用账号」逻辑：按账号判定会员权限时必须读到
+   * **那个账号**的目录与权益，拿别的账号的目录会得出错误结论。
+   */
+  async fetchAccountModels(credential, fetcher = this.fetchImpl) {
     if (credential.access_token.length === 0) return [];
     try {
       const bodyObj = {
@@ -51259,7 +51693,7 @@ var TraeAuth = class _TraeAuth extends Service5 {
         show_custom_model: true
       };
       const url = `${this.product.agentHost}${TRAE_BATCH_MODELS_PATH}`;
-      const response = await this.fetchImpl(url, {
+      const response = await fetcher(url, {
         method: "POST",
         headers: traeSOLOHeaders(credential, this.product, false),
         body: JSON.stringify(bodyObj),
@@ -52560,7 +52994,7 @@ async function tryRequestLoomy(credential, product, path4, init, fetcher) {
   }
   return { ok: true, data: envelope.data };
 }
-function readNumber(value) {
+function readNumber2(value) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : void 0;
 }
@@ -52573,17 +53007,17 @@ async function fetchLoomyCreditDetail(credential, product, fetcher = fetch) {
     fetcher
   );
   if (!result.ok) return null;
-  const permanent = readNumber(result.data?.balance);
-  const daily = readNumber(result.data?.dailyBalance);
-  const available2 = readNumber(result.data?.availableBalance);
+  const permanent = readNumber2(result.data?.balance);
+  const daily = readNumber2(result.data?.dailyBalance);
+  const available2 = readNumber2(result.data?.availableBalance);
   if (permanent === void 0) return null;
   const total = available2 ?? permanent + (daily ?? 0);
   return {
     permanent,
     daily: daily ?? 0,
     total,
-    dailyQuota: readNumber(result.data?.dailyQuota),
-    dailyConsumed: readNumber(result.data?.dailyConsumed),
+    dailyQuota: readNumber2(result.data?.dailyQuota),
+    dailyConsumed: readNumber2(result.data?.dailyConsumed),
     dailyCycleDate: typeof result.data?.dailyCycleDate === "string" ? result.data.dailyCycleDate : void 0
   };
 }
@@ -52624,8 +53058,8 @@ async function claimLoomyDailyQuota(credential, product, fetcher = fetch) {
   if (!result.ok) {
     return { kind: "failed", code: -1, message: result.message };
   }
-  const dailyQuota = readNumber(result.data?.dailyQuota);
-  const dailyBalance = readNumber(result.data?.dailyBalance);
+  const dailyQuota = readNumber2(result.data?.dailyQuota);
+  const dailyBalance = readNumber2(result.data?.dailyBalance);
   const alreadyProcessed = result.data?.alreadyProcessed === true;
   if (alreadyProcessed) {
     return {
@@ -52633,7 +53067,7 @@ async function claimLoomyDailyQuota(credential, product, fetcher = fetch) {
       message: dailyQuota === void 0 ? "\u4ECA\u65E5\u989D\u5EA6\u5DF2\u521D\u59CB\u5316" : `\u4ECA\u65E5\u989D\u5EA6\u5DF2\u521D\u59CB\u5316\uFF08\u6BCF\u65E5 ${dailyBalance ?? 0}/${dailyQuota}\uFF09`
     };
   }
-  const dailyConsumed = readNumber(result.data?.dailyConsumed);
+  const dailyConsumed = readNumber2(result.data?.dailyConsumed);
   const granted = dailyQuota !== void 0 && dailyConsumed !== void 0 ? Math.max(0, dailyQuota - dailyConsumed) : dailyQuota ?? 0;
   return { kind: "claimed", credit: granted, streakDays: 0, isStreakDay: false };
 }
@@ -53124,7 +53558,7 @@ function parseEnvelope(payload, status) {
   const data = typeof record.data === "object" && record.data !== null && !Array.isArray(record.data) ? record.data : void 0;
   return { ok: code === 0, code, message: message2, data };
 }
-function readNumber2(value) {
+function readNumber3(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : void 0;
 }
 async function requestJson(url, credential, product, init, fetcher) {
@@ -53171,13 +53605,13 @@ async function fetchRaccoonCreditBalance(product, credential, fetcher = fetch) {
     fetcher
   );
   if (!envelope.ok || envelope.data === void 0) return null;
-  const available2 = readNumber2(envelope.data.available_points);
+  const available2 = readNumber3(envelope.data.available_points);
   if (available2 === void 0) return null;
   const packages = [];
-  const reward = readNumber2(envelope.data.reward_points);
-  const daily = readNumber2(envelope.data.daily_points);
-  const topup = readNumber2(envelope.data.topup_points);
-  const monthly = readNumber2(envelope.data.monthly_points);
+  const reward = readNumber3(envelope.data.reward_points);
+  const daily = readNumber3(envelope.data.daily_points);
+  const topup = readNumber3(envelope.data.topup_points);
+  const monthly = readNumber3(envelope.data.monthly_points);
   if (reward !== void 0) packages.push(makePackage2("\u5956\u52B1\u79EF\u5206", reward));
   if (daily !== void 0) packages.push(makePackage2("\u6BCF\u65E5\u79EF\u5206", daily));
   if (monthly !== void 0 && monthly > 0) packages.push(makePackage2("\u4F1A\u5458\u79EF\u5206", monthly));
@@ -53211,7 +53645,7 @@ async function claimRaccoonLoginReward(product, credential, fetcher = fetch) {
     };
   }
   const popup = typeof envelope.data.popup === "object" && envelope.data.popup !== null ? envelope.data.popup : void 0;
-  const points = readNumber2(popup?.points) ?? RACCOON_LOGIN_REWARD_POINTS;
+  const points = readNumber3(popup?.points) ?? RACCOON_LOGIN_REWARD_POINTS;
   return { kind: "claimed", credit: points, streakDays: 0, isStreakDay: false };
 }
 async function fetchRaccoonOnboardingStatus(product, credential, fetcher = fetch) {
@@ -53234,7 +53668,7 @@ async function fetchRaccoonOnboardingStatus(product, credential, fetcher = fetch
     if (item.biz_type !== "reward_grant") continue;
     if (item.event_name !== RACCOON_LOGIN_REWARD_EVENT_NAME) continue;
     claimed = true;
-    const billPoints = readNumber2(item.points);
+    const billPoints = readNumber3(item.points);
     if (billPoints !== void 0 && billPoints > 0) points = billPoints;
     break;
   }
@@ -53256,7 +53690,7 @@ function envelopeError(envelope, fallback) {
   const text = parts.length > 0 ? parts.join(": ") : fallback;
   return new Error(`raccoon: ${text}`);
 }
-async function postJson(url, body, fetcher, headers = {}) {
+async function postJson2(url, body, fetcher, headers = {}) {
   let response;
   try {
     response = await fetcher(url, {
@@ -53288,7 +53722,7 @@ function buildQrImageUrl(product, code) {
 async function pollRaccoonQrLogin(product, code, fetcher = fetch) {
   let envelope;
   try {
-    const result = await postJson(
+    const result = await postJson2(
       `${product.apiBase}${product.authApiPrefix}/login_with_qrcode_code`,
       { qrcode_code: code },
       fetcher
@@ -53320,7 +53754,7 @@ async function pollRaccoonQrLogin(product, code, fetcher = fetch) {
   return { status: "pending" };
 }
 async function sendRaccoonSmsCode(product, phone, captchaParam, fetcher = fetch) {
-  const { envelope } = await postJson(
+  const { envelope } = await postJson2(
     `${product.apiBase}${product.authApiPrefix}/send_sms`,
     {
       captcha_param: captchaParam,
@@ -53337,7 +53771,7 @@ async function sendRaccoonSmsCode(product, phone, captchaParam, fetcher = fetch)
   }
 }
 async function loginRaccoonWithSmsCode(product, phone, smsCode, fetcher = fetch) {
-  const { envelope } = await postJson(
+  const { envelope } = await postJson2(
     `${product.apiBase}${product.authApiPrefix}/login_with_sms`,
     {
       nation_code: "86",
@@ -53366,7 +53800,7 @@ function credentialFromEnvelope(envelope) {
   };
 }
 async function refreshRaccoonCredential(product, credential, fetcher = fetch) {
-  const { envelope, status } = await postJson(
+  const { envelope, status } = await postJson2(
     `${product.apiBase}${product.authApiPrefix}/refresh`,
     { refresh_token: credential.refresh_token },
     fetcher
@@ -60539,11 +60973,11 @@ function checkinHeaders(credential, product) {
 function readBool(source, key) {
   return source[key] === true;
 }
-function readNumber3(source, key) {
+function readNumber4(source, key) {
   const value = source[key];
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
-function readString3(source, key) {
+function readString4(source, key) {
   const value = source[key];
   return typeof value === "string" ? value : "";
 }
@@ -60552,7 +60986,7 @@ function readStringArray(source, key) {
   return Array.isArray(value) ? value.filter((item) => typeof item === "string") : [];
 }
 var UNPARSABLE_RESPONSE_MESSAGE = "\u8BF7\u6C42\u5931\u8D25\u6216\u54CD\u5E94\u65E0\u6CD5\u89E3\u6790";
-async function postJson2(path4, credential, product, fetcher) {
+async function postJson3(path4, credential, product, fetcher) {
   try {
     const response = await fetcher(`${product.endpoint}${path4}`, {
       method: "POST",
@@ -60583,7 +61017,7 @@ function describeNonJsonResponse(status, text) {
   return `\u670D\u52A1\u7AEF\u8FD4\u56DE\u4E86\u975E JSON \u54CD\u5E94\uFF08HTTP ${status}\uFF09\uFF1A${snippet}`;
 }
 async function fetchCheckinStatus(credential, product, fetcher = fetch) {
-  const result = await postJson2(CHECKIN_ACTIVITY_STATUS_PATH, credential, product, fetcher);
+  const result = await postJson3(CHECKIN_ACTIVITY_STATUS_PATH, credential, product, fetcher);
   if (!result.ok) return null;
   const body = result.body;
   if (body.code !== 0) return null;
@@ -60593,25 +61027,25 @@ async function fetchCheckinStatus(credential, product, fetcher = fetch) {
   return {
     active: readBool(record, "active"),
     todayCheckedIn: readBool(record, "today_checked_in"),
-    streakDays: readNumber3(record, "streak_days"),
-    dailyCredit: readNumber3(record, "daily_credit"),
-    todayCredit: readNumber3(record, "today_credit"),
+    streakDays: readNumber4(record, "streak_days"),
+    dailyCredit: readNumber4(record, "daily_credit"),
+    todayCredit: readNumber4(record, "today_credit"),
     isStreakDay: readBool(record, "is_streak_day"),
-    totalCredits: readNumber3(record, "total_credits"),
+    totalCredits: readNumber4(record, "total_credits"),
     checkinDates: readStringArray(record, "checkin_dates"),
-    activityName: readString3(record, "activity_name"),
-    themeName: readString3(record, "theme_name"),
-    endTime: readString3(record, "end_time")
+    activityName: readString4(record, "activity_name"),
+    themeName: readString4(record, "theme_name"),
+    endTime: readString4(record, "end_time")
   };
 }
 async function claimDailyCheckin(credential, product, fetcher = fetch) {
-  const result = await postJson2(DAILY_CHECKIN_PATH, credential, product, fetcher);
+  const result = await postJson3(DAILY_CHECKIN_PATH, credential, product, fetcher);
   if (!result.ok) {
     return { kind: "failed", code: -1, message: result.message };
   }
   const body = result.body;
   const code = typeof body.code === "number" ? body.code : -1;
-  const message2 = readString3(body, "msg");
+  const message2 = readString4(body, "msg");
   if (code === CODE_ALREADY_CLAIMED || code === CODE_ALREADY_CLAIMED_ALT) {
     return { kind: "already-claimed", message: message2.length > 0 ? message2 : "\u4ECA\u5929\u5DF2\u7B7E\u5230" };
   }
@@ -60626,11 +61060,11 @@ async function claimDailyCheckin(credential, product, fetcher = fetch) {
     return { kind: "failed", code, message: "\u9886\u53D6\u54CD\u5E94\u7F3A\u5C11 data \u5B57\u6BB5" };
   }
   const record = data;
-  const delayed = readString3(record, "message");
+  const delayed = readString4(record, "message");
   return {
     kind: "claimed",
-    credit: readNumber3(record, "credit"),
-    streakDays: readNumber3(record, "streak_days"),
+    credit: readNumber4(record, "credit"),
+    streakDays: readNumber4(record, "streak_days"),
     isStreakDay: readBool(record, "is_streak_day"),
     ...delayed.length > 0 ? { delayedMessage: delayed } : {}
   };
@@ -60642,15 +61076,15 @@ function readPreciseNumber(source, baseKey) {
     if (Number.isFinite(parsed)) return parsed;
   }
   if (typeof precise === "number" && Number.isFinite(precise)) return precise;
-  return readNumber3(source, baseKey);
+  return readNumber4(source, baseKey);
 }
 var PACKAGE_STATUS_EXPIRED = 3;
 function parseCreditPackage(entry) {
-  const name2 = readString3(entry, "PackageName") || readString3(entry, "SubProductName") || readString3(entry, "PackageCode");
-  const unit = readString3(entry, "CapacityUnit") || readString3(entry, "OriginUnit");
+  const name2 = readString4(entry, "PackageName") || readString4(entry, "SubProductName") || readString4(entry, "PackageCode");
+  const unit = readString4(entry, "CapacityUnit") || readString4(entry, "OriginUnit");
   const status = entry.Status;
-  const expiredTime = readString3(entry, "ExpiredTime");
-  const deductionEndTime = readNumber3(entry, "DeductionEndTime");
+  const expiredTime = readString4(entry, "ExpiredTime");
+  const deductionEndTime = readNumber4(entry, "DeductionEndTime");
   const expiredAt = expiredTime.length > 0 ? Date.parse(expiredTime.replace(" ", "T")) : Number.NaN;
   const active = status !== PACKAGE_STATUS_EXPIRED && !(Number.isFinite(expiredAt) && Date.now() >= expiredAt) && !(deductionEndTime > 0 && Date.now() >= deductionEndTime);
   return {
@@ -60660,14 +61094,14 @@ function parseCreditPackage(entry) {
     total: readPreciseNumber(entry, "CycleCapacitySize"),
     used: readPreciseNumber(entry, "CycleCapacityUsed"),
     active,
-    cycleStartTime: readString3(entry, "CycleStartTime"),
-    cycleEndTime: readString3(entry, "CycleEndTime"),
+    cycleStartTime: readString4(entry, "CycleStartTime"),
+    cycleEndTime: readString4(entry, "CycleEndTime"),
     expiredTime,
     ...deductionEndTime > 0 ? { deductionEndTime } : {}
   };
 }
 async function fetchCreditBalance(credential, product, fetcher = fetch) {
-  const result = await postJson2(USER_RESOURCE_PATH, credential, product, fetcher);
+  const result = await postJson3(USER_RESOURCE_PATH, credential, product, fetcher);
   if (!result.ok) return null;
   const body = result.body;
   if (body.code !== 0) return null;
@@ -61317,7 +61751,7 @@ function accioAccessToken(credential) {
 function readRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value : void 0;
 }
-function readString4(source, key) {
+function readString5(source, key) {
   const value = source[key];
   return typeof value === "string" ? value : "";
 }
@@ -61327,7 +61761,7 @@ function readScalarString(source, key) {
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
   return "";
 }
-function readNumber4(source, key) {
+function readNumber5(source, key) {
   const value = source[key];
   if (typeof value === "number") return Number.isFinite(value) ? value : void 0;
   if (typeof value === "string" && value.trim() !== "") {
@@ -61414,13 +61848,13 @@ function accioCreditBuckets(subscription) {
   for (const bucket of ACCIO_CREDIT_BUCKETS) {
     const value = readRecord(entitlement[bucket.key]);
     if (value === void 0) continue;
-    const remaining = readNumber4(value, "remaining");
+    const remaining = readNumber5(value, "remaining");
     if (remaining === void 0) continue;
     rows.push({
       key: bucket.key,
       label: bucket.label,
-      total: readNumber4(value, "total") ?? 0,
-      used: readNumber4(value, "used") ?? 0,
+      total: readNumber5(value, "total") ?? 0,
+      used: readNumber5(value, "used") ?? 0,
       remaining
     });
   }
@@ -61438,11 +61872,11 @@ async function fetchAccioUserInfo(credential, options = {}) {
   if (!envelope.ok || envelope.data === void 0) return void 0;
   const data = envelope.data;
   return {
-    userId: readString4(data, "userId"),
-    userName: readString4(data, "userName"),
-    routeRegion: readString4(data, "routeRegion"),
-    userLevel: readString4(data, "userLevel"),
-    maskedMobile: readString4(data, "maskedMobile")
+    userId: readString5(data, "userId"),
+    userName: readString5(data, "userName"),
+    routeRegion: readString5(data, "routeRegion"),
+    userLevel: readString5(data, "userLevel"),
+    maskedMobile: readString5(data, "maskedMobile")
   };
 }
 async function fetchAccioQuota(credential, options = {}) {
@@ -61456,8 +61890,8 @@ async function fetchAccioQuota(credential, options = {}) {
   });
   if (!envelope.ok || envelope.data === void 0) return void 0;
   const data = envelope.data;
-  const usagePercent = readNumber4(data, "usagePercent");
-  const refreshCountdownSeconds = readNumber4(data, "refreshCountdownSeconds");
+  const usagePercent = readNumber5(data, "usagePercent");
+  const refreshCountdownSeconds = readNumber5(data, "refreshCountdownSeconds");
   return {
     ...usagePercent === void 0 ? {} : { usagePercent },
     ...refreshCountdownSeconds === void 0 ? {} : { refreshCountdownSeconds }
@@ -61506,7 +61940,7 @@ async function fetchAccioBalanceDetailed(credential, options = {}) {
   }
   const data = subscription.data;
   const buckets = accioCreditBuckets(data);
-  const topRemaining = readNumber4(data, "remaining");
+  const topRemaining = readNumber5(data, "remaining");
   if (buckets.length === 0 && topRemaining === void 0) {
     return { balance: null, error: "\u79EF\u5206\u67E5\u8BE2\u5931\u8D25\uFF1A\u54CD\u5E94\u672A\u5305\u542B\u4F59\u989D\u5B57\u6BB5" };
   }
@@ -61935,7 +62369,7 @@ async function creditsHeaders(credential, product) {
     "User-Agent": "Qoder"
   });
 }
-function readNumber5(source, key) {
+function readNumber6(source, key) {
   if (typeof source !== "object" || source === null) return void 0;
   const value = source[key];
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -61945,16 +62379,16 @@ function readNumber5(source, key) {
   }
   return void 0;
 }
-function readString5(source, key) {
+function readString6(source, key) {
   if (typeof source !== "object" || source === null) return void 0;
   const value = source[key];
   return typeof value === "string" && value.length > 0 ? value : void 0;
 }
 var QODER_PLAN_PACKAGE = "\u5957\u9910\u989D\u5EA6";
 function toPackage(name2, quota, options = {}) {
-  const total = readNumber5(quota, "total");
-  const used = readNumber5(quota, "used");
-  const remainingRaw = readNumber5(quota, "remaining");
+  const total = readNumber6(quota, "total");
+  const used = readNumber6(quota, "used");
+  const remainingRaw = readNumber6(quota, "remaining");
   if (total === void 0 && used === void 0 && remainingRaw === void 0) return void 0;
   const totalValue = Math.max(0, total ?? 0);
   const usedValue = Math.max(0, used ?? 0);
@@ -61962,7 +62396,7 @@ function toPackage(name2, quota, options = {}) {
   const expMs = options.expiredTime && options.expiredTime.length > 0 ? Date.parse(options.expiredTime.replace(" ", "T")) : Number.NaN;
   return {
     name: name2,
-    unit: readString5(quota, "unit") ?? "credits",
+    unit: readString6(quota, "unit") ?? "credits",
     remaining,
     total: totalValue,
     used: usedValue,
@@ -62005,9 +62439,9 @@ async function fetchQoderCreditBalance(credential, product, fetcher = fetch) {
   if (Array.isArray(dedicated)) {
     for (const item of dedicated) {
       const pkg = toPackage(
-        readString5(item, "name") ?? readString5(item, "id") ?? "\u4E13\u7528\u8D44\u6E90\u5305",
+        readString6(item, "name") ?? readString6(item, "id") ?? "\u4E13\u7528\u8D44\u6E90\u5305",
         item,
-        { expiredTime: readString5(item, "expiresAt") ?? readString5(item, "expires_at") ?? "" }
+        { expiredTime: readString6(item, "expiresAt") ?? readString6(item, "expires_at") ?? "" }
       );
       if (pkg !== void 0) packages.push(pkg);
     }
@@ -62023,13 +62457,13 @@ function parseQoderCampaigns(body) {
   const campaigns = [];
   if (Array.isArray(raw)) {
     for (const item of raw) {
-      const id = readString5(item, "campaignId");
+      const id = readString6(item, "campaignId");
       if (id === void 0) continue;
       campaigns.push({
         campaignId: id,
-        ...readString5(item, "campaignKey") !== void 0 ? { campaignKey: readString5(item, "campaignKey") } : {},
-        ...readString5(item, "actionType") !== void 0 ? { actionType: readString5(item, "actionType") } : {},
-        ...readString5(item, "claimStatus") !== void 0 ? { claimStatus: readString5(item, "claimStatus") } : {},
+        ...readString6(item, "campaignKey") !== void 0 ? { campaignKey: readString6(item, "campaignKey") } : {},
+        ...readString6(item, "actionType") !== void 0 ? { actionType: readString6(item, "actionType") } : {},
+        ...readString6(item, "claimStatus") !== void 0 ? { claimStatus: readString6(item, "claimStatus") } : {},
         ...benefitAmount(item) !== void 0 ? { amount: benefitAmount(item) } : {}
       });
     }
@@ -62042,7 +62476,7 @@ function parseQoderCampaigns(body) {
 }
 function benefitAmount(item) {
   if (typeof item !== "object" || item === null) return void 0;
-  return readNumber5(item.benefit, "amount");
+  return readNumber6(item.benefit, "amount");
 }
 async function loadCampaigns(credential, product, fetcher) {
   let response;
@@ -62073,7 +62507,7 @@ function parseClaimResult(body) {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return {};
   const root = body;
   return {
-    ...readString5(root, "status") !== void 0 ? { status: readString5(root, "status") } : {},
+    ...readString6(root, "status") !== void 0 ? { status: readString6(root, "status") } : {},
     ...typeof root.replayed === "boolean" ? { replayed: root.replayed } : {},
     ...benefitAmount(root) !== void 0 ? { amount: benefitAmount(root) } : {}
   };
@@ -62152,7 +62586,7 @@ async function claimQoderDailyCheckin(credential, product, fetcher = fetch, nowM
 // vendor/channel-pack/src/cline-credits.ts
 var CLINE_CREDITS_TIMEOUT_MS = 3e4;
 var CLINE_BALANCE_SCALE = 1e5;
-function readNumber6(source, key) {
+function readNumber7(source, key) {
   const value = source[key];
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "string" && value.trim().length > 0) {
@@ -62187,7 +62621,7 @@ function parseClineBalanceResponse(value) {
   }
   const data = typeof record.data === "object" && record.data !== null && !Array.isArray(record.data) ? record.data : void 0;
   if (data === void 0) return { error: "\u54CD\u5E94\u7F3A\u5C11 data \u5B57\u6BB5" };
-  const rawBalance = readNumber6(data, "balance");
+  const rawBalance = readNumber7(data, "balance");
   if (rawBalance === void 0) return { error: "\u54CD\u5E94\u7F3A\u5C11 balance \u5B57\u6BB5" };
   return { rawBalance };
 }
@@ -62233,7 +62667,7 @@ async function fetchClineCreditBalance(credential, product, fetcher = fetch, opt
 // vendor/channel-pack/src/cline-quota.ts
 var CLINE_QUOTA_TIMEOUT_MS = 3e4;
 var CLINE_USAGE_LIMITS_PATH = "/api/v1/users/me/plan/usage-limits";
-function readNumber7(source, key) {
+function readNumber8(source, key) {
   const value = source[key];
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "string" && value.trim().length > 0) {
@@ -62242,7 +62676,7 @@ function readNumber7(source, key) {
   }
   return void 0;
 }
-function readString6(source, key) {
+function readString7(source, key) {
   const value = source[key];
   if (typeof value !== "string") return void 0;
   const trimmed = value.trim();
@@ -62286,15 +62720,15 @@ function parseClineUsageLimits(value) {
   for (const item of raw) {
     if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
     const entry = item;
-    const type = readString6(entry, "type");
+    const type = readString7(entry, "type");
     if (type === void 0) continue;
     windows.push({
       type,
-      percentUsed: readNumber7(entry, "percentUsed") ?? 0,
+      percentUsed: readNumber8(entry, "percentUsed") ?? 0,
       // ⚠️ `resetsAt` 是 ISO 字符串。若网关某天回数字时间戳，也不要在这里
       // 猜单位（秒/毫秒），原样转成字符串交由展示层判定 —— 猜错会显示
       // 1970 年或 5 万年后的时间，比不显示更难排查。
-      resetsAt: readString6(entry, "resetsAt") ?? ""
+      resetsAt: readString7(entry, "resetsAt") ?? ""
     });
   }
   return { windows, error: serverError === "" ? void 0 : serverError };
@@ -62385,7 +62819,7 @@ function describeNonJsonResponse2(status, text) {
 function readBool2(source, key) {
   return source[key] === true;
 }
-function readNumber8(source, key) {
+function readNumber9(source, key) {
   const value = source[key];
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value.trim())) return Number(value);
@@ -62417,7 +62851,7 @@ async function fetchLobsteraiActivitySlot(credential, product, clientVersion, fe
   return {
     slotState: typeof envelope.data.slotState === "string" ? envelope.data.slotState : "",
     activityCode,
-    configRevision: readNumber8(activity, "configRevision")
+    configRevision: readNumber9(activity, "configRevision")
   };
 }
 async function fetchLobsteraiActivityContext(credential, product, slot2, fetcher = fetch) {
@@ -62496,7 +62930,7 @@ async function fetchLobsteraiCreditBalance(credential, product, fetcher = fetch)
     for (const item of items) {
       if (typeof item !== "object" || item === null) continue;
       const record = item;
-      const remaining = readNumber8(record, "creditsRemaining");
+      const remaining = readNumber9(record, "creditsRemaining");
       const type = typeof record.type === "string" ? record.type : "";
       const label = typeof record.label === "string" ? record.label : "";
       const expiresAt = typeof record.expiresAt === "string" ? record.expiresAt : "";
@@ -62536,7 +62970,7 @@ async function fetchLobsteraiCreditBalance(credential, product, fetcher = fetch)
       if (pkg.used <= 0) pkg.used = roundCredits2(Math.max(0, face - pkg.remaining));
     }
   }
-  const total = roundCredits2(Math.max(0, readNumber8(envelope.data, "totalCreditsRemaining")));
+  const total = roundCredits2(Math.max(0, readNumber9(envelope.data, "totalCreditsRemaining")));
   if (total === 0 && packages.length === 0) return null;
   const expiredTotal = roundCredits2(
     packages.reduce((sum, pkg) => sum + (pkg.active ? 0 : Math.max(0, pkg.remaining)), 0)
@@ -62587,7 +63021,7 @@ function readBool3(source, key) {
   if (typeof value === "string") return value.trim().toLowerCase() === "true";
   return false;
 }
-function readNumber9(source, key) {
+function readNumber10(source, key) {
   const value = source[key];
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "string" && value.trim().length > 0) {
@@ -62596,7 +63030,7 @@ function readNumber9(source, key) {
   }
   return 0;
 }
-function readString7(source, key) {
+function readString8(source, key) {
   const value = source[key];
   return typeof value === "string" ? value : "";
 }
@@ -62615,7 +63049,7 @@ function unwrapSnapEnvelope(raw) {
   const hasCode = typeof code === "number";
   if (hasCode) {
     if (code !== 0) {
-      const message2 = readString7(raw, "message") || readString7(raw, "msg");
+      const message2 = readString8(raw, "message") || readString8(raw, "msg");
       return { ok: false, code, message: message2.length > 0 ? message2 : `\u4E1A\u52A1\u7801 ${code}` };
     }
     const data = raw.data;
@@ -62675,13 +63109,13 @@ function parseCreditBalance(metrics) {
   for (const item of metrics) {
     if (typeof item !== "object" || item === null) continue;
     const record = item;
-    const name2 = readString7(record, "name");
+    const name2 = readString8(record, "name");
     const label = CREDIT_METRIC_LABELS[name2];
     if (label === void 0) continue;
     sawAnyCreditMetric = true;
-    const amount = readNumber9(record, "package_credit_amount");
-    const used = readNumber9(record, "package_credit_used");
-    const remain = readNumber9(record, "package_credit_remain");
+    const amount = readNumber10(record, "package_credit_amount");
+    const used = readNumber10(record, "package_credit_used");
+    const remain = readNumber10(record, "package_credit_remain");
     if (name2 === TOTAL_CREDIT_METRIC) totalRemain = remain;
     if (amount <= 0 && remain <= 0) continue;
     packages.push({
@@ -62710,16 +63144,16 @@ async function fetchCodeArtsAccountInfoDetailed(credential, fetcher = fetch) {
   if (!result.ok) return { ok: false, message: result.message };
   const data = result.data;
   const pkg = readRecord2(data, "package");
-  const packageNameCn = readString7(pkg, "package_name_cn");
-  const packageNameEn = readString7(pkg, "package_name_en");
+  const packageNameCn = readString8(pkg, "package_name_cn");
+  const packageNameEn = readString8(pkg, "package_name_en");
   return {
     ok: true,
     info: {
       isCreditPackage: readBool3(pkg, "is_credit_package"),
       isTokenPackage: readBool3(pkg, "is_token_package"),
-      specCode: readString7(pkg, "spec_code"),
+      specCode: readString8(pkg, "spec_code"),
       packageName: packageNameCn.length > 0 ? packageNameCn : packageNameEn,
-      packageStatus: readString7(pkg, "status"),
+      packageStatus: readString8(pkg, "status"),
       credit: parseCreditBalance(data.metrics)
     }
   };
@@ -62728,13 +63162,13 @@ function parseActivity(item) {
   return {
     // 用 readIdentifier 而非 readString：实测 campaignId 是**数字** 1。
     campaignId: readIdentifier(item, "campaignId"),
-    type: readString7(item, "type"),
-    title: readString7(item, "title"),
+    type: readString8(item, "type"),
+    title: readString8(item, "title"),
     claimable: readBool3(item, "claimable"),
-    status: readString7(item, "status"),
+    status: readString8(item, "status"),
     // 可领积分数：实测字段名是 `benefitAmount`（值 1000）。
     // 保留另两个候选名作兼容回退，取不到才为 0。
-    amount: readNumber9(item, "benefitAmount") || readNumber9(item, "amount") || readNumber9(item, "creditAmount")
+    amount: readNumber10(item, "benefitAmount") || readNumber10(item, "amount") || readNumber10(item, "creditAmount")
   };
 }
 async function fetchCodeArtsOpsActivitiesDetailed(credential, fetcher = fetch) {
@@ -62797,7 +63231,7 @@ async function claimCodeArtsDailyCheckin(credential, fetcher = fetch) {
       fetcher
     );
   }
-  const claimCredit = readNumber9(claimResult.data, "benefitAmount") || readNumber9(claimResult.data, "credit") || readNumber9(claimResult.data, "credits") || readNumber9(claimResult.data, "creditAmount") || readNumber9(claimResult.data, "amount");
+  const claimCredit = readNumber10(claimResult.data, "benefitAmount") || readNumber10(claimResult.data, "credit") || readNumber10(claimResult.data, "credits") || readNumber10(claimResult.data, "creditAmount") || readNumber10(claimResult.data, "amount");
   return {
     kind: "claimed",
     credit: claimCredit > 0 ? claimCredit : activity.amount,
@@ -62808,199 +63242,6 @@ async function claimCodeArtsDailyCheckin(credential, fetcher = fetch) {
 }
 function roundCredits3(value) {
   return Math.round(value * 100) / 100;
-}
-
-// vendor/channel-pack/src/trae-credits.ts
-function classifyTraeCheckinError(httpStatus, code) {
-  if (httpStatus === 200 && code === 1005) {
-    return { type: "PlanLimit", cooldownSecs: 43200 };
-  }
-  if (httpStatus === 429) {
-    return { type: "SoftRate", cooldownSecs: 60 };
-  }
-  if (httpStatus === 401) {
-    return { type: "SessionDead", cooldownSecs: -1 };
-  }
-  if (httpStatus === 404) {
-    return { type: "NotFound", cooldownSecs: 60 };
-  }
-  if (httpStatus >= 500 && httpStatus < 600) {
-    return { type: "Server", cooldownSecs: 600 };
-  }
-  if (httpStatus >= 400 && httpStatus < 500) {
-    return { type: "Client", cooldownSecs: 600 };
-  }
-  if (code !== void 0 && code !== 0) {
-    return { type: "BusinessError", cooldownSecs: 300 };
-  }
-  return { type: "Unknown", cooldownSecs: 0 };
-}
-function readNumber10(source, key) {
-  const value = source[key];
-  return typeof value === "number" && Number.isFinite(value) ? value : 0;
-}
-function readString8(source, key) {
-  const value = source[key];
-  return typeof value === "string" ? value : "";
-}
-function readClaimCode(body) {
-  const raw = body.code;
-  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
-  if (typeof raw === "string" && /^-?\d+$/.test(raw.trim())) return Number(raw.trim());
-  return raw === void 0 ? 0 : -1;
-}
-async function postJson3(path4, credential, body, fetcher, userId) {
-  const uid = userId ?? credential.uid;
-  if (uid.length === 0) {
-    return { ok: false, message: "\u7F3A\u5C11 user_id\uFF0C\u65E0\u6CD5\u6784\u9020\u8BBE\u5907\u8EAB\u4EFD", httpStatus: 0 };
-  }
-  try {
-    const response = await fetcher(`https://api.trae.cn${path4}`, {
-      method: "POST",
-      headers: traeCheckinHeaders(credential, {}, uid),
-      body,
-      signal: AbortSignal.timeout(TRAE_REQUEST_TIMEOUT_MS)
-    });
-    const httpStatus = response.status;
-    const text = await response.text();
-    if (!response.ok) {
-      const snippet = text.trim().slice(0, 80).replace(/\s+/g, " ");
-      return { ok: false, message: `HTTP ${response.status}: ${snippet}`, httpStatus };
-    }
-    let parsed;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      return { ok: false, message: `\u975E JSON \u54CD\u5E94: ${text.trim().slice(0, 80)}`, httpStatus };
-    }
-    if (typeof parsed !== "object" || parsed === null) {
-      return { ok: false, message: "\u54CD\u5E94\u4E0D\u662F\u5BF9\u8C61", httpStatus };
-    }
-    return { ok: true, body: parsed, httpStatus };
-  } catch (error) {
-    return { ok: false, message: error instanceof Error ? error.message : String(error), httpStatus: 0 };
-  }
-}
-async function fetchTraeCheckinStatus(credential, _product, fetcher = fetch) {
-  const result = await postJson3(TRAE_CHECKIN_STATUS_PATH, credential, "{}", fetcher, credential.uid);
-  if (!result.ok) return null;
-  const body = result.body;
-  const code = readClaimCode(body);
-  if (code !== 0) return null;
-  return {
-    active: body.enable === true,
-    todayCheckedIn: body.checked_in === true,
-    streakDays: readNumber10(body, "streak_days") || 0,
-    dailyCredit: readNumber10(body, "credits") || 0,
-    todayCredit: 0,
-    isStreakDay: false,
-    totalCredits: readNumber10(body, "total_credits") || 0,
-    checkinDates: [],
-    activityName: "",
-    themeName: "",
-    endTime: ""
-  };
-}
-async function claimTraeDailyCheckin(credential, product, fetcher = fetch, generation = 0, onRotate, userId, retryCount = 3) {
-  const uid = userId ?? credential.uid;
-  const doClaim = async () => {
-    let lastError = { ok: false, httpStatus: 0, message: "", code: 0 };
-    for (let attempt = 0; attempt <= Math.max(0, retryCount); attempt++) {
-      const result = await postJson3(TRAE_CHECKIN_CLAIM_PATH, credential, "{}", fetcher, uid);
-      if (result.ok) {
-        const c = readClaimCode(result.body);
-        return { ok: true, body: result.body, httpStatus: result.httpStatus, message: "", code: c };
-      }
-      lastError = { ok: false, httpStatus: result.httpStatus, message: result.message, code: 0 };
-      if (result.httpStatus > 0) {
-        return lastError;
-      }
-      if (attempt < retryCount) {
-        await new Promise((r) => setTimeout(r, 1e3));
-      }
-    }
-    return lastError;
-  };
-  const response = await doClaim();
-  if (!response.ok) {
-    return { kind: "failed", code: -1, message: response.message, errorType: "Unknown", cooldownSecs: 0 };
-  }
-  const body = response.body;
-  const code = readClaimCode(body);
-  if (code === 9074) {
-    return {
-      kind: "failed",
-      code: 9074,
-      message: readString8(body, "message") || readString8(body, "msg") || "\u7B7E\u5230\u4EBA\u6570\u8FC7\u591A\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5",
-      errorType: "BusinessError",
-      cooldownSecs: 300
-    };
-  }
-  const msg = readString8(body, "message") || readString8(body, "msg") || "";
-  if (code === 0) {
-    const status = await fetchTraeCheckinStatus(credential, product, fetcher);
-    return {
-      kind: "claimed",
-      credit: status?.dailyCredit ?? 0,
-      streakDays: status?.streakDays ?? 0,
-      isStreakDay: false
-    };
-  }
-  const { type, cooldownSecs } = classifyTraeCheckinError(response.httpStatus, code);
-  return {
-    kind: "failed",
-    code,
-    message: msg.length > 0 ? msg : `\u7B7E\u5230\u5931\u8D25\uFF08code=${code}\uFF09`,
-    errorType: type,
-    cooldownSecs
-  };
-}
-async function fetchTraeCreditBalance(credential, _product, fetcher = fetch) {
-  const result = await postJson3(
-    TRAE_ENT_USAGE_PATH,
-    credential,
-    JSON.stringify({ require_usage: true, req_source: 2 }),
-    fetcher,
-    credential.uid
-  );
-  if (!result.ok) return null;
-  const body = result.body;
-  const packList = body.user_entitlement_pack_list;
-  if (!Array.isArray(packList) || packList.length === 0) return null;
-  const packages = [];
-  let total = 0;
-  let expiredTotal = 0;
-  for (const item of packList) {
-    if (typeof item !== "object" || item === null) continue;
-    const entry = item;
-    const base = entry.entitlement_base_info;
-    if (typeof base !== "object" || base === null) continue;
-    const quota = base.quota;
-    if (typeof quota !== "object" || quota === null) continue;
-    const creditsLimit = readNumber10(quota, "credits_limit");
-    if (creditsLimit <= 0) continue;
-    const usage = entry.usage;
-    const used = typeof usage === "object" && usage !== null ? readNumber10(usage, "credits_amount") : 0;
-    const expireSec = readNumber10(entry, "expire_time");
-    const deductionEndMs = expireSec > 0 ? expireSec * 1e3 : void 0;
-    const pkg = {
-      // ⚠️ 包名用 `display_desc`（实测"每月登录赠送"/"签到奖励"/"免费"），
-      // 不是 `base.name` —— 后者实测为 undefined，旧代码全部回退成了"资源包"。
-      name: readString8(base, "display_desc") || readString8(entry, "display_desc") || "\u8D44\u6E90\u5305",
-      unit: "credits",
-      remaining: creditsLimit - used,
-      total: creditsLimit,
-      used,
-      active: true,
-      cycleStartTime: "",
-      cycleEndTime: "",
-      expiredTime: "",
-      ...deductionEndMs !== void 0 ? { deductionEndTime: deductionEndMs } : {}
-    };
-    packages.push(pkg);
-    total += pkg.remaining;
-  }
-  return { total, packages, expiredTotal };
 }
 
 // vendor/channel-pack/src/account-probe.ts
@@ -77909,7 +78150,27 @@ function apply(ctx, config = {}) {
     currentAccountId: () => activeQoderAccountId.get(QODER_CN.id)
   });
   const trae = new TraeAuth(ctx);
+  const traeModelAccess = new TraeModelAccess({
+    accounts: () => pool.listAccountsByProvider(TRAE.id).map((entry) => ({
+      id: entry.id,
+      credentialRef: entry.credentialRef,
+      enabled: entry.enabled !== false,
+      ...entry.modelRateLimits === void 0 ? {} : { modelRateLimits: entry.modelRateLimits }
+    })),
+    credential: async (ref) => {
+      const resolved = await ctx.credentials.resolve(credentialRef18(ref)).catch(() => void 0);
+      if (!resolved) return void 0;
+      try {
+        return JSON.parse(resolved.value);
+      } catch {
+        return void 0;
+      }
+    },
+    catalog: async (credential) => trae.fetchAccountModels(credential),
+    payIdentity: async (credential) => fetchTraePayIdentity(credential)
+  });
   const traeAdapter = registerTraeLlm(ctx, {
+    modelAccess: traeModelAccess,
     credentialRef: credentialRef18(TRAE.defaultCredentialRef),
     resolveCredential: async (modelId) => {
       const available2 = await pool.getAvailableAccount(TRAE.id, modelId ?? "");
@@ -78810,6 +79071,7 @@ export {
   TRAE_COOLDOWN_MS,
   TRAE as TRAE_PRODUCT_FOR_TEST,
   TRAE_STREAM_ERROR_KINDS,
+  TraeModelAccess,
   TraeStreamErrorCause,
   ZCODE_INFERENCE_MIN_APP_VERSION,
   apply,
@@ -78827,6 +79089,7 @@ export {
   doubaoDeviceIdentityOf,
   drainCredentialRecovery,
   fetchTraeCreditBalance,
+  fetchTraePayIdentity,
   findClineModelsDevEntry,
   fingerprint,
   fixDsmlMarkers,
@@ -78842,9 +79105,11 @@ export {
   name,
   parseCredentialJson,
   parseDoubaoCredential,
+  parseTraeBatchModelList,
   parseTraeSSELine,
   parseWindowsProxy,
   persistCredentialSafely,
+  readTraeAllowedIdentities,
   refreshCatalogsOnce,
   resolveCacheKey,
   rewriteTencentContentFingerprints,

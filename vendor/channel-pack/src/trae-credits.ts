@@ -145,6 +145,7 @@ async function postJson(
   body: string,
   fetcher: typeof fetch,
   userId: string | undefined,
+  timeoutMs = TRAE_REQUEST_TIMEOUT_MS,
 ): Promise<{ ok: true; body: Record<string, unknown>; httpStatus: number } | { ok: false; message: string; httpStatus: number }> {
   const uid = userId ?? credential.uid
   if (uid.length === 0) {
@@ -155,7 +156,7 @@ async function postJson(
       method: 'POST',
       headers: traeCheckinHeaders(credential, {} as never, uid) as Record<string, string>,
       body,
-      signal: AbortSignal.timeout(TRAE_REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     })
     const httpStatus = response.status
     const text = await response.text()
@@ -223,6 +224,23 @@ export async function fetchTraeCheckinStatus(
  *
  * @param userId 可选的手动 user_id（默认用 credential.uid）
  */
+/**
+ * 只读取官方套餐身份（`user_pay_identity`）。
+ *
+ * ⚠️ **免费档 0 是有效值**，不能当「查询失败」；查询失败返回 `undefined`
+ * 而**不是**臆测为免费档 —— 否则会把有权限的账号误判成没钱。
+ */
+export async function fetchTraePayIdentity(
+  credential: TraeCredential,
+  fetcher: typeof fetch = fetch,
+): Promise<number | undefined> {
+  const result = await postJson('/trae/api/v1/pay/ide_user_pay_status', credential, '{}', fetcher, credential.uid, 5_000)
+  if (!result.ok) return undefined
+  if (result.body.code !== undefined && result.body.code !== 0) return undefined
+  const identity = result.body.user_pay_identity
+  return typeof identity === 'number' && Number.isSafeInteger(identity) && identity >= 0 ? identity : undefined
+}
+
 export async function claimTraeDailyCheckin(
   credential: TraeCredential,
   product: TraeProduct,

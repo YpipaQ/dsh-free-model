@@ -119,6 +119,9 @@ const suites = [
   // 续期时「先换 token 再落盘」：落盘失败会白烧一次性 refresh_token，
   // 故需「重试 → 恢复文件 → 启动补写」，不能直接判死。
   ['channel-credential-persist', 'channel-credential-persist-test.mjs', []],
+  // TRAE 按账号会员权限：1005 必须记成 membership 而非限流，
+  // 且空名单/查询失败不得误判成「无权限」。
+  ['channel-trae-model-access', 'channel-trae-model-access-test.mjs', []],
   // ZCode：system 数组恒 3 块（第 4 块 ⇒ 405+3012），调用方 system 走 messages。
   ['channel-zcode-system-blocks', 'channel-zcode-system-blocks-test.mjs', []],
   // ZCode 405 恒不可重试（归 SERVER 会让 harness 白重试 5 轮并累积账号冷却惩罚）。

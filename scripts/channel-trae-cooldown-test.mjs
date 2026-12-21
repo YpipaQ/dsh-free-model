@@ -109,9 +109,18 @@ check('两处冷却点必须按类别取值，且流内错误必须带结构化�
   const marked = src.match(/Date\.now\(\) \+ traeCooldownFor\(/g) ?? []
   assert.ok(marked.length >= 2,
     `两处限流标记都必须按类别取冷却，实际找到 ${marked.length} 处`)
-  const total = src.match(/updateModelRateLimit\(/g) ?? []
-  assert.equal(marked.length, total.length,
-    `每个 updateModelRateLimit 都应配一个按类别冷却（标记 ${marked.length} / 调用 ${total.length}）`)
+  /**
+   * ⚠️ 冷却有**两个**合法落点（2026-12-22 起）：
+   *  1. `updateModelRateLimit(...)` —— 普通限流（4011/4008）；
+   *  2. `modelAccess.reject(...)`   —— 1005 的**会员拒绝**（不是限流，不能污染冷却表）。
+   * 两者都必须按类别取冷却，且总配对数必须等于 `traeCooldownFor` 的使用次数。
+   */
+  const rateLimitSink = src.match(/updateModelRateLimit\(/g) ?? []
+  const membershipSink = src.match(/modelAccess\.reject\(/g) ?? []
+  const total = rateLimitSink.length + membershipSink.length
+  assert.equal(marked.length, total,
+    `每个冷却落点都应配一个按类别冷却（标记 ${marked.length} / 落点 ${total}`
+    + ` = updateModelRateLimit ${rateLimitSink.length} + modelAccess.reject ${membershipSink.length}）`)
   // 一律 1 小时的常量不得再出现（它是本次缺陷的本体）
   assert.ok(!/TRAE_RATE_LIMIT_FALLBACK_MS/.test(src),
     '不得再有一律 1 小时的兜底常量（冷却全靠 traeCooldownFor）')

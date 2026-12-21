@@ -13,6 +13,8 @@ import { registerBuddyLlm } from './buddy-adapter.js'
 import { registerLobsteraiLlm } from './lobsterai-adapter.js'
 import { registerQoderLlm } from './qoder-adapter.js'
 import { registerTraeLlm } from './trae-adapter.js'
+import { TraeModelAccess } from './trae-model-access.js'
+import { fetchTraePayIdentity } from './trae-credits.js'
 import { registerClineLlm } from './cline-adapter.js'
 import { registerLoomyLlm, parseLoomyRemoteModels } from './loomy-adapter.js'
 import { registerRaccoonLlm } from './raccoon-adapter.js'
@@ -111,7 +113,7 @@ export { traeSOLOHeaders, transformToSOLOBody, parseTraeSSELine, traeMaxModeFiel
 export { traeCheckinHeaders } from './trae.js'
 export { TRAE as TRAE_PRODUCT_FOR_TEST } from './trae-product.js'
 // ⚠️ **仅供真机探针**：TRAE 积分余额查询，用于核对「token 消耗 ↔ 实际扣费」。
-export { fetchTraeCreditBalance } from './trae-credits.js'
+export { fetchTraeCreditBalance, fetchTraePayIdentity } from './trae-credits.js'
 // ⚠️ **仅供离线套件**：腾讯系工具 schema 清洗（`\0` → `\^@` 等四类形态）。
 export { sanitizeToolSchema as sanitizeToolSchemaForTest } from './buddy-adapter.js'
 // ⚠️ **仅供离线套件**：前缀缓存分桶键的解析（buddy / workbuddy / codearts 三家共用）。
@@ -133,6 +135,9 @@ export { collapseRepeatedToolName } from './sse.js'
 export { parseCredentialJson } from './credential-json.js'
 // ⚠️ **仅供离线套件**：续期凭据落盘加固（重试 → 恢复文件 → 启动补写）。
 export { persistCredentialSafely, drainCredentialRecovery, fingerprint } from './credential-persist.js'
+// ⚠️ **仅供离线套件**：TRAE 按账号会员权限判定。
+export { readTraeAllowedIdentities, parseTraeBatchModelList } from './trae.js'
+export { TraeModelAccess } from './trae-model-access.js'
 export { isAutoCheckinExcluded } from './auto-checkin.js'
 // ⚠️ **仅供离线套件**：ZCode 的 system 块构造与调用方 system 注入。
 // 「system 数组恒为 3 块」是上游实测的硬约束（第 4 块 ⇒ 405 + 3012），
@@ -1051,7 +1056,29 @@ export function apply(ctx: Context, config: { disableOpencode?: boolean; outlet?
   // 服务名由 TraeAuth 依 product.id 派生，注册为 ctx.traeAuth。
   // 不注册斜杠命令：入口在 Channel Pack 的 TRAE 面板。
   const trae = new TraeAuth(ctx)
+  /**
+   * 按账号的会员权限判定（上游 19d54b2f / 0e27657b 移植）。
+   *
+   * ⚠️ 目录必须**按账号**读（`trae.fetchAccountModels`），不能用「取一个可用账号」
+   * 的共享缓存 —— 否则会把 A 账号的目录当成 B 账号的权限依据。
+   */
+  const traeModelAccess = new TraeModelAccess({
+    accounts: () => pool.listAccountsByProvider(TRAE.id).map((entry) => ({
+      id: entry.id,
+      credentialRef: entry.credentialRef,
+      enabled: entry.enabled !== false,
+      ...entry.modelRateLimits === undefined ? {} : { modelRateLimits: entry.modelRateLimits },
+    })),
+    credential: async (ref: string) => {
+      const resolved = await ctx.credentials.resolve(credentialRef(ref)).catch(() => undefined)
+      if (!resolved) return undefined
+      try { return JSON.parse(resolved.value) as TraeCredential } catch { return undefined }
+    },
+    catalog: async (credential: TraeCredential) => trae.fetchAccountModels(credential),
+    payIdentity: async (credential: TraeCredential) => fetchTraePayIdentity(credential),
+  })
   const traeAdapter = registerTraeLlm(ctx, {
+    modelAccess: traeModelAccess,
     credentialRef: credentialRef(TRAE.defaultCredentialRef),
     resolveCredential: async (modelId?: string) => {
       // ⚠️ `modelId` 必须透传：限流是**按模型**记的（`modelRateLimits[model]`），

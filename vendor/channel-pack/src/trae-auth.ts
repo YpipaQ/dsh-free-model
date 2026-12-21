@@ -665,6 +665,19 @@ export class TraeAuth extends Service {
       credential = parseCredential(resolved.value)
       if (credential === undefined) return []
     }
+    return this.fetchAccountModels(credential)
+  }
+
+  /**
+   * 按**指定账号**读取目录。
+   *
+   * ⚠️ 不能复用上面的「取一个可用账号」逻辑：按账号判定会员权限时必须读到
+   * **那个账号**的目录与权益，拿别的账号的目录会得出错误结论。
+   */
+  async fetchAccountModels(
+    credential: TraeCredential,
+    fetcher: typeof fetch = this.fetchImpl,
+  ): Promise<TraeRemoteModel[]> {
     if (credential.access_token.length === 0) return []
 
     try {
@@ -693,7 +706,7 @@ export class TraeAuth extends Service {
         show_custom_model: true,
       }
       const url = `${this.product.agentHost}${TRAE_BATCH_MODELS_PATH}`
-      const response = await this.fetchImpl(url, {
+      const response = await fetcher(url, {
         method: 'POST',
         headers: traeSOLOHeaders(credential, this.product, false),
         body: JSON.stringify(bodyObj),
