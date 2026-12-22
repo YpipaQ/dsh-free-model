@@ -21,6 +21,7 @@ import {
   type BuddyCatalogOutcome,
   type BuddyLoginFlowOptions,
 } from './buddy-oauth.js'
+import { resolveServiceName } from './service-name.js'
 import { RefreshScheduler } from './refresh.js'
 import type { BuddyCredential, BuddyRemoteModel } from './buddy.js'
 import { AccountPool } from './account-pool.js'
@@ -159,7 +160,7 @@ export class BuddyAuth extends Service {
     // CodeBuddy 与 WorkBuddy 需要同时存在两个实例。按产品 id 派生即可得到
     // 稳定且互不冲突的两个名字：buddy → `buddyAuth`（与改造前完全一致）、
     // workbuddy → `workbuddyAuth`；显式传入 serviceName 可覆盖。
-    super(ctx, options.serviceName ?? `${product.id}Auth`)
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`))
     this.product = product
     this.credentialRefName = this.product.defaultCredentialRef
   }

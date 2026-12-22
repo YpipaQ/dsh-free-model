@@ -33,6 +33,7 @@ import {
   parseLobsteraiTokenPayload,
   type LobsteraiCredential,
 } from './lobsterai.js'
+import { resolveServiceName } from './service-name.js'
 import { LOBSTERAI_REFRESH_PATH } from './lobsterai.js'
 import { buildLobsteraiModelsUrl, parseLobsteraiModels, type LobsteraiRemoteModel } from './lobsterai-adapter.js'
 import { LOBSTERAI, type LobsteraiProduct } from './lobsterai-product.js'
@@ -186,7 +187,7 @@ export class LobsteraiAuth extends Service {
 
   constructor(ctx: Context, private readonly options: LobsteraiAuthOptions = {}) {
     const product = options.product ?? LOBSTERAI
-    super(ctx, options.serviceName ?? `${product.id}Auth`)
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`))
     this.product = product
     this.credentialRefName = this.product.defaultCredentialRef
     this.versionResolver = options.versionResolver ?? new LobsteraiClientVersionResolver({

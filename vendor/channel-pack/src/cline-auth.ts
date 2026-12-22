@@ -37,6 +37,7 @@ import {
   CLINE_REFRESH_PATH,
   type ClineProduct,
 } from './cline-product.js'
+import { resolveServiceName } from './service-name.js'
 import { RefreshScheduler } from './refresh.js'
 import { AccountPool } from './account-pool.js'
 import {
@@ -172,7 +173,7 @@ export class ClineAuth extends Service {
 
   constructor(ctx: Context, private readonly options: ClineAuthOptions = {}) {
     const product = options.product ?? CLINE
-    super(ctx, options.serviceName ?? `${product.id}Auth`)
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`))
     this.product = product
     this.credentialRefName = this.product.defaultCredentialRef
   }

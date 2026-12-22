@@ -309,6 +309,13 @@ export interface DoubaoRemoteModel {
   readonly name: string
   /** 模式号：1 = 对话，3 = 工作任务。 */
   readonly modeId: string
+  /**
+   * 上游 `item_id` —— **请求里真正决定走哪个模型**的编号。
+   *
+   * ⚠️ 缺省时不能猜：未指定思考强度且目录未声明 item_id 时，上游会回落到
+   * **默认模型**（可能是另一个收费更高的模型）⇒ 用户点 A 却按 B 计费。
+   */
+  readonly itemId?: number
   /** 倍率 / 活动标签（实测「0.65x」「限时优惠 0.01x」「小额免费」）。 */
   readonly tags: readonly string[]
   /** 只在模型菜单明确公开档位时存在；不声明默认值，避免隐式开启推理。 */
@@ -343,6 +350,7 @@ function doubaoModeId(value: unknown): DoubaoModeId | undefined {
 
 export function doubaoRemoteModels(payload: unknown): readonly DoubaoRemoteModel[] {
   type Appearance = {
+    readonly itemId: number | undefined
     readonly name: string
     readonly tags: readonly string[]
     readonly menuMode: DoubaoModeId | undefined
@@ -363,7 +371,11 @@ export function doubaoRemoteModels(payload: unknown): readonly DoubaoRemoteModel
     if ((typeof key === 'string' || typeof key === 'number') && key !== '') {
       const id = String(key)
       const rows = found.get(id) ?? []
+      const rawItemId = typeof record.item_id === 'number' || typeof record.item_id === 'string'
+        ? String(record.item_id) : ''
       rows.push({
+        // 非纯数字 / 超出安全整数 ⇒ 视为未声明（不猜）。
+        itemId: /^\d+$/.test(rawItemId) && Number.isSafeInteger(Number(rawItemId)) ? Number(rawItemId) : undefined,
         name: typeof record.name === 'string' ? record.name.trim() : '',
         tags: doubaoTagList(record.tag_list),
         menuMode: mode,
@@ -385,6 +397,10 @@ export function doubaoRemoteModels(payload: unknown): readonly DoubaoRemoteModel
     // Prefer an unambiguous default present in the menu. On conflict, avoid task billing if chat exists.
     const modeId = preferred !== undefined && modes.has(preferred) ? preferred : modes.has('1') || !modes.has('3') ? '1' : '3'
     const chosen = candidates.filter((row) => modeOf(row) === modeId)
+    // 只有**唯一** itemId 才可采信：多个候选各自声明不同编号时无法确定，
+    // 宁可当未声明（让 buildDoubaoChatBody 用保守回落）也不瞎选一个。
+    const itemIds = new Set(chosen.flatMap((row) => row.itemId === undefined ? [] : [row.itemId]))
+    const itemId = itemIds.size === 1 ? [...itemIds][0] : undefined
     const reasoning = chosen[0]?.reasoning
     // Conflicting descriptions of the same route are not a reliable capability declaration.
     const sameEfforts = reasoning !== undefined && chosen.every((row) => JSON.stringify(row.reasoning) === JSON.stringify(reasoning))
@@ -393,6 +409,7 @@ export function doubaoRemoteModels(payload: unknown): readonly DoubaoRemoteModel
       key,
       name: display.find((row) => row.name.length > 0)?.name ?? key,
       modeId,
+      ...itemId === undefined ? {} : { itemId },
       tags: display.find((row) => row.tags.length > 0)?.tags ?? [],
       ...(sameEfforts ? { reasoning } : {}),
     }

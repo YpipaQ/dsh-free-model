@@ -35,6 +35,7 @@ import {
   type TraeCredential,
   type TraeRemoteModel,
 } from './trae.js'
+import { resolveServiceName } from './service-name.js'
 import { jwtExpiresAtMs } from './buddy.js'
 import { TRAE, type TraeProduct } from './trae-product.js'
 import {
@@ -183,7 +184,7 @@ export class TraeAuth extends Service {
 
   constructor(ctx: Context, private readonly options: TraeAuthOptions = {}) {
     const product = options.product ?? TRAE
-    super(ctx, options.serviceName ?? `${product.id}Auth`)
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`))
     this.product = product
     this.credentialRefName = this.product.defaultCredentialRef
   }

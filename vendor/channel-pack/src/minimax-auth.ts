@@ -11,6 +11,7 @@
 import { Service } from '@deepseek-ai/cordis'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type { Context } from '@deepseek-ai/cordis'
+import { resolveServiceName } from './service-name.js'
 import type { AccountPool } from './account-pool.js'
 import {
   refreshAccountWithReconcile,
@@ -126,7 +127,7 @@ export class MinimaxAuth extends Service {
 
   constructor(ctx: Context, private readonly options: MinimaxAuthOptions = {}) {
     const product = options.product ?? MINIMAX
-    super(ctx, options.serviceName ?? `${product.id}Auth`)
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`))
     this.product = product
     this.credentialRefName = product.defaultCredentialRef
   }

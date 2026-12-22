@@ -14,6 +14,7 @@ import { registerLobsteraiLlm } from './lobsterai-adapter.js'
 import { registerQoderLlm } from './qoder-adapter.js'
 import { registerTraeLlm } from './trae-adapter.js'
 import { TraeModelAccess } from './trae-model-access.js'
+import { resolveServiceName, ownAccountPool } from './service-name.js'
 import { fetchTraePayIdentity } from './trae-credits.js'
 import { registerClineLlm } from './cline-adapter.js'
 import { registerLoomyLlm, parseLoomyRemoteModels } from './loomy-adapter.js'
@@ -137,6 +138,8 @@ export { parseCredentialJson } from './credential-json.js'
 export { persistCredentialSafely, drainCredentialRecovery, fingerprint } from './credential-persist.js'
 // ⚠️ **仅供离线套件**：TRAE 按账号会员权限判定。
 export { readTraeAllowedIdentities, parseTraeBatchModelList } from './trae.js'
+// ⚠️ **仅供离线套件**：cordis 服务名冲突让位。
+export { resolveServiceName, ownAccountPool, SERVICE_NAMESPACE } from './service-name.js'
 export { TraeModelAccess } from './trae-model-access.js'
 export { isAutoCheckinExcluded } from './auto-checkin.js'
 // ⚠️ **仅供离线套件**：ZCode 的 system 块构造与调用方 system 注入。
@@ -2604,5 +2607,7 @@ const zcodeAdapter = registerZcodeLlm(ctx, {
   // 该服务缺席的 profile 里本功能整体不生效，不会让插件永久 pending。
   installLoopResume(ctx)
 
-  ctx.provide('accountPool', pool)
+  // ⚠️ 服务名让位（上游 52a269f4）：与同源插件同装时裸名会被对方先占，
+  // 重复 provide 会抛错并打断整个 apply()。被占时挪到本插件命名空间。
+  ctx.provide(resolveServiceName(ctx, 'accountPool'), pool)
 }

@@ -21,6 +21,7 @@
 
 import { Service, type Context } from '@deepseek-ai/cordis'
 import { credentialRef, type CredentialRef } from '@deepseek-ai/dsh-credentials'
+import { resolveServiceName } from './service-name.js'
 import type { AccountPool } from './account-pool.js'
 import type { ClaimOutcome, CreditBalance } from './credits.js'
 import {
@@ -203,7 +204,7 @@ export class RaccoonAuth extends Service {
 
   constructor(ctx: Context, private readonly options: RaccoonAuthOptions = {}) {
     const product = options.product ?? RACCOON
-    super(ctx, options.serviceName ?? `${product.id}Auth`)
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`))
     this.product = product
     this.credentialRefName = this.product.defaultCredentialRef
   }

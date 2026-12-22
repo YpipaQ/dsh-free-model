@@ -207,15 +207,29 @@ export function buildDoubaoChatBody(
   const agentMode = isTask ? 1 : 2
   const conversationMode = isTask ? 2 : 1
   let reasoningEffort = '4'
-  let needDeepThink = 0
+  /**
+   * `need_deep_think` 实际是**上游的 item_id**（真正决定走哪个模型）。
+   *
+   * ⚠️⚠️ 旧实现把它写成「只在指定思考强度时才设 3 / 10001，否则 0」：
+   * 未指定强度时发 0，上游**不认 0**，于是回落到**默认模型** —— 用户选了 A
+   * 却按 B 计费（且可能根本是另一个模型在回答）。
+   *
+   * 现在的取值顺序：
+   *  1. 目录声明的 `remote.itemId`（按所选模式路由，最准）；
+   *  2. 未声明时按模式保守回落 —— 工作任务 5/9 沿用原 key，否则 10001；
+   *     对话模式在 key === '3' 或显式指定强度时用 3，其余 0（= 不开启深度思考，
+   *     与改动前逐字一致，避免对未知模型行为产生额外影响）。
+   */
+  const fallbackItemId = isTask
+    ? (remote.key === '5' || remote.key === '9' ? Number(remote.key) : 10001)
+    : (remote.key === '3' || options.reasoningEffort !== undefined ? 3 : 0)
+  const needDeepThink = remote.itemId ?? fallbackItemId
   if (options.reasoningEffort !== undefined) {
     const selected = String(options.reasoningEffort)
     if (!remote.reasoning?.efforts.some((item) => item.id === selected)) {
       throw new LlmError('豆包：该模型未声明所选思考档位 ' + selected, 'UNSUPPORTED_REASONING_EFFORT')
     }
     reasoningEffort = selected
-    // 工作任务的上游开关是独立常量 10001，不是档位编号的偏移。
-    needDeepThink = isTask ? 10001 : 3
   }
   return JSON.stringify({
     client_meta: {

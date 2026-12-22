@@ -18,6 +18,7 @@
 import { Service } from '@deepseek-ai/cordis'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type { Context } from '@deepseek-ai/cordis'
+import { resolveServiceName } from './service-name.js'
 import type { AccountPool } from './account-pool.js'
 import {
   refreshAccountWithReconcile,
@@ -111,7 +112,7 @@ export class GeminiAuth extends Service {
 
   constructor(ctx: Context, private readonly options: GeminiAuthOptions = {}) {
     const product = options.product ?? GEMINI
-    super(ctx, options.serviceName ?? `${product.id}Auth`)
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`))
     this.product = product
     this.credentialRefName = product.defaultCredentialRef
   }

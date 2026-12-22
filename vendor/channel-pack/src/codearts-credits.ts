@@ -300,21 +300,48 @@ function readRecord(source: Record<string, unknown>, key: string): Record<string
  * 就认为 body 本身即数据。这样两种形态都能正确解析，且不会把业务失败
  * 当成成功 —— 那会让「活动未开始」被误报成「领取成功」。
  */
-function unwrapSnapEnvelope(raw: Record<string, unknown>): SnapResult {
-  const code = raw.code
-  const hasCode = typeof code === 'number'
-  if (hasCode) {
-    if (code !== 0) {
+function unwrapSnapEnvelope(raw: Record<string, unknown>, requireEnvelope: boolean): SnapResult {
+  /**
+   * 业务码可能是**数字字符串**（`"0"` / `"40302"`）。旧实现只认 `typeof === 'number'`，
+   * 于是字符串码一律走进「无 code」分支 ⇒ 被当成裸对象**成功**返回 —— 这正是
+   * 「确认失败/异常业务码被误报成领取成功」的根因。
+   *
+   * ⚠️ 用 `Object.hasOwn` 而不是 `raw.code !== undefined`：后者会把显式 `code: null`
+   * 也当成「有码」，而 `null` 无法转成合法码，应按非法处理（见下）。
+   */
+  if (Object.hasOwn(raw, 'code')) {
+    const rawCode = raw.code
+    const numeric = typeof rawCode === 'number'
+      ? rawCode
+      : typeof rawCode === 'string' && /^-?\d+$/.test(rawCode.trim())
+        ? Number(rawCode.trim())
+        : undefined
+    if (numeric === undefined) {
+      // 有 code 字段但不是合法数值 ⇒ 业务失败（不能降级成裸对象成功）。
       const message = readString(raw, 'message') || readString(raw, 'msg')
-      return { ok: false, code, message: message.length > 0 ? message : `业务码 ${code}` }
+      return { ok: false, code: -1, message: message.length > 0 ? message : '响应业务码非法' }
+    }
+    if (numeric !== 0) {
+      const message = readString(raw, 'message') || readString(raw, 'msg')
+      return { ok: false, code: numeric, message: message.length > 0 ? message : `业务码 ${numeric}` }
     }
     const data = raw.data
     if (typeof data === 'object' && data !== null && !Array.isArray(data)) {
       return { ok: true, data: data as Record<string, unknown> }
     }
-    return { ok: false, code, message: '响应缺少 data 字段' }
+    // 成功码却没有 data ⇒ 活动类端点视为失败；账户查询天然可能有别的形态。
+    if (requireEnvelope) return { ok: false, code: numeric, message: '响应缺少 data 字段' }
+    return { ok: true, data: {} }
   }
-  // 无 code 字段：裸对象形态（statistics/plugin）。
+  /**
+   * 无 code 字段：
+   * - `statistics/plugin`（`PackageInfoService.doFetch`）**直接返回裸对象**，
+   *   没有 `data` 解包步骤 ⇒ 只有账户查询允许这条兼容规则；
+   * - 活动/领取/确认**必须**有明确成功码，否则错误响应会被误报成「领取成功」。
+   */
+  if (requireEnvelope) {
+    return { ok: false, code: -1, message: '响应缺少业务码，无法确认操作结果' }
+  }
   return { ok: true, data: raw }
 }
 
@@ -330,6 +357,11 @@ async function signedSnapRequest(
   credential: CodeArtsCredential,
   body: string | undefined,
   fetcher: typeof fetch,
+  /**
+   * 是否要求响应带合法业务码信封。账户查询（裸对象端点）传 false，
+   * 活动列表/领取/确认必须传 true —— 否则错误响应会被当成成功。
+   */
+  requireEnvelope = true,
 ): Promise<SnapResult> {
   const { access_key_id: ak, secret_access_key: sk, security_token: st } = credential
   if (!ak || !sk) {
@@ -368,7 +400,7 @@ async function signedSnapRequest(
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       return { ok: false, code: -1, message: UNPARSABLE_RESPONSE_MESSAGE }
     }
-    return unwrapSnapEnvelope(parsed as Record<string, unknown>)
+    return unwrapSnapEnvelope(parsed as Record<string, unknown>, requireEnvelope)
   } catch (error) {
     return {
       ok: false, code: -1,
@@ -463,7 +495,9 @@ export async function fetchCodeArtsAccountInfoDetailed(
   fetcher: typeof fetch = fetch,
 ): Promise<CodeArtsAccountInfoResult> {
   const url = `${CODEARTS_SNAP_ENGINE_URL}${CODEARTS_PACKAGE_INFO_PATH}`
-  const result = await signedSnapRequest('GET', url, credential, undefined, fetcher)
+  // ⚠️ `statistics/plugin` 是**裸对象**端点（无 code/data 信封）⇒ 传 false。
+  // 其余三个端点都必须 true，否则错误响应会被误报成「领取成功」。
+  const result = await signedSnapRequest('GET', url, credential, undefined, fetcher, false)
   if (!result.ok) return { ok: false, message: result.message }
 
   const data = result.data

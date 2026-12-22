@@ -45852,6 +45852,25 @@ var TraeModelAccess = class {
   }
 };
 
+// vendor/channel-pack/src/service-name.ts
+var NAMESPACE = "codearts-auth";
+function readService2(ctx, name2) {
+  try {
+    const get = ctx.get;
+    if (typeof get !== "function") return void 0;
+    return get.call(ctx, name2, false);
+  } catch {
+    return void 0;
+  }
+}
+function resolveServiceName(ctx, desired) {
+  return readService2(ctx, desired) === void 0 ? desired : `${NAMESPACE}:${desired}`;
+}
+function ownAccountPool(ctx) {
+  return readService2(ctx, `${NAMESPACE}:accountPool`) ?? readService2(ctx, "accountPool");
+}
+var SERVICE_NAMESPACE = NAMESPACE;
+
 // vendor/channel-pack/src/trae-credits.ts
 function classifyTraeCheckinError(httpStatus, code) {
   if (httpStatus === 200 && code === 1005) {
@@ -48354,10 +48373,10 @@ function registerRaccoonLlm(ctx, options) {
 }
 
 // vendor/channel-pack/src/service.ts
-init_login();
-init_oauth();
 import { Service } from "@deepseek-ai/cordis";
 import { credentialRef as credentialRef2 } from "@deepseek-ai/dsh-credentials";
+init_login();
+init_oauth();
 
 // vendor/channel-pack/src/serial-queue.ts
 var QueueAbortedError = class extends Error {
@@ -48878,7 +48897,7 @@ var CodeArtsAuth = class extends Service {
    */
   terminalWarned = /* @__PURE__ */ new Map();
   constructor(ctx, options = {}) {
-    super(ctx, "codeartsAuth");
+    super(ctx, resolveServiceName(ctx, "codeartsAuth"));
     if (options.fetcher) this.fetchImpl = options.fetcher;
   }
   /** 取（或建）某个凭据 ref 的续期队列。 */
@@ -49280,7 +49299,7 @@ function parseCredential2(value) {
 var BuddyAuth = class extends Service2 {
   constructor(ctx, options = {}) {
     const product = options.product ?? CODEBUDDY;
-    super(ctx, options.serviceName ?? `${product.id}Auth`);
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`));
     this.options = options;
     this.product = product;
     this.credentialRefName = this.product.defaultCredentialRef;
@@ -49815,7 +49834,7 @@ function parseCredential3(value) {
 var LobsteraiAuth = class extends Service3 {
   constructor(ctx, options = {}) {
     const product = options.product ?? LOBSTERAI;
-    super(ctx, options.serviceName ?? `${product.id}Auth`);
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`));
     this.options = options;
     this.product = product;
     this.credentialRefName = this.product.defaultCredentialRef;
@@ -50445,7 +50464,7 @@ function parseCredential4(value) {
 var QoderAuth = class extends Service4 {
   constructor(ctx, options = {}) {
     const product = options.product ?? QODER;
-    super(ctx, options.serviceName ?? `${product.id}Auth`);
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`));
     this.options = options;
     this.product = product;
     this.credentialRefName = this.product.defaultCredentialRef;
@@ -51190,7 +51209,7 @@ function parseCredential5(value) {
 var TraeAuth = class _TraeAuth extends Service5 {
   constructor(ctx, options = {}) {
     const product = options.product ?? TRAE;
-    super(ctx, options.serviceName ?? `${product.id}Auth`);
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`));
     this.options = options;
     this.product = product;
     this.credentialRefName = this.product.defaultCredentialRef;
@@ -51945,7 +51964,7 @@ function parseCredential6(value) {
 var ClineAuth = class extends Service6 {
   constructor(ctx, options = {}) {
     const product = options.product ?? CLINE;
-    super(ctx, options.serviceName ?? `${product.id}Auth`);
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`));
     this.options = options;
     this.product = product;
     this.credentialRefName = this.product.defaultCredentialRef;
@@ -53213,7 +53232,7 @@ function parseCredential7(value) {
 var LoomyAuth = class extends Service7 {
   constructor(ctx, options = {}) {
     const product = options.product ?? LOOMY;
-    super(ctx, options.serviceName ?? `${product.id}Auth`);
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`));
     this.options = options;
     this.product = product;
     this.credentialRefName = this.product.defaultCredentialRef;
@@ -54696,7 +54715,7 @@ function normalizeRemoteModel(entry) {
 var RaccoonAuth = class extends Service8 {
   constructor(ctx, options = {}) {
     const product = options.product ?? RACCOON;
-    super(ctx, options.serviceName ?? `${product.id}Auth`);
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`));
     this.options = options;
     this.product = product;
     this.credentialRefName = this.product.defaultCredentialRef;
@@ -57930,7 +57949,7 @@ var ZcodeAuth = class extends Service9 {
   lastError;
   constructor(ctx, options = {}) {
     const product = options.product ?? ZCODE;
-    super(ctx, options.serviceName ?? `${product.id}Auth`);
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`));
     this.product = product;
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.injectedPool = options.accountPool;
@@ -63044,23 +63063,31 @@ function readRecord2(source, key) {
   const value = source[key];
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
 }
-function unwrapSnapEnvelope(raw) {
-  const code = raw.code;
-  const hasCode = typeof code === "number";
-  if (hasCode) {
-    if (code !== 0) {
+function unwrapSnapEnvelope(raw, requireEnvelope) {
+  if (Object.hasOwn(raw, "code")) {
+    const rawCode = raw.code;
+    const numeric = typeof rawCode === "number" ? rawCode : typeof rawCode === "string" && /^-?\d+$/.test(rawCode.trim()) ? Number(rawCode.trim()) : void 0;
+    if (numeric === void 0) {
       const message2 = readString8(raw, "message") || readString8(raw, "msg");
-      return { ok: false, code, message: message2.length > 0 ? message2 : `\u4E1A\u52A1\u7801 ${code}` };
+      return { ok: false, code: -1, message: message2.length > 0 ? message2 : "\u54CD\u5E94\u4E1A\u52A1\u7801\u975E\u6CD5" };
+    }
+    if (numeric !== 0) {
+      const message2 = readString8(raw, "message") || readString8(raw, "msg");
+      return { ok: false, code: numeric, message: message2.length > 0 ? message2 : `\u4E1A\u52A1\u7801 ${numeric}` };
     }
     const data = raw.data;
     if (typeof data === "object" && data !== null && !Array.isArray(data)) {
       return { ok: true, data };
     }
-    return { ok: false, code, message: "\u54CD\u5E94\u7F3A\u5C11 data \u5B57\u6BB5" };
+    if (requireEnvelope) return { ok: false, code: numeric, message: "\u54CD\u5E94\u7F3A\u5C11 data \u5B57\u6BB5" };
+    return { ok: true, data: {} };
+  }
+  if (requireEnvelope) {
+    return { ok: false, code: -1, message: "\u54CD\u5E94\u7F3A\u5C11\u4E1A\u52A1\u7801\uFF0C\u65E0\u6CD5\u786E\u8BA4\u64CD\u4F5C\u7ED3\u679C" };
   }
   return { ok: true, data: raw };
 }
-async function signedSnapRequest(method, url, credential, body, fetcher) {
+async function signedSnapRequest(method, url, credential, body, fetcher, requireEnvelope = true) {
   const { access_key_id: ak, secret_access_key: sk, security_token: st } = credential;
   if (!ak || !sk) {
     return { ok: false, code: -1, message: "\u51ED\u636E\u7F3A\u5C11 AK/SK" };
@@ -63092,7 +63119,7 @@ async function signedSnapRequest(method, url, credential, body, fetcher) {
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
       return { ok: false, code: -1, message: UNPARSABLE_RESPONSE_MESSAGE3 };
     }
-    return unwrapSnapEnvelope(parsed);
+    return unwrapSnapEnvelope(parsed, requireEnvelope);
   } catch (error) {
     return {
       ok: false,
@@ -63140,7 +63167,7 @@ function parseCreditBalance(metrics) {
 }
 async function fetchCodeArtsAccountInfoDetailed(credential, fetcher = fetch) {
   const url = `${CODEARTS_SNAP_ENGINE_URL}${CODEARTS_PACKAGE_INFO_PATH}`;
-  const result = await signedSnapRequest("GET", url, credential, void 0, fetcher);
+  const result = await signedSnapRequest("GET", url, credential, void 0, fetcher, false);
   if (!result.ok) return { ok: false, message: result.message };
   const data = result.data;
   const pkg = readRecord2(data, "package");
@@ -70900,7 +70927,7 @@ function parseMinimaxCredential(value) {
 var MinimaxAuth = class extends Service10 {
   constructor(ctx, options = {}) {
     const product = options.product ?? MINIMAX;
-    super(ctx, options.serviceName ?? `${product.id}Auth`);
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`));
     this.options = options;
     this.product = product;
     this.credentialRefName = product.defaultCredentialRef;
@@ -72279,7 +72306,7 @@ var GeminiRefreshTokenExpiredError = class extends Error {
 var GeminiAuth = class extends Service11 {
   constructor(ctx, options = {}) {
     const product = options.product ?? GEMINI;
-    super(ctx, options.serviceName ?? `${product.id}Auth`);
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`));
     this.options = options;
     this.product = product;
     this.credentialRefName = product.defaultCredentialRef;
@@ -72891,7 +72918,7 @@ function callbackPage(title, message2) {
 }
 var AccioAuth = class extends Service12 {
   constructor(ctx, options = {}) {
-    super(ctx, `${ACCIO.id}Auth`);
+    super(ctx, resolveServiceName(ctx, `${ACCIO.id}Auth`));
     this.options = options;
     this.credentialRefName = ACCIO.defaultCredentialRef;
   }
@@ -75011,7 +75038,10 @@ function doubaoRemoteModels(payload) {
     if ((typeof key === "string" || typeof key === "number") && key !== "") {
       const id = String(key);
       const rows = found.get(id) ?? [];
+      const rawItemId = typeof record.item_id === "number" || typeof record.item_id === "string" ? String(record.item_id) : "";
       rows.push({
+        // 非纯数字 / 超出安全整数 ⇒ 视为未声明（不猜）。
+        itemId: /^\d+$/.test(rawItemId) && Number.isSafeInteger(Number(rawItemId)) ? Number(rawItemId) : void 0,
         name: typeof record.name === "string" ? record.name.trim() : "",
         tags: doubaoTagList(record.tag_list),
         menuMode: mode,
@@ -75032,6 +75062,8 @@ function doubaoRemoteModels(payload) {
     const preferred = defaults.size === 1 ? [...defaults][0] : void 0;
     const modeId = preferred !== void 0 && modes.has(preferred) ? preferred : modes.has("1") || !modes.has("3") ? "1" : "3";
     const chosen = candidates.filter((row) => modeOf(row) === modeId);
+    const itemIds = new Set(chosen.flatMap((row) => row.itemId === void 0 ? [] : [row.itemId]));
+    const itemId2 = itemIds.size === 1 ? [...itemIds][0] : void 0;
     const reasoning = chosen[0]?.reasoning;
     const sameEfforts = reasoning !== void 0 && chosen.every((row) => JSON.stringify(row.reasoning) === JSON.stringify(reasoning));
     const display = [...chosen, ...rows];
@@ -75039,6 +75071,7 @@ function doubaoRemoteModels(payload) {
       key,
       name: display.find((row) => row.name.length > 0)?.name ?? key,
       modeId,
+      ...itemId2 === void 0 ? {} : { itemId: itemId2 },
       tags: display.find((row) => row.tags.length > 0)?.tags ?? [],
       ...sameEfforts ? { reasoning } : {}
     };
@@ -75135,14 +75168,14 @@ function buildDoubaoChatBody(options, remote) {
   const agentMode = isTask ? 1 : 2;
   const conversationMode = isTask ? 2 : 1;
   let reasoningEffort = "4";
-  let needDeepThink = 0;
+  const fallbackItemId = isTask ? remote.key === "5" || remote.key === "9" ? Number(remote.key) : 10001 : remote.key === "3" || options.reasoningEffort !== void 0 ? 3 : 0;
+  const needDeepThink = remote.itemId ?? fallbackItemId;
   if (options.reasoningEffort !== void 0) {
     const selected = String(options.reasoningEffort);
     if (!remote.reasoning?.efforts.some((item) => item.id === selected)) {
       throw new LlmError21("\u8C46\u5305\uFF1A\u8BE5\u6A21\u578B\u672A\u58F0\u660E\u6240\u9009\u601D\u8003\u6863\u4F4D " + selected, "UNSUPPORTED_REASONING_EFFORT");
     }
     reasoningEffort = selected;
-    needDeepThink = isTask ? 10001 : 3;
   }
   return JSON.stringify({
     client_meta: {
@@ -79061,13 +79094,14 @@ function apply(ctx, config = {}) {
     ctx.logger?.warn?.("[channel-pack] \u76EE\u5F55\u9884\u70ED\u95F4\u9694\u4E0D\u5927\u4E8E\u95F8\u95E8\u51B7\u5374\uFF0C\u5DF2\u8DF3\u8FC7\u9884\u70ED\uFF08\u8BE5\u914D\u7F6E\u65E0\u6548\uFF09");
   }
   installLoopResume(ctx);
-  ctx.provide("accountPool", pool);
+  ctx.provide(resolveServiceName(ctx, "accountPool"), pool);
 }
 export {
   CATALOG_DAILY_MS,
   CODEARTS_USER_AGENT,
   Config,
   KEEPALIVE_MAX_IDLE_MS,
+  SERVICE_NAMESPACE,
   TRAE_COOLDOWN_MS,
   TRAE as TRAE_PRODUCT_FOR_TEST,
   TRAE_STREAM_ERROR_KINDS,
@@ -79103,6 +79137,7 @@ export {
   maybeClaimBonus,
   msUntilNextUtc8Midnight,
   name,
+  ownAccountPool,
   parseCredentialJson,
   parseDoubaoCredential,
   parseTraeBatchModelList,
@@ -79112,6 +79147,7 @@ export {
   readTraeAllowedIdentities,
   refreshCatalogsOnce,
   resolveCacheKey,
+  resolveServiceName,
   rewriteTencentContentFingerprints,
   sanitizeToolSchema as sanitizeToolSchemaForTest,
   serializeTraeMessagesForTest,

@@ -60,6 +60,7 @@ import {
   openBrowser,
   refreshAccioCredential,
 } from './accio-oauth.js'
+import { resolveServiceName } from './service-name.js'
 import type { AccioTokenResult } from './accio-oauth.js'
 import { SerialQueue } from './serial-queue.js'
 import { AccountPool } from './account-pool.js'
@@ -367,7 +368,7 @@ export class AccioAuth extends Service {
   private active = true
 
   constructor(ctx: Context, private readonly options: AccioAuthOptions = {}) {
-    super(ctx, `${ACCIO.id}Auth`)
+    super(ctx, resolveServiceName(ctx, `${ACCIO.id}Auth`))
     this.credentialRefName = ACCIO.defaultCredentialRef
   }
 

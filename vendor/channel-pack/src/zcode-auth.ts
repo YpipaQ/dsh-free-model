@@ -39,6 +39,7 @@
 
 import { Service, type Context } from '@deepseek-ai/cordis'
 import type { CredentialRef } from '@deepseek-ai/dsh-credentials'
+import { resolveServiceName } from './service-name.js'
 import type { AccountPool } from './account-pool.js'
 import type { CheckinStatus } from './credits.js'
 import type { ClaimOutcome } from './credits.js'
@@ -315,7 +316,7 @@ export class ZcodeAuth extends Service {
 
   constructor(ctx: Context, options: ZcodeAuthOptions = {}) {
     const product = options.product ?? ZCODE
-    super(ctx, options.serviceName ?? `${product.id}Auth`)
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`))
     this.product = product
     this.fetchImpl = options.fetchImpl ?? fetch
     this.injectedPool = options.accountPool

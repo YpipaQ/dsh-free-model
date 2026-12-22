@@ -115,7 +115,7 @@ whose check-in has a cost (ZCode, Doubao) are excluded and are never attempted i
 
 Sizes: `src/` went from **58 modules to 5** (`store/key/chan-relay/egress/trust`), the host `index.js`
 from **2343 to 684 lines**, the browser half `client.js` from **5992 to 2595 lines**, and the offline
-suites from 45 to **44**. Every `animation` and `@keyframes` rule is gone as well.
+suites from 45 to **46**. Every `animation` and `@keyframes` rule is gone as well.
 
 ## DSH version compatibility
 
@@ -204,7 +204,7 @@ the browser half talks to it over the shell's `connection` RPC (`usage.tokenLedg
 ## Tests
 
 ```bash
-npm test                            # 44 offline suites: no network, no quota
+npm test                            # 46 offline suites: no network, no quota
 node scripts/host-smoke-test.mjs     # the host HTTP surface only
 node scripts/client-lint.mjs         # the browser half only (dictionary keys, CSS reachability)
 ```
@@ -318,3 +318,5 @@ the vendored channel pack is covered by `vendor/channel-pack/LICENSE` (© Jet) a
 accounts, quotas and credit rules belong to their providers — follow their terms of service.
 | `channel-credential-persist` | Hardens the refresh-then-save ordering: a failed write burns the single-use `refresh_token` (Huawei STS answers `STS5.1806 has been used`), so the value must be **retried → parked in a 0600 recovery file → replayed on next start**, and only a total failure is terminal |
 | `channel-trae-model-access` | TRAE per-account **membership**: a model's `access.identity_list` decides whether an identity may call it; `1005` must be recorded as `membership` (**not** a rate limit, never written to `modelRateLimits`), and an empty list / disabled feature / failed identity lookup must never be read as "no permission" |
+| `channel-service-name` | cordis service-name yield: with the sibling plugin installed the bare names (`traeAuth`, `qoderAuth`, `accountPool`, …) are taken first, and a duplicate registration throws and **aborts the whole `apply()`** ⇒ yield to `codearts-auth:<name>` (byte-identical when free); `ownAccountPool` must prefer its own namespace (the two pools are different files, reading the wrong one mixes accounts) |
+| `channel-upstream-2026-12-22` | Ports two substantive upstream fixes: Doubao `need_deep_think` must be `item_id` (the old code sent 0 when no effort was given ⇒ upstream fell back to its **default model**, billing another one); CodeArts business codes must accept **numeric strings** and activity/claim/confirm endpoints must require an envelope (the old code read `"40302"` as "no code" ⇒ reported a failed claim as success) |

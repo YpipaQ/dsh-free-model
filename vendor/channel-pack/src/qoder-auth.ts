@@ -27,6 +27,7 @@ import {
   qoderRefreshBody,
   type QoderCredential,
 } from './qoder.js'
+import { resolveServiceName } from './service-name.js'
 import { QODER, type QoderProduct } from './qoder-product.js'
 import {
   runQoderLoginFlow,
@@ -181,7 +182,7 @@ export class QoderAuth extends Service {
 
   constructor(ctx: Context, private readonly options: QoderAuthOptions = {}) {
     const product = options.product ?? QODER
-    super(ctx, options.serviceName ?? `${product.id}Auth`)
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`))
     this.product = product
     this.credentialRefName = this.product.defaultCredentialRef
   }

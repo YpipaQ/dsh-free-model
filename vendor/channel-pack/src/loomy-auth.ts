@@ -30,6 +30,7 @@ import {
   parseLoomyEnvelope,
   type LoomyCredential,
 } from './loomy.js'
+import { resolveServiceName } from './service-name.js'
 import { LOOMY, type LoomyProduct } from './loomy-product.js'
 import { LOOMY_SESSION_TTL_SECONDS, loginLoomyBySmsCode, sendLoomySmsCode } from './loomy-oauth.js'
 import {
@@ -159,7 +160,7 @@ export class LoomyAuth extends Service {
 
   constructor(ctx: Context, private readonly options: LoomyAuthOptions = {}) {
     const product = options.product ?? LOOMY
-    super(ctx, options.serviceName ?? `${product.id}Auth`)
+    super(ctx, options.serviceName ?? resolveServiceName(ctx, `${product.id}Auth`))
     this.product = product
     this.credentialRefName = this.product.defaultCredentialRef
   }

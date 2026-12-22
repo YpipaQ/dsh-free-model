@@ -1,5 +1,6 @@
 import { Service, type Context } from '@deepseek-ai/cordis'
 import { credentialRef, type CredentialRef } from '@deepseek-ai/dsh-credentials'
+import { resolveServiceName } from './service-name.js'
 import { runLoginFlow, runOAuthFlow, startOAuthFlow, type StartedOAuthFlow } from './login.js'
 import {
   RefreshTokenExpiredError,
@@ -171,7 +172,7 @@ export class CodeArtsAuth extends Service {
   private readonly terminalWarned = new Map<string, string>()
 
   constructor(ctx: Context, options: { fetcher?: typeof fetch } = {}) {
-    super(ctx, 'codeartsAuth')
+    super(ctx, resolveServiceName(ctx, 'codeartsAuth'))
     if (options.fetcher) this.fetchImpl = options.fetcher
   }
 

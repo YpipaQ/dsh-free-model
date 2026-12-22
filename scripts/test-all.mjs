@@ -122,6 +122,10 @@ const suites = [
   // TRAE 按账号会员权限：1005 必须记成 membership 而非限流，
   // 且空名单/查询失败不得误判成「无权限」。
   ['channel-trae-model-access', 'channel-trae-model-access-test.mjs', []],
+  // cordis 服务名冲突：同源插件同装时裸名被占，重复注册会打断整个 apply()。
+  ['channel-service-name', 'channel-service-name-test.mjs', []],
+  // 照搬上游 12-22 两个实质修复：豆包 item_id 路由、CodeArts 业务码信封。
+  ['channel-upstream-2026-12-22', 'channel-upstream-2026-12-22-test.mjs', []],
   // ZCode：system 数组恒 3 块（第 4 块 ⇒ 405+3012），调用方 system 走 messages。
   ['channel-zcode-system-blocks', 'channel-zcode-system-blocks-test.mjs', []],
   // ZCode 405 恒不可重试（归 SERVER 会让 harness 白重试 5 轮并累积账号冷却惩罚）。
