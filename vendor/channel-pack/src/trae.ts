@@ -62,6 +62,21 @@ export const TRAE_USER_INFO_PATH = '/cloudide/api/v3/trae/GetUserInfo'
 export const TRAE_CHECKIN_STATUS_PATH = '/trae/api/v2/ug/checkin_credits/status'
 /** 签到领取。 */
 export const TRAE_CHECKIN_CLAIM_PATH = '/trae/api/v2/ug/checkin_credits/claim'
+/**
+ * 商业活动信息（**只读**的 POST 语义）。
+ *
+ * ⚠️⚠️ 必须带 body `{ version_code, req_source }` —— 实测空 body 只回 6 个通用
+ * 活动，带齐后回 8 个（多出 `checkin_1024` 与 `code_fission_202609` 两个**账号级**
+ * 活动）⇒ 缺参数会把「有资格」误判成「没有这个活动」。详见 `trae-lottery.ts`。
+ */
+export const TRAE_UG_ACTIVITY_INFO_PATH = '/trae/api/v2/ug/activity/info'
+/**
+ * 商业活动动作（**参与抽奖走这里**）。
+ *
+ * ⚠️ 是**不可逆的写操作**：客户端对 `activity_id === 'checkin_1024'` 显式传
+ * `retry: 0` ⇒ 本仓库同样**不重试**（重试可能白烧当天的机会）。
+ */
+export const TRAE_UG_ACTIVITY_ACTION_PATH = '/trae/api/v2/ug/activity/action'
 /** 积分余额。 */
 export const TRAE_ENT_USAGE_PATH = '/trae/api/v2/pay/ide_user_ent_usage'
 /** 登录回调路径（对齐 Go 端 `authorizeCallback` 与 TRAE 登录页强制回传）。 */
@@ -687,6 +702,8 @@ export function applyTraeRefresh(
 export interface TraeRemoteModel {
   /** 官方 access 功能声明的套餐身份白名单，未声明时不推断权限。 */
   allowedIdentities?: readonly number[]
+  /** 闲时折扣规则（`activity_discount.data.off_peak`），由 `readTraeOffPeakDiscount` 产出。 */
+  offPeakDiscount?: TraeOffPeakDiscount
   id: string
   name: string
   /**
@@ -1125,6 +1142,115 @@ export function readTraeAllowedIdentities(entry: Record<string, unknown>): numbe
     ? ids as number[] : undefined
 }
 
+/** 闲时窗口的**一条**时段（当日分钟数，起点含、终点不含）。 */
+export interface TraeOffPeakWindow {
+  /** ISO 序：1=周一 … 7=周日。**缺席** = 每天（上游两种形态都实测到了）。 */
+  weekdays?: number[]
+  startMinute: number
+  /** 实测可为 `1440` = 到当日结束（**不是**次日 00:00 的另一件事）。 */
+  endMinute: number
+}
+
+/** `activity_discount.data.off_peak` 的已解析形状（与 model-promotions 的 `TraeOffPeakInput` 同形）。 */
+export interface TraeOffPeakDiscount {
+  beforeRate: number
+  rate: number
+  /** 上游 `discount` = **支付比例**百分数（实测 50 = 半价、100 = 原价）。 */
+  discountPercent?: number
+  /**
+   * 上游 `time_zone`。
+   *
+   * ⚠️ **实测 32 条带 off_peak 的行里只有 6 条下发** ⇒ 兜底时区是**主路径**。
+   * 兜底值必须与展示腿同值，见 model-promotions 模块头那条警告。
+   */
+  timeZone?: string
+  subKey?: string
+  windows: TraeOffPeakWindow[]
+  /**
+   * 上游**是否声明过** `time_windows`（哪怕一条都读不出）。
+   *
+   * 区分「没声明时段」与「声明了却读不懂」：缺这一位时展示层只拿到 `windows: []`，
+   * 两者同形 ⇒ 读不懂的行会被画成 24/7 常亮。
+   */
+  windowsDeclared: boolean
+}
+
+/**
+ * 解析 `activity_discount.data.off_peak` —— 闲时折扣的**规则**，不是「此刻的结论」。
+ *
+ * 判据：
+ * 1. `display_contact_config` 是一个 JSON 字符串（直接读字段永远 undefined）；
+ * 2. `activity_discount.enable !== false`（缺省即启用）；
+ * 3. 只认 `data.off_peak` 这一支（`member` / `subsidy` 是另一条付费路径，
+ *    真机上两者**不叠加**，当折扣并排画会凭空多打一折）；
+ * 4. 会员/补贴子键跳过；未知子键放行；
+ * 5. `time_windows` 原样带出（换算与丢弃在展示层）。
+ */
+export function readTraeOffPeakDiscount(
+  entry: Record<string, unknown>,
+): TraeOffPeakDiscount | undefined {
+  const raw = entry.display_contact_config ?? entry.DisplayContactConfig
+  if (typeof raw !== 'string' || raw.length === 0) return undefined
+  const config = parseJsonObject(raw)
+  if (config === undefined) return undefined
+  const discount = config.activity_discount ?? config.ActivityDiscount
+  const discountRecord = asRecordObject(discount)
+  if (discountRecord === undefined) return undefined
+  if (readBooleanField(discountRecord, 'enable') === false) return undefined
+  // ⚠️ 不能写 `readStringField(...) ?? readStringField(...)`：读不到返回的是**空串**
+  // 而不是 undefined，`??` 只对 null/undefined 生效 ⇒ 第二个键永远走不到。
+  const subKeyCamel = readStringField(discountRecord, 'subKey')
+  const subKey = subKeyCamel.length > 0 ? subKeyCamel : readStringField(discountRecord, 'sub_key')
+  if (subKey !== undefined && /member|subsidy/i.test(subKey)) return undefined
+  const data = asRecordObject(discountRecord.data ?? discountRecord.Data)
+  const offPeak = data === undefined ? undefined : asRecordObject(data.off_peak ?? data.OffPeak)
+  if (offPeak === undefined) return undefined
+  const before = readNumberField(offPeak, 'before_consumption_rate')
+  const rate = readNumberField(offPeak, 'after_consumption_rate')
+  if (before === undefined || rate === undefined) return undefined
+  const windows: TraeOffPeakWindow[] = []
+  const rawWindows = offPeak.time_windows
+  // 「声明过」= 该键存在**且不是空数组**（缺键/[] 都算没声明）。
+  const windowsDeclared = Array.isArray(rawWindows)
+    ? rawWindows.length > 0
+    : rawWindows !== undefined && rawWindows !== null
+  if (Array.isArray(rawWindows)) {
+    for (const item of rawWindows) {
+      const record = asRecordObject(item)
+      if (record === undefined) continue
+      const startMinute = readNumberField(record, 'start_minute')
+      const endMinute = readNumberField(record, 'end_minute')
+      if (startMinute === undefined || endMinute === undefined) continue
+      const weekdays = Array.isArray(record.weekdays)
+        ? record.weekdays.filter((day: unknown): day is number => typeof day === 'number' && Number.isInteger(day))
+        : undefined
+      windows.push({
+        startMinute,
+        endMinute,
+        ...weekdays === undefined ? {} : { weekdays },
+      })
+    }
+  }
+  const timeZone = readStringField(offPeak, 'time_zone')
+  const discountPercent = readNumberField(offPeak, 'discount')
+  return {
+    beforeRate: before,
+    rate,
+    ...discountPercent === undefined ? {} : { discountPercent },
+    ...timeZone.length > 0 ? { timeZone } : {},
+    ...subKey === undefined || subKey.length === 0 ? {} : { subKey },
+    windows,
+    windowsDeclared,
+  }
+}
+
+/** 记录型值的窄化：非对象（含 null 与数组）返回 undefined。 */
+function asRecordObject(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined
+}
+
 function parseTraeConfigEntry(
   entry: Record<string, unknown>,
   channel: string | undefined,
@@ -1171,6 +1297,8 @@ function parseTraeConfigEntry(
   // 计费：`display_contact_config` 里的倍率与活动折扣（两次 JSON.parse）。
   // 官方 access 功能声明的套餐身份白名单（用于按账号判定会员档是否含该模型）。
   const allowedIdentities = readTraeAllowedIdentities(entry)
+  // 闲时折扣：与 `readActivityDiscount` 的"当前生效"互不重叠的一支。
+  const offPeakDiscount = readTraeOffPeakDiscount(entry)
   const creditsRate = readConsumptionRate(entry)
   const discount = readActivityDiscount(entry)
   return {
@@ -1190,6 +1318,7 @@ function parseTraeConfigEntry(
     ...contextWindow === undefined ? {} : { contextWindow },
     ...maxOutputTokens === undefined ? {} : { maxOutputTokens },
     ...allowedIdentities === undefined ? {} : { allowedIdentities },
+    ...offPeakDiscount === undefined ? {} : { offPeakDiscount },
     ...creditsRate === undefined ? {} : { creditsRate },
     ...discount === undefined ? {} : { originalCreditsRate: discount.originalRate },
     ...discount?.endsAtSec === undefined ? {} : { discountEndsAtSec: discount.endsAtSec },

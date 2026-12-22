@@ -141,7 +141,21 @@ export { parseCredentialJson } from './credential-json.js'
 // ⚠️ **仅供离线套件**：续期凭据落盘加固（重试 → 恢复文件 → 启动补写）。
 export { persistCredentialSafely, drainCredentialRecovery, fingerprint } from './credential-persist.js'
 // ⚠️ **仅供离线套件**：TRAE 按账号会员权限判定。
-export { readTraeAllowedIdentities, parseTraeBatchModelList } from './trae.js'
+export { readTraeAllowedIdentities, parseTraeBatchModelList, readTraeOffPeakDiscount } from './trae.js'
+export { TRAE_UG_ACTIVITY_INFO_PATH, TRAE_UG_ACTIVITY_ACTION_PATH } from './trae.js'
+// ⚠️ **仅供离线套件**：TRAE 1024 打卡抽奖（纯函数 + 独立入口；上游未接线到 UI）。
+export {
+  TRAE_CHECKIN_LOTTERY_ACTIVITY_ID,
+  readTraeBooleanish,
+  extractTraeCommercialActivities,
+  isTraeActivityInWindow,
+  decideTraeLottery,
+  readLotteryCredits,
+  readTraeLotteryPrize,
+  describeTraeLotteryPrize,
+} from './trae-lottery.js'
+// ⚠️ **仅供离线套件**：闲时折扣候选与徽标求值。
+export { traePromotionCandidate, promotionBadgeFor, nextPromotionEdgeMs } from './model-promotions.js'
 // ⚠️ **仅供离线套件**：cordis 服务名冲突让位。
 export { resolveServiceName, ownAccountPool, SERVICE_NAMESPACE } from './service-name.js'
 export { TraeModelAccess } from './trae-model-access.js'

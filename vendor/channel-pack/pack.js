@@ -43837,6 +43837,8 @@ var TRAE_EXCHANGE_PATH = "/cloudide/api/v3/trae/oauth/ExchangeToken";
 var TRAE_USER_INFO_PATH = "/cloudide/api/v3/trae/GetUserInfo";
 var TRAE_CHECKIN_STATUS_PATH = "/trae/api/v2/ug/checkin_credits/status";
 var TRAE_CHECKIN_CLAIM_PATH = "/trae/api/v2/ug/checkin_credits/claim";
+var TRAE_UG_ACTIVITY_INFO_PATH = "/trae/api/v2/ug/activity/info";
+var TRAE_UG_ACTIVITY_ACTION_PATH = "/trae/api/v2/ug/activity/action";
 var TRAE_ENT_USAGE_PATH = "/trae/api/v2/pay/ide_user_ent_usage";
 var TRAE_REQUEST_TIMEOUT_MS = 3e4;
 var TRAE_LOGIN_TIMEOUT_MS = 10 * 60 * 1e3;
@@ -44205,6 +44207,57 @@ function readTraeAllowedIdentities(entry) {
   const ids = list.identity_list ?? list.IdentityList ?? list.identityList;
   return Array.isArray(ids) && ids.length > 0 && ids.every((id) => Number.isSafeInteger(id) && id >= 0) ? ids : void 0;
 }
+function readTraeOffPeakDiscount(entry) {
+  const raw = entry.display_contact_config ?? entry.DisplayContactConfig;
+  if (typeof raw !== "string" || raw.length === 0) return void 0;
+  const config = parseJsonObject(raw);
+  if (config === void 0) return void 0;
+  const discount = config.activity_discount ?? config.ActivityDiscount;
+  const discountRecord = asRecordObject(discount);
+  if (discountRecord === void 0) return void 0;
+  if (readBooleanField(discountRecord, "enable") === false) return void 0;
+  const subKeyCamel = readStringField3(discountRecord, "subKey");
+  const subKey = subKeyCamel.length > 0 ? subKeyCamel : readStringField3(discountRecord, "sub_key");
+  if (subKey !== void 0 && /member|subsidy/i.test(subKey)) return void 0;
+  const data = asRecordObject(discountRecord.data ?? discountRecord.Data);
+  const offPeak = data === void 0 ? void 0 : asRecordObject(data.off_peak ?? data.OffPeak);
+  if (offPeak === void 0) return void 0;
+  const before = readNumberField3(offPeak, "before_consumption_rate");
+  const rate = readNumberField3(offPeak, "after_consumption_rate");
+  if (before === void 0 || rate === void 0) return void 0;
+  const windows = [];
+  const rawWindows = offPeak.time_windows;
+  const windowsDeclared = Array.isArray(rawWindows) ? rawWindows.length > 0 : rawWindows !== void 0 && rawWindows !== null;
+  if (Array.isArray(rawWindows)) {
+    for (const item of rawWindows) {
+      const record = asRecordObject(item);
+      if (record === void 0) continue;
+      const startMinute = readNumberField3(record, "start_minute");
+      const endMinute = readNumberField3(record, "end_minute");
+      if (startMinute === void 0 || endMinute === void 0) continue;
+      const weekdays = Array.isArray(record.weekdays) ? record.weekdays.filter((day) => typeof day === "number" && Number.isInteger(day)) : void 0;
+      windows.push({
+        startMinute,
+        endMinute,
+        ...weekdays === void 0 ? {} : { weekdays }
+      });
+    }
+  }
+  const timeZone = readStringField3(offPeak, "time_zone");
+  const discountPercent = readNumberField3(offPeak, "discount");
+  return {
+    beforeRate: before,
+    rate,
+    ...discountPercent === void 0 ? {} : { discountPercent },
+    ...timeZone.length > 0 ? { timeZone } : {},
+    ...subKey === void 0 || subKey.length === 0 ? {} : { subKey },
+    windows,
+    windowsDeclared
+  };
+}
+function asRecordObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value : void 0;
+}
 function parseTraeConfigEntry(entry, channel) {
   const id = readStringField3(entry, "config_name") || readStringField3(entry, "ConfigName");
   if (id.length === 0) return void 0;
@@ -44224,6 +44277,7 @@ function parseTraeConfigEntry(entry, channel) {
   const toolResponseMultimodal = displayRecord === void 0 ? void 0 : readBooleanField(displayRecord, "tool_response_multimodal") ?? readBooleanField(displayRecord, "ToolResponseMultimodal");
   const reasoningConfig = readReasoningEffortConfig(entry);
   const allowedIdentities = readTraeAllowedIdentities(entry);
+  const offPeakDiscount = readTraeOffPeakDiscount(entry);
   const creditsRate = readConsumptionRate(entry);
   const discount = readActivityDiscount(entry);
   return {
@@ -44243,6 +44297,7 @@ function parseTraeConfigEntry(entry, channel) {
     ...contextWindow === void 0 ? {} : { contextWindow },
     ...maxOutputTokens === void 0 ? {} : { maxOutputTokens },
     ...allowedIdentities === void 0 ? {} : { allowedIdentities },
+    ...offPeakDiscount === void 0 ? {} : { offPeakDiscount },
     ...creditsRate === void 0 ? {} : { creditsRate },
     ...discount === void 0 ? {} : { originalCreditsRate: discount.originalRate },
     ...discount?.endsAtSec === void 0 ? {} : { discountEndsAtSec: discount.endsAtSec }
@@ -44548,6 +44603,344 @@ function normalizeTraeToolCalls(calls) {
   });
 }
 
+// vendor/channel-pack/src/model-promotions.ts
+function clockMinute(value, role) {
+  if (typeof value !== "string") return void 0;
+  const match = /^(\d{1,2}):(\d{2})$/u.exec(value.trim());
+  if (match === null) return void 0;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (!Number.isInteger(hour) || !Number.isInteger(minute)) return void 0;
+  if (minute > 59 || hour > 24) return void 0;
+  if (hour === 24) return role === "end" && minute === 0 ? 24 * 60 : void 0;
+  return hour * 60 + minute;
+}
+var MAX_ZONE_FORMATTERS = 16;
+var minuteFormatters = /* @__PURE__ */ new Map();
+var dayFormatters = /* @__PURE__ */ new Map();
+function cachedFormatter(cache5, zone, build) {
+  const hit = cache5.get(zone);
+  if (hit !== void 0) return hit;
+  const formatter = build();
+  if (cache5.size < MAX_ZONE_FORMATTERS) cache5.set(zone, formatter);
+  return formatter;
+}
+function zonedMinute(nowMs, timeZone) {
+  return zonedClock(nowMs, timeZone)?.minuteOfDay;
+}
+var ISO_WEEKDAY_BY_ABBR = {
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+  Sun: 7
+};
+function zonedClock(nowMs, timeZone) {
+  const zone = timeZone === void 0 || timeZone === "" ? "UTC" : timeZone;
+  try {
+    const parts = cachedFormatter(minuteFormatters, zone, () => new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23"
+    })).formatToParts(new Date(nowMs));
+    const read = (type) => {
+      const item = parts.find((part) => part.type === type)?.value;
+      if (item === void 0) return void 0;
+      const value = Number(item);
+      return Number.isFinite(value) ? value : void 0;
+    };
+    const hour = read("hour");
+    const minute = read("minute");
+    const weekdayAbbr = parts.find((part) => part.type === "weekday")?.value;
+    const isoWeekday = weekdayAbbr === void 0 ? void 0 : ISO_WEEKDAY_BY_ABBR[weekdayAbbr];
+    if (hour === void 0 || minute === void 0 || isoWeekday === void 0) return void 0;
+    return { minuteOfDay: hour % 24 * 60 + minute, isoWeekday };
+  } catch {
+    return void 0;
+  }
+}
+function withinDailyWindows(windows, clock) {
+  return windows.some((window) => {
+    if (window.weekdays !== void 0) {
+      if (!Array.isArray(window.weekdays)) return false;
+      const days = window.weekdays.filter(
+        (day) => typeof day === "number" && Number.isInteger(day) && day >= 1 && day <= 7
+      );
+      if (days.length === 0) return false;
+      if (!days.includes(clock.isoWeekday)) return false;
+    }
+    const nowMinutes = clock.minuteOfDay;
+    const start = clockMinute(window.start, "start");
+    const end = clockMinute(window.end, "end");
+    if (start === void 0 || end === void 0) return false;
+    if (start === end) return false;
+    if (end > start) return nowMinutes >= start && nowMinutes < end;
+    return nowMinutes >= start || nowMinutes < end;
+  });
+}
+function promotionWithinAbsoluteWindow(promotion, nowMs = Date.now()) {
+  const schedule = promotion.schedule;
+  if (schedule === void 0) return true;
+  if (schedule.validFrom !== void 0) {
+    if (typeof schedule.validFrom !== "number" || !Number.isFinite(schedule.validFrom)) return false;
+    if (nowMs < schedule.validFrom) return false;
+  }
+  if (schedule.validUntil !== void 0) {
+    if (typeof schedule.validUntil !== "number" || !Number.isFinite(schedule.validUntil)) return false;
+    if (nowMs >= schedule.validUntil) return false;
+  }
+  return true;
+}
+function promotionWithinDailyWindow(promotion, nowMs = Date.now()) {
+  const schedule = promotion.schedule;
+  if (schedule === void 0) return true;
+  if (schedule.dailyUnusable === true) return false;
+  if (schedule.daily === void 0 || schedule.daily.length === 0) return true;
+  const clock = zonedClock(nowMs, schedule.timezone);
+  if (clock === void 0) return false;
+  return withinDailyWindows(schedule.daily, clock);
+}
+function promotionActiveAt(promotion, nowMs = Date.now()) {
+  return promotionWithinAbsoluteWindow(promotion, nowMs) && promotionWithinDailyWindow(promotion, nowMs);
+}
+function promotionRunningAt(promotion, nowMs = Date.now()) {
+  if (promotion.timeDeclared) return promotionActiveAt(promotion, nowMs);
+  return promotion.schedule?.snapshotActive === true;
+}
+function promotionStandingAt(promotion, nowMs = Date.now()) {
+  if (promotion.badge.display === "activeOnly") return false;
+  if (!promotion.standingEligible) return false;
+  if (promotion.schedule?.dailyUnusable === true) return false;
+  return promotionWithinAbsoluteWindow(promotion, nowMs);
+}
+function sortPromotions(promotions) {
+  return [...promotions].sort((a, b) => b.priority - a.priority || (a.source === b.source ? 0 : a.source === "promotion" ? -1 : 1));
+}
+function selectPromotionAt(promotions, nowMs = Date.now()) {
+  if (promotions === void 0 || promotions.length === 0) return void 0;
+  const sorted = sortPromotions(promotions);
+  const running2 = sorted.find((promotion) => promotionRunningAt(promotion, nowMs));
+  if (running2 !== void 0) return running2;
+  return sorted.find((promotion) => promotionStandingAt(promotion, nowMs));
+}
+function promotionBadgeColor(promotion) {
+  const color = promotion.badge.color;
+  if (color === void 0) return void 0;
+  return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/iu.test(color) ? color : void 0;
+}
+function promotionTone(promotion) {
+  const color = promotionBadgeColor(promotion);
+  if (color === void 0) return "neutral";
+  const raw = color.slice(1);
+  const hex = raw.length === 3 ? raw[0] + raw[0] + raw[1] + raw[1] + raw[2] + raw[2] : raw;
+  if (!/^[0-9a-f]{6}$/iu.test(hex)) return "neutral";
+  const r = Number.parseInt(hex.slice(0, 2), 16);
+  const g = Number.parseInt(hex.slice(2, 4), 16);
+  const b = Number.parseInt(hex.slice(4, 6), 16);
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return "neutral";
+  if (g > r + 24 && g > b + 24) return "success";
+  if (b > r + 24 && b > g + 8) return "info";
+  if (r > b + 24) return "warning";
+  return "neutral";
+}
+function promotionBadgeFor(promotions, nowMs = Date.now()) {
+  const selected = selectPromotionAt(promotions, nowMs);
+  if (selected === void 0) return void 0;
+  const en = selected.badge.labelEn ?? selected.badge.label;
+  return {
+    text: selected.badge.label === en ? en : { en, zh: selected.badge.label },
+    tone: promotionTone(selected)
+  };
+}
+function safeWarn(warn, message2) {
+  if (warn === void 0) return;
+  try {
+    warn(message2);
+  } catch {
+  }
+}
+function minutesToClock(value) {
+  const hour = Math.floor(value / 60);
+  const minute = value % 60;
+  const pad = (n) => String(n).padStart(2, "0");
+  return pad(hour) + ":" + pad(minute);
+}
+function discountConsistentPercent(before, rate, discountPercent) {
+  if (discountPercent === void 0) return void 0;
+  const derived = Math.round((1 - rate / before) * 100);
+  return Math.abs(discountPercent - derived) <= 1 ? discountPercent : void 0;
+}
+function traeOffPeakBadgeCopy(discountPercent) {
+  const tenth = discountPercent !== void 0 && Number.isInteger(discountPercent) && discountPercent >= 10 && discountPercent <= 90 && discountPercent % 10 === 0 ? discountPercent / 10 : void 0;
+  return tenth === void 0 ? { label: "\u95F2\u65F6\u6298\u6263", labelEn: "Off-peak discount" } : { label: "\u95F2\u65F6 " + tenth + " \u6298", labelEn: "Off-peak " + (100 - discountPercent) + "% off" };
+}
+function traePromotionCandidate(offPeak, modelId, fallbackTimeZone = "Asia/Shanghai", warn) {
+  if (offPeak === void 0) return void 0;
+  if (typeof modelId !== "string" || modelId.length === 0) return void 0;
+  const before = offPeak.beforeRate;
+  const rate = offPeak.rate;
+  if (typeof before !== "number" || !Number.isFinite(before) || before <= 0) return void 0;
+  if (typeof rate !== "number" || !Number.isFinite(rate) || rate >= before) return void 0;
+  const declared = Array.isArray(offPeak.windows) ? offPeak.windows : [];
+  const windows = [];
+  for (const window of declared) {
+    if (window === void 0 || window === null) continue;
+    const start = window.startMinute;
+    const end = window.endMinute;
+    if (typeof start !== "number" || typeof end !== "number") continue;
+    if (!Number.isInteger(start) || !Number.isInteger(end)) continue;
+    if (start < 0 || end < 0 || end > 1440) continue;
+    if (start >= end) continue;
+    const rawWeekdays = window.weekdays;
+    const days = rawWeekdays === void 0 ? void 0 : Array.isArray(rawWeekdays) ? rawWeekdays.filter((day) => Number.isInteger(day) && day >= 1 && day <= 7) : void 0;
+    if (rawWeekdays !== void 0 && (days === void 0 || days.length === 0)) continue;
+    windows.push({
+      start: minutesToClock(start),
+      end: minutesToClock(end),
+      ...days === void 0 ? {} : { weekdays: days }
+    });
+  }
+  const windowsDeclared = offPeak.windowsDeclared === true || declared.length > 0;
+  const unusable2 = windowsDeclared && windows.length === 0;
+  if (unusable2) {
+    safeWarn(warn, 'trae off_peak on "' + modelId + '": time_windows were sent but none is readable, badge stays hidden');
+  }
+  const copy = traeOffPeakBadgeCopy(discountConsistentPercent(before, rate, offPeak.discountPercent));
+  const schedule = {
+    // ⚠️ 上游缺席时用**调用方传入的兜底**（= 价格腿同值），不听任何别的源。
+    timezone: offPeak.timeZone ?? fallbackTimeZone,
+    ...windows.length === 0 ? {} : { daily: windows },
+    ...unusable2 ? { dailyUnusable: true } : {}
+  };
+  return {
+    id: "off_peak:" + (offPeak.subKey === void 0 ? modelId : offPeak.subKey) + ":" + modelId,
+    source: "promotion",
+    modelIds: [modelId],
+    badge: { label: copy.label, labelEn: copy.labelEn },
+    schedule,
+    timeDeclared: true,
+    // 取舍 4：窗口外不画「还没到点」。
+    standingEligible: false,
+    priority: 100
+  };
+}
+var PROMOTION_EDGE_HORIZON_MS = 365 * 24 * 36e5;
+function nextPromotionEdgeMs(promotions, nowMs = Date.now()) {
+  let best;
+  const consider = (candidate) => {
+    if (candidate === void 0 || candidate <= nowMs) return;
+    if (candidate - nowMs > PROMOTION_EDGE_HORIZON_MS) return;
+    if (best === void 0 || candidate < best) best = candidate;
+  };
+  for (const promotion of promotions) {
+    const schedule = promotion.schedule;
+    if (schedule === void 0) continue;
+    consider(schedule.validFrom);
+    consider(schedule.validUntil);
+    if (schedule.daily === void 0) continue;
+    for (const window of schedule.daily) {
+      consider(nextClockInstantMs(window.start, schedule.timezone, nowMs, window.weekdays));
+      consider(nextClockInstantMs(window.end, schedule.timezone, nowMs, window.weekdays));
+    }
+  }
+  return best;
+}
+function nextClockInstantMs(hhmm, timeZone, nowMs, weekdays) {
+  const minute = clockMinute(hhmm, "end");
+  if (minute === void 0) return void 0;
+  const days = weekdays === void 0 ? void 0 : Array.isArray(weekdays) ? weekdays.filter((day) => Number.isInteger(day) && day >= 1 && day <= 7) : [];
+  if (days !== void 0 && days.length === 0) return void 0;
+  for (let dayShift = 0; dayShift <= 7; dayShift += 1) {
+    const reference = nowMs + dayShift * 24 * 36e5;
+    const day = zoneCalendarDay(reference, timeZone ?? "UTC");
+    if (day === void 0) return void 0;
+    if (days !== void 0) {
+      const isoWeekday = zoneIsoWeekday(reference, timeZone ?? "UTC");
+      if (isoWeekday === void 0) return void 0;
+      if (!days.includes(isoWeekday)) continue;
+    }
+    const target = minute === 1440 ? { day: { year: day.year, month: day.month, day: day.day }, minute: 0, nextDay: true } : { day, minute, nextDay: false };
+    const instant = zonedLocalInstantMs(
+      target.day.year,
+      target.day.month,
+      target.day.day,
+      target.nextDay ? 0 : target.minute,
+      timeZone ?? "UTC",
+      target.nextDay
+    );
+    if (instant !== void 0 && instant > nowMs) return instant;
+  }
+  return void 0;
+}
+var weekdayFormatters = /* @__PURE__ */ new Map();
+function zoneIsoWeekday(ms, timeZone) {
+  try {
+    const parts = cachedFormatter(weekdayFormatters, timeZone, () => new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      weekday: "short"
+    })).formatToParts(new Date(ms));
+    const abbr = parts.find((part) => part.type === "weekday")?.value;
+    return abbr === void 0 ? void 0 : ISO_WEEKDAY_BY_ABBR[abbr];
+  } catch {
+    return void 0;
+  }
+}
+function zoneCalendarDay(ms, timeZone) {
+  try {
+    const parts = cachedFormatter(dayFormatters, timeZone, () => new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    })).formatToParts(new Date(ms));
+    const read = (type) => {
+      const value = parts.find((part) => part.type === type)?.value;
+      if (value === void 0) return void 0;
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : void 0;
+    };
+    const year = read("year");
+    const month = read("month");
+    const day = read("day");
+    if (year === void 0 || month === void 0 || day === void 0) return void 0;
+    return { year, month, day };
+  } catch {
+    return void 0;
+  }
+}
+function zonedLocalInstantMs(year, month, day, minuteOfDay, timeZone, nextDay) {
+  let targetYear = year;
+  let targetMonth = month;
+  let targetDay = day;
+  if (nextDay) {
+    const shifted = new Date(Date.UTC(year, month - 1, day) + 24 * 36e5);
+    targetYear = shifted.getUTCFullYear();
+    targetMonth = shifted.getUTCMonth() + 1;
+    targetDay = shifted.getUTCDate();
+  }
+  const targetDayStartUtc = Date.UTC(targetYear, targetMonth - 1, targetDay);
+  let candidate = targetDayStartUtc + minuteOfDay * 6e4;
+  for (let i = 0; i < 3; i += 1) {
+    const actualMinute = zonedMinute(candidate, timeZone);
+    const actualDay = zoneCalendarDay(candidate, timeZone);
+    if (actualMinute === void 0 || actualDay === void 0) return void 0;
+    const readDayStartUtc = Date.UTC(actualDay.year, actualDay.month - 1, actualDay.day);
+    const dayDiffMinutes = (targetDayStartUtc - readDayStartUtc) / 6e4;
+    const delta = minuteOfDay - actualMinute + dayDiffMinutes;
+    if (delta === 0) break;
+    candidate += delta * 6e4;
+  }
+  const finalMinute = zonedMinute(candidate, timeZone);
+  const finalDay = zoneCalendarDay(candidate, timeZone);
+  if (finalMinute === void 0 || finalDay === void 0) return void 0;
+  const dayMatches = finalDay.year === targetYear && finalDay.month === targetMonth && finalDay.day === targetDay;
+  return dayMatches && finalMinute === minuteOfDay ? candidate : void 0;
+}
+
 // vendor/channel-pack/src/trae-errors.ts
 var SESSION_DEAD_MARKERS = [
   "login",
@@ -44640,6 +45033,7 @@ function traeCooldownFor(kind) {
 }
 
 // vendor/channel-pack/src/trae-adapter.ts
+var TRAE_PROMOTION_TIME_ZONE = "Asia/Shanghai";
 var TRAE_EFFORT_NAMES = {
   light: "Light",
   minimal: "Minimal",
@@ -44905,6 +45299,8 @@ var TraeAdapter = class extends LlmAdapter5 {
   catalogGate;
   /** 远端模型元数据索引。 */
   remoteMeta = /* @__PURE__ */ new Map();
+  /** 闲时折扣候选索引（每次目录落地重建；读取时刻求值，见 model-promotions 取舍 1）。 */
+  promotionIndex = /* @__PURE__ */ new Map();
   /** 产品级兜底模型索引。 */
   fallbackIndex;
   /**
@@ -44949,8 +45345,42 @@ var TraeAdapter = class extends LlmAdapter5 {
       if (models.length === 0) return false;
       this.remoteModels = models;
       this.remoteMeta = new Map(models.map((model) => [model.id, model]));
+      this.rebuildPromotionIndex(models);
       return true;
     });
+  }
+  /**
+   * 远端目录落地时重建闲时折扣候选表（读取时刻求值，渲染路径零解析）。
+   *
+   * 兜底表没有 `offPeakDiscount` ⇒ 索引为空 ⇒ 离线路径不画徽标（如实，不编）。
+   */
+  rebuildPromotionIndex(models) {
+    const next = /* @__PURE__ */ new Map();
+    let warned = false;
+    for (const model of models) {
+      if (model.offPeakDiscount === void 0) continue;
+      const promotion = traePromotionCandidate(
+        model.offPeakDiscount,
+        model.id,
+        TRAE_PROMOTION_TIME_ZONE,
+        warned ? void 0 : (message2) => {
+          warned = true;
+          console.warn("[chan] " + message2);
+        }
+      );
+      if (promotion !== void 0) next.set(model.id, promotion);
+    }
+    this.promotionIndex = next;
+  }
+  /**
+   * 候选表里下一个会改变徽标的时刻（epoch 毫秒），没有则 undefined。
+   *
+   * 供全局活动边界播报器排程：闲时窗口是**墙钟**窗口，而宿主缓存一次目录读取
+   * 的结果 ⇒ 没有这条，窗口关了徽标最长再挂一个后台刷新周期。
+   */
+  nextPromotionEdgeAt(nowMs = this.options.now?.() ?? Date.now()) {
+    if (this.promotionIndex.size === 0) return void 0;
+    return nextPromotionEdgeMs([...this.promotionIndex.values()], nowMs);
   }
   /**
    * 模型接受的输入模态 —— **逐模型**判定，不是按 provider 一刀切。
@@ -45113,14 +45543,21 @@ var TraeAdapter = class extends LlmAdapter5 {
     const listed = disabled === void 0 || disabled.size === 0 ? source : source.filter((model) => !disabled.has(model.id));
     const access = this.options.modelAccess;
     const permitted = access === void 0 ? listed : listed.filter((model) => access.permitted(model.id));
-    return permitted.map((model) => ({
-      provider: this.product.id,
-      id: model.id,
-      name: model.name,
-      // ⚠️ 逐模型判定（远端 `display_config.multimodal`）—— 早期这里硬编码
-      // `['text']`，导致 DSH 在附件准入阶段就拒掉图片（Issue #IKHDKC）。
-      inputModalities: this.inputModalitiesFor(model.id)
-    }));
+    const nowMs = this.options.now?.() ?? Date.now();
+    return permitted.map((model) => {
+      const promotion = this.promotionIndex.get(model.id);
+      const badge = promotion === void 0 ? void 0 : promotionBadgeFor([promotion], nowMs);
+      return {
+        provider: this.product.id,
+        id: model.id,
+        name: model.name,
+        // ⚠️ 逐模型判定（远端 `display_config.multimodal`）—— 早期这里硬编码
+        // `['text']`，导致 DSH 在附件准入阶段就拒掉图片（Issue #IKHDKC）。
+        inputModalities: this.inputModalitiesFor(model.id),
+        // ⚠️ 缺席即**整个键不写**（宿主判的是 badge === void 0）。
+        ...badge === void 0 ? {} : { badge }
+      };
+    });
   }
   async resolveModel(provider, model, _signal) {
     await this.ensureRemoteModels();
@@ -77702,6 +78139,126 @@ function registerOpencodeLlm(ctx, options) {
   return adapter;
 }
 
+// vendor/channel-pack/src/trae-lottery.ts
+var TRAE_CHECKIN_LOTTERY_ACTIVITY_ID = "checkin_1024";
+function readTraeBooleanish(value) {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "string") {
+    const text = value.trim().toLowerCase();
+    if (text === "true") return true;
+    if (text === "false") return false;
+  }
+  return void 0;
+}
+function extractTraeCommercialActivities(body) {
+  if (typeof body !== "object" || body === null) return void 0;
+  const list = body["commercial_activities"];
+  if (!Array.isArray(list)) return void 0;
+  const out = [];
+  for (const item of list) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
+    const o = item;
+    const activityId = typeof o["activity_id"] === "string" ? o["activity_id"] : void 0;
+    if (activityId === void 0 || activityId.length === 0) continue;
+    const extra = typeof o["work_extra"] === "object" && o["work_extra"] !== null && !Array.isArray(o["work_extra"]) ? o["work_extra"] : {};
+    const num2 = (v) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : void 0;
+    };
+    out.push({
+      activityId,
+      activityType: num2(o["activity_type"]) ?? 0,
+      // ⚠️ `Enabled` 首字母大写是实测形态；同时兼容小写 `enable`（与客户端同款容错）。
+      enabled: readTraeBooleanish(o["Enabled"]) ?? readTraeBooleanish(o["enable"]) ?? false,
+      ...num2(o["start_time_ms"]) === void 0 ? {} : { startTimeMs: num2(o["start_time_ms"]) },
+      ...num2(o["end_time_ms"]) === void 0 ? {} : { endTimeMs: num2(o["end_time_ms"]) },
+      ...readTraeBooleanish(extra["eligible"]) === void 0 ? {} : { eligible: readTraeBooleanish(extra["eligible"]) },
+      ...readTraeBooleanish(extra["grantable"]) === void 0 ? {} : { grantable: readTraeBooleanish(extra["grantable"]) },
+      ...readTraeBooleanish(extra["granted"]) === void 0 ? {} : { granted: readTraeBooleanish(extra["granted"]) }
+    });
+  }
+  return out;
+}
+function isTraeActivityInWindow(activity, now = Date.now()) {
+  if (activity.startTimeMs !== void 0 && now < activity.startTimeMs) return false;
+  if (activity.endTimeMs !== void 0 && now > activity.endTimeMs) return false;
+  return true;
+}
+function decideTraeLottery(activities, now = Date.now()) {
+  if (activities === void 0) return { kind: "unavailable", reason: "\u6D3B\u52A8\u5217\u8868\u5F62\u72B6\u4E0D\u8BA4\u8BC6" };
+  const activity = activities.find((a) => a.activityId === TRAE_CHECKIN_LOTTERY_ACTIVITY_ID);
+  if (activity === void 0) {
+    return { kind: "unavailable", reason: "\u5F53\u524D\u8D26\u53F7\u6CA1\u6709 1024 \u62BD\u5956\u6D3B\u52A8\uFF08\u53EF\u80FD\u4E0D\u5728\u6D3B\u52A8\u671F\uFF09" };
+  }
+  if (!activity.enabled) return { kind: "unavailable", reason: "\u6D3B\u52A8\u672A\u542F\u7528" };
+  if (!isTraeActivityInWindow(activity, now)) {
+    return { kind: "unavailable", reason: "\u4E0D\u5728\u6D3B\u52A8\u65F6\u95F4\u7A97\u53E3\u5185" };
+  }
+  if (activity.granted === true) return { kind: "already" };
+  if (activity.eligible !== true) return { kind: "unavailable", reason: "\u8BE5\u8D26\u53F7\u4E0D\u5728\u6D3B\u52A8\u8D44\u683C\u540D\u5355\u5185" };
+  if (activity.grantable !== true) return { kind: "unavailable", reason: "\u5F53\u524D\u4E0D\u53EF\u53C2\u4E0E\uFF08\u53EF\u80FD\u4ECA\u65E5\u540D\u989D\u5DF2\u7528\uFF09" };
+  return { kind: "participate" };
+}
+function readLotteryCredits(record) {
+  const candidates = [record, record["data"]];
+  for (const candidate of candidates) {
+    if (typeof candidate !== "object" || candidate === null) continue;
+    const o = candidate;
+    for (const key of ["credits", "granted_credits", "reward_credits", "prize_credits"]) {
+      const raw = o[key];
+      const n = typeof raw === "number" ? raw : Number(raw);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+  }
+  return void 0;
+}
+function readTraeLotteryPrize(record) {
+  const candidates = [record, record["work_extra"], record["data"], record["data"]?.["work_extra"]];
+  let text;
+  let type;
+  let couponFaceAmountFen;
+  let credits;
+  for (const candidate of candidates) {
+    if (typeof candidate !== "object" || candidate === null || Array.isArray(candidate)) continue;
+    const o = candidate;
+    if (text === void 0 && typeof o["prize_text"] === "string" && o["prize_text"].length > 0) {
+      text = o["prize_text"];
+    }
+    if (type === void 0) {
+      const n = Number(o["prize_type"]);
+      if (Number.isFinite(n)) type = n;
+    }
+    if (couponFaceAmountFen === void 0) {
+      const n = Number(o["coupon_face_amount_fen"]);
+      if (Number.isFinite(n) && n > 0) couponFaceAmountFen = n;
+    }
+    if (credits === void 0) {
+      const n = readLotteryCredits(o);
+      if (n !== void 0) credits = n;
+    }
+  }
+  if (text === void 0 && type === void 0 && couponFaceAmountFen === void 0 && credits === void 0) {
+    return void 0;
+  }
+  return {
+    ...text === void 0 ? {} : { text },
+    ...type === void 0 ? {} : { type },
+    ...couponFaceAmountFen === void 0 ? {} : { couponFaceAmountFen },
+    ...credits === void 0 ? {} : { credits }
+  };
+}
+function describeTraeLotteryPrize(prize) {
+  if (prize === void 0) return void 0;
+  const parts = [];
+  if (prize.text !== void 0) parts.push(prize.text);
+  if (prize.credits !== void 0) parts.push(`${prize.credits} \u79EF\u5206`);
+  if (prize.couponFaceAmountFen !== void 0) {
+    const yuan = prize.couponFaceAmountFen / 100;
+    parts.push(Number.isInteger(yuan) ? `${yuan} \u5143` : `${prize.couponFaceAmountFen} \u5206`);
+  }
+  return parts.length === 0 ? void 0 : parts.join(" \xB7 ");
+}
+
 // vendor/channel-pack/src/index.ts
 init_oauth();
 import { execFile as execFile4 } from "node:child_process";
@@ -79102,9 +79659,12 @@ export {
   Config,
   KEEPALIVE_MAX_IDLE_MS,
   SERVICE_NAMESPACE,
+  TRAE_CHECKIN_LOTTERY_ACTIVITY_ID,
   TRAE_COOLDOWN_MS,
   TRAE as TRAE_PRODUCT_FOR_TEST,
   TRAE_STREAM_ERROR_KINDS,
+  TRAE_UG_ACTIVITY_ACTION_PATH,
+  TRAE_UG_ACTIVITY_INFO_PATH,
   TraeModelAccess,
   TraeStreamErrorCause,
   ZCODE_INFERENCE_MIN_APP_VERSION,
@@ -79118,10 +79678,13 @@ export {
   collapseRepeatedToolName,
   createChannelFetch,
   createDsmlMarkerNormalizer,
+  decideTraeLottery,
+  describeTraeLotteryPrize,
   diffChangedProviders as diffChangedProvidersForTest,
   doubaoDerivedDeviceIdentity,
   doubaoDeviceIdentityOf,
   drainCredentialRecovery,
+  extractTraeCommercialActivities,
   fetchTraeCreditBalance,
   fetchTraePayIdentity,
   findClineModelsDevEntry,
@@ -79133,12 +79696,14 @@ export {
   isAutoCheckinExcluded,
   isRotatableTraeStreamCode,
   isStreamPayloadTooLargeError,
+  isTraeActivityInWindow,
   isTraePlanLimitBody,
   makeReadImage,
   makeReadImageRequest,
   maybeClaimBonus,
   msUntilNextUtc8Midnight,
   name,
+  nextPromotionEdgeMs,
   ownAccountPool,
   parseCredentialJson,
   parseDoubaoCredential,
@@ -79146,7 +79711,12 @@ export {
   parseTraeSSELine,
   parseWindowsProxy,
   persistCredentialSafely,
+  promotionBadgeFor,
+  readLotteryCredits,
   readTraeAllowedIdentities,
+  readTraeBooleanish,
+  readTraeLotteryPrize,
+  readTraeOffPeakDiscount,
   refreshCatalogsOnce,
   resolveCacheKey,
   resolveServiceName,
@@ -79162,6 +79732,7 @@ export {
   traeCheckinHeaders,
   traeCooldownFor,
   traeMaxModeFields,
+  traePromotionCandidate,
   traeSOLOHeaders,
   traeUsageFromTokenUsage,
   transformToSOLOBody,

@@ -50,6 +50,12 @@ import {
 import { TRAE, type TraeFallbackModel, type TraeProduct } from './trae-product.js'
 import type { TraeModelAccess } from './trae-model-access.js'
 import {
+  nextPromotionEdgeMs,
+  promotionBadgeFor,
+  traePromotionCandidate,
+  type ModelPromotion,
+} from './model-promotions.js'
+import {
   classifyTraeError,
   classifyTraeStreamCode,
   isRotatableTraeStreamCode,
@@ -90,6 +96,9 @@ import { reportLedgerAccount } from './token-ledger.js'
 
 /** 本适配器注册的 provider 路由名。 */
 export const PROVIDER = 'trae'
+
+/** 闲时折扣窗口的兜底时区（上游只有 6/32 条下发 time_zone；必须与价格腿同值）。 */
+const TRAE_PROMOTION_TIME_ZONE = 'Asia/Shanghai'
 
 /**
  * 推理档位 wire 值 → 展示名。
@@ -293,6 +302,8 @@ export interface TraeAdapterOptions {
   readImage?: (attachment: unknown) => Promise<{ data: Uint8Array; mediaType: string } | undefined>
   /** 产品配置；默认 {@link TRAE}。 */
   product?: TraeProduct
+  /** 取当前时刻（默认 `Date.now`）—— 供测试注入；闲时徽标与目录缓存都用它。 */
+  now?: () => number
   /**
    * 目录**落地后**的通知回调（通常是广播 `llm/adapters-updated`）。
    *
@@ -757,6 +768,8 @@ export class TraeAdapter extends LlmAdapter {
   private readonly catalogGate: RemoteCatalogGate
   /** 远端模型元数据索引。 */
   private remoteMeta: ReadonlyMap<string, TraeRemoteModel> = new Map()
+  /** 闲时折扣候选索引（每次目录落地重建；读取时刻求值，见 model-promotions 取舍 1）。 */
+  private promotionIndex: ReadonlyMap<string, ModelPromotion> = new Map()
   /** 产品级兜底模型索引。 */
   private readonly fallbackIndex: ReadonlyMap<string, TraeFallbackModel>
   /**
@@ -821,8 +834,41 @@ export class TraeAdapter extends LlmAdapter {
       if (models.length === 0) return false
       this.remoteModels = models
       this.remoteMeta = new Map(models.map((model) => [model.id, model]))
+      this.rebuildPromotionIndex(models)
       return true
     })
+  }
+
+  /**
+   * 远端目录落地时重建闲时折扣候选表（读取时刻求值，渲染路径零解析）。
+   *
+   * 兜底表没有 `offPeakDiscount` ⇒ 索引为空 ⇒ 离线路径不画徽标（如实，不编）。
+   */
+  private rebuildPromotionIndex(models: readonly TraeRemoteModel[]): void {
+    const next = new Map<string, ModelPromotion>()
+    let warned = false
+    for (const model of models) {
+      if (model.offPeakDiscount === undefined) continue
+      const promotion = traePromotionCandidate(
+        model.offPeakDiscount,
+        model.id,
+        TRAE_PROMOTION_TIME_ZONE,
+        warned ? undefined : (message) => { warned = true; console.warn('[chan] ' + message) },
+      )
+      if (promotion !== undefined) next.set(model.id, promotion)
+    }
+    this.promotionIndex = next
+  }
+
+  /**
+   * 候选表里下一个会改变徽标的时刻（epoch 毫秒），没有则 undefined。
+   *
+   * 供全局活动边界播报器排程：闲时窗口是**墙钟**窗口，而宿主缓存一次目录读取
+   * 的结果 ⇒ 没有这条，窗口关了徽标最长再挂一个后台刷新周期。
+   */
+  nextPromotionEdgeAt(nowMs: number = this.options.now?.() ?? Date.now()): number | undefined {
+    if (this.promotionIndex.size === 0) return undefined
+    return nextPromotionEdgeMs([...this.promotionIndex.values()], nowMs)
   }
 
   /**
@@ -1044,14 +1090,22 @@ export class TraeAdapter extends LlmAdapter {
      */
     const access = this.options.modelAccess
     const permitted = access === undefined ? listed : listed.filter((model) => access.permitted(model.id))
-    return permitted.map((model) => ({
-      provider: this.product.id,
-      id: model.id,
-      name: model.name,
-      // ⚠️ 逐模型判定（远端 `display_config.multimodal`）—— 早期这里硬编码
-      // `['text']`，导致 DSH 在附件准入阶段就拒掉图片（Issue #IKHDKC）。
-      inputModalities: this.inputModalitiesFor(model.id),
-    }))
+    // ⚠️ 徽标在**装配时刻**求值（不是解析时刻）—— 否则活动过期后名字里的折扣还在。
+    const nowMs = this.options.now?.() ?? Date.now()
+    return permitted.map((model) => {
+      const promotion = this.promotionIndex.get(model.id)
+      const badge = promotion === undefined ? undefined : promotionBadgeFor([promotion], nowMs)
+      return {
+        provider: this.product.id,
+        id: model.id,
+        name: model.name,
+        // ⚠️ 逐模型判定（远端 `display_config.multimodal`）—— 早期这里硬编码
+        // `['text']`，导致 DSH 在附件准入阶段就拒掉图片（Issue #IKHDKC）。
+        inputModalities: this.inputModalitiesFor(model.id),
+        // ⚠️ 缺席即**整个键不写**（宿主判的是 badge === void 0）。
+        ...badge === undefined ? {} : { badge },
+      }
+    })
   }
 
   async resolveModel(provider: string, model: string, _signal?: AbortSignal): Promise<LlmResolvedModelInfo> {
