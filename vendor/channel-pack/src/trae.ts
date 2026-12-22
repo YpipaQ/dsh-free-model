@@ -204,6 +204,26 @@ export function isTraeRefreshable(credential: TraeCredential): boolean {
  *   仅当显式启用 `DSH_TRAE_ROTATE_MACHINE_ID=1` 时应为非 0，见
  *   {@link deriveRotatingMachineId} 对取舍的说明。
  */
+/** `uid` 是否为可用作设备号派生种子的纯数字账号 ID（实测本机账号为 14~16 位）。 */
+const TRAE_NUMERIC_UID = /^\d{6,}$/
+
+/**
+ * SOLO 出站点（对话 / 模型目录）实际应发出的 `X-Device-Id`。
+ *
+ * ⚠️ 上游对请求头只接受「**纯数字、长度 ≤ 16**」的设备号；32 位 hex 必被拒成 4011
+ * （真机 ABAB：hex32 8/8 拒、15 位数字 8/8 过）。故按 uid 现场派生，与签到链路
+ * 同一份实现、同一 salt。
+ *
+ * 回落：`uid` 缺失或**非纯数字**时退回凭据里的 `device_id`（原行为逐字不变）。
+ * ⚠️ 非纯数字的 uid 不能用 —— 派生出的 15 位**字母数字**也会被拒。
+ */
+export function resolveSoloDeviceId(
+  credential: Pick<TraeCredential, 'uid' | 'device_id'>,
+): string {
+  const uid = typeof credential.uid === 'string' ? credential.uid : ''
+  return TRAE_NUMERIC_UID.test(uid) ? deriveDeviceId15(uid) : credential.device_id
+}
+
 export function traeSOLOHeaders(
   credential: TraeCredential,
   product: TraeProduct,
@@ -253,11 +273,9 @@ export function traeSOLOHeaders(
    * 兜底：`uid` 缺失（异常凭据）时退回旧的 32hex —— 派生需要 uid 作种子，
    * 没有种子时派生值会对所有账号相同，反而更糟。
    */
-  const derivedDeviceId = credential.uid.length > 0 ? deriveDeviceId15(credential.uid) : ''
-  if (derivedDeviceId.length > 0) {
-    headers['X-Device-Id'] = derivedDeviceId
-  } else if (credential.device_id.length > 0) {
-    headers['X-Device-Id'] = credential.device_id
+  const deviceId = resolveSoloDeviceId(credential)
+  if (deviceId.length > 0) {
+    headers['X-Device-Id'] = deviceId
   }
   return headers
 }
@@ -1091,15 +1109,18 @@ function parseJsonObject(raw: string): Record<string, unknown> | undefined {
 export function readTraeAllowedIdentities(entry: Record<string, unknown>): number[] | undefined {
   const raw = entry.display_contact_config ?? entry.DisplayContactConfig
   if (typeof raw !== 'string') return undefined
-  let parsed: unknown
-  try { parsed = JSON.parse(raw) } catch { return undefined }
-  if (typeof parsed !== 'object' || parsed === null) return undefined
-  const feature = (parsed as Record<string, unknown>).access
-  if (typeof feature !== 'object' || feature === null) return undefined
-  if ((feature as Record<string, unknown>).enable !== true) return undefined
-  const data = (feature as Record<string, unknown>).data
-  if (typeof data !== 'object' || data === null) return undefined
-  const ids = (data as Record<string, unknown>).identity_list
+  const config = parseJsonObject(raw)
+  if (config === undefined) return undefined
+  // 同一份配置上游存在 snake_case / PascalCase 两种下发形态（见倍率、推理档位解析器）。
+  const feature = config.access ?? config.Access
+  if (feature === undefined || typeof feature !== 'object' || feature === null || Array.isArray(feature)) return undefined
+  const access = feature as Record<string, unknown>
+  const enable = access.enable ?? access.Enable
+  if (enable !== true) return undefined
+  const data = access.data ?? access.Data
+  if (data === undefined || typeof data !== 'object' || data === null || Array.isArray(data)) return undefined
+  const list = data as Record<string, unknown>
+  const ids = list.identity_list ?? list.IdentityList ?? list.identityList
   return Array.isArray(ids) && ids.length > 0 && ids.every(id => Number.isSafeInteger(id) && (id as number) >= 0)
     ? ids as number[] : undefined
 }

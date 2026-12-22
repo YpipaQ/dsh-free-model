@@ -19,7 +19,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { CredentialRef } from '@deepseek-ai/dsh-credentials'
-import { LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmAdapter, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmModelInfo, LlmProviderInfo, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { AccountPool, providerCatalogVisible } from './account-pool.js'
@@ -56,10 +56,33 @@ import {
   recordsTraeRateLimit,
   shouldRotateTraeAccount,
   TraeStreamErrorCause,
+  type TraeErrorKind,
 } from './trae-errors.js'
 import { traeCooldownFor } from './trae-cooldown-table.js'
 import { normalizeHarnessMessages } from './message-shape.js'
-import { createBlankReasoningSuppressor, createReasoningLoopDetector, hasUsableToolName, isProseTruncatedByStopString, isReasoningLoopGuardEnabled, isTruncatedArguments, normalizeToolArguments, readWithIdleTimeout, reasoningLoopFailure, resolveEmptyResponseReason, resolveToolPairing, splitThinkTaggedContent, stripBareThinkCloseTagIfEnabled, stripCourseLeakFromHistoryContent, stripCourseLeakIfEnabled } from './sse.js'
+import {
+  classifyToolArguments,
+  createBlankReasoningSuppressor,
+  createDsmlMarkerNormalizer,
+  createReasoningLoopDetector,
+  fixDsmlMarkers,
+  hasUsableToolName,
+  isProseTruncatedByStopString,
+  isReasoningLoopGuardEnabled,
+  isTruncatedArguments,
+  normalizeToolArguments,
+  readWithIdleTimeout,
+  reasoningLoopFailure,
+  resolveEmptyResponseReason,
+  resolveToolPairing,
+  splitThinkTaggedContent,
+  stripBareThinkCloseTagIfEnabled,
+  stripCourseLeakFromHistoryContent,
+  stripCourseLeakIfEnabled,
+  toolArgsInvalidBlocks,
+  toolArgsInvalidFailure,
+  toolArgsInvalidIsSoleOutput,
+} from './sse.js'
 import {
   registerAdapterIdempotent,
 } from './llm-register-compat.js'
@@ -606,6 +629,51 @@ function httpErrorCode(status: number): string {
   if (status === 400) return 'INVALID_REQUEST'
   if (status >= 500) return 'SERVER'
   return `HTTP_${status}`
+}
+
+/** 流内 `event:error` 的 4006 = 请求体积超限（不是 5xx，不该当 SERVER 重试）。 */
+export function isStreamPayloadTooLargeError(code: number): boolean {
+  return code === 4006
+}
+
+/**
+ * 流内 `event:error` → provider-neutral 错误码。
+ *
+ * 抽成函数而不是继续写在行内三元里：这张表要**逐格**可测，散落在调用点
+ * 就没法对拍（「同一张判据表的两个实现必须逐格同构」）。
+ *
+ * 顺序即优先级，且**不可重排**：
+ * 1. `4006` 体积超限 → `CONTEXT_WINDOW_EXCEEDED`（不重试 + 可压缩）；
+ * 2. `1005` / `4008` 额度类 → `QUOTA_EXCEEDED`（终态，用户需签到/换号）；
+ * 3. `4027` 工具定义不合规 → `INVALID_REQUEST`（确定性失败）；
+ * 4. 其余（含 `4001`）→ `SERVER`。
+ *
+ * ⚠️ 第 3 条必须单独挑出来：归进 `SERVER` 会被 harness 重试 6 次，
+ * 而**重复下发同一份坏请求会踩风控**（把请求级故障放大成账号级风险）。
+ */
+export function streamErrorCode(code: number): string {
+  if (isStreamPayloadTooLargeError(code)) return CONTEXT_WINDOW_EXCEEDED_CODE
+  if (code === 1005 || code === 4008) return 'QUOTA_EXCEEDED'
+  if (code === 4027) return 'INVALID_REQUEST'
+  return 'SERVER'
+}
+
+/**
+ * HTTP 错误响应里的**结构化 1005**（套餐拒绝）。
+ *
+ * ⚠️ 只认 JSON 顶层数值 `code === 1005`，**不碰** `classifyTraeError` 的文案表 ——
+ * 那张表刻意要求「1005 + plan 关键词」（裸文本 1005 可能是正文里偶然出现的数字），
+ * 已有用例锁死。这里的响应体是上游 JSON，`code` 是枚举码，与流内 `event:error`
+ * 的 `code` 同源，故不受文案表限制。
+ */
+export function isTraePlanLimitBody(body: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(body)
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return false
+    return (parsed as Record<string, unknown>).code === 1005
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -1213,175 +1281,102 @@ export class TraeAdapter extends LlmAdapter {
       credential = refreshed
       response = await this.send(credential, body, options)
     }
-    if (!response.ok) {
-      let errorText = await response.text().catch(() => '')
-      let lastStatus = response.status
-      let lastKind = classifyTraeError(response.status, errorText)
-
-      if (this.options.accountPool && shouldRotateTraeAccount(lastKind)) {
-        const tried = new Set<string>()
-        if (currentAccountId) tried.add(currentAccountId)
-
-        const maxRotate = TRAE_MAX_ROTATE - 1
-        for (let round = 0; round < maxRotate; round++) {
-          /**
-           * ⚠️ **1005（`hard-plan`）是「该账号的套餐不含这个模型」，不是限流。**
-           * 记进 `modelRateLimits` 会污染普通冷却语义（UI 显示「限额重置」、
-           * 到期后又会重试同一个必然失败的模型）。改用 `modelAccess.reject`
-           * 单独记忆为 `membership`，并让目录按账号权限过滤掉它。
-           */
-          if (currentAccountId && lastKind === 'hard-plan' && this.options.modelAccess !== undefined) {
-            this.options.modelAccess.reject(currentAccountId, options.model, Date.now() + traeCooldownFor(lastKind))
-          } else if (currentAccountId && recordsTraeRateLimit(lastKind)) {
-            /**
-             * ⚠️ 冷却时长必须**按类别**取，不能一律 1 小时兜底：
-             * `soft-rate`（4011 频率超限）是**分钟级**恢复，按 1 小时冷却会白白
-             * 损失整整一小时的可用容量 —— 单账号池上等于「一次瞬时限流就废掉
-             * 这个模型」；而 `quota-exceeded`（4008 日配额耗尽）恢复周期是**一天**，
-             * 1 小时冷却会让账号在额度仍耗尽时被反复重试。
-             * 取值见 `trae-cooldown-table.ts`。
-             */
-            await this.options.accountPool.updateModelRateLimit(
-              currentAccountId,
-              options.model,
-              Date.now() + traeCooldownFor(lastKind),
-            )
-          }
-          const next = await this.options.accountPool.getAvailableAccount(
-            this.product.id, options.model, tried,
-          )
-          if (!next || tried.has(next.entry.id)) break
-          tried.add(next.entry.id)
-          credential = next.credential as TraeCredential
-          currentAccountId = next.entry.id
-          response = await this.send(credential, body, options)
-          if (response.ok) {
-            yield* this.consumeSse(response, options)
-            return
-          }
-          errorText = await response.text().catch(() => '')
-          lastStatus = response.status
-          lastKind = classifyTraeError(response.status, errorText)
-          if (!shouldRotateTraeAccount(lastKind)) break
-        }
-        throw new LlmError(
-          `trae: 模型 ${options.model} 所有账号均不可用（${errorDetail(errorText)}）`,
-          lastKind === 'quota-exceeded' ? 'QUOTA_EXCEEDED' : httpErrorCode(lastStatus),
-          { status: lastStatus },
-        )
-      }
-
-      if (lastKind === 'quota-exceeded') {
-        throw new LlmError(`trae: 积分不足（${errorDetail(errorText)}）`, 'QUOTA_EXCEEDED', { status: lastStatus })
-      }
-      throw new LlmError(`trae: ${errorDetail(errorText)}`, httpErrorCode(lastStatus), { status: lastStatus })
+    // 5. 统一的重试 / 换号循环（对齐上游做法）
+    //
+    // HTTP 层与流内错误**共享**同一个 `tried` 集合与 `rotateBudget`：两者
+    // 可能交替出现（HTTP 429 换号 → 新账号流内 1005 → 再换号）。旧实现把
+    // 两段各自记账（局部 `tried` / `triedStreamAccounts`）⇒ 换号后仍可能
+    // 选回已失败的账号，或预算被两份独立计数放大。
+    const tried = new Set<string>()
+    let rotateBudget = TRAE_MAX_ROTATE - 1
+    /** 换到下一个账号并重发；预算耗尽或没有下一个账号时返回 false。 */
+    const rotate = async (): Promise<boolean> => {
+      const pool = this.options.accountPool
+      if (pool === undefined || rotateBudget <= 0) return false
+      if (currentAccountId) tried.add(currentAccountId)
+      // 会员权限被拒的账号不再参与本轮重试（否则会反复撞 1005）。
+      for (const id of access?.excluded(options.model) ?? []) tried.add(id)
+      const next = await pool.getAvailableAccount<TraeCredential>(this.product.id, options.model, tried)
+      if (!next || tried.has(next.entry.id)) return false
+      rotateBudget--
+      credential = next.credential
+      currentAccountId = next.entry.id
+      reportLedgerAccount(this.product.id, currentAccountId)
+      response = await this.send(credential, body, options)
+      return true
     }
 
-    // 5. 消费 SSE 流（SOLO → OpenAI 转换）
-    //
-    // ## 两条重试路径，共用同一个循环
-    //
-    // ① **空响应**（HTTP 200 但一个事件都没发）→ 重试一次（同账号）；
-    // ② **流内可换号错误**（`event:error` 1005/4008/4011，见
-    //    {@link TRAE_ROTATABLE_STREAM_ERROR}）→ **换号重发**。
-    //
-    // 两者都**只在尚未产出任何 chunk 时**才允许：`consumeSse` 保证空响应
-    // 错误只在首个事件前抛；流内错误则由 `!gotAnyContent` 把关。因此不存在
-    // 「已经吐了一半再重放」的重复计费与重复执行工具风险（对齐 CN 项目的
-    // `TRAE_REMOTE_WORK_FALLBACK` 语义）。
-    const triedStreamAccounts = new Set<string>()
-    if (currentAccountId.length > 0) triedStreamAccounts.add(currentAccountId)
-    let rotateBudget = TRAE_MAX_ROTATE - 1
+    /**
+     * 标记当前账号在本模型上受限。
+     *
+     * ⚠️ `hard-plan`（1005 = 套餐不含）记进 `modelAccess.reject`（membership），
+     * **不写** `modelRateLimits` —— 后者是限流专用（UI 显示「限额重置」、
+     * 到期后重试必然仍失败）。
+     */
+    const markRestriction = async (kind: TraeErrorKind | undefined, cooldown: number): Promise<void> => {
+      if (!currentAccountId) return
+      const until = Date.now() + cooldown
+      if (kind === 'hard-plan' && access !== undefined) {
+        access.reject(currentAccountId, options.model, until)
+      } else {
+        await this.options.accountPool?.updateModelRateLimit(currentAccountId, options.model, until)
+      }
+    }
 
-    for (let attempt = 0; ; attempt++) {
+    // 空 SSE 的「同账号重试一次」必须**按账号**记，不能用循环次数计数：
+    // HTTP 429 换号也会让计数递增，否则换号后的空 SSE 会被直接吃掉。
+    const emptyRetried = new Set<string>()
+    for (;;) {
+      if (!response.ok) {
+        const text = await response.text().catch(() => '')
+        const status = response.status
+        let kind = classifyTraeError(status, text)
+        // HTTP 错误响应里的**结构化 1005** 直接识别为 hard-plan（见函数注释）。
+        if (isTraePlanLimitBody(text)) kind = 'hard-plan'
+        if (this.options.accountPool !== undefined && shouldRotateTraeAccount(kind)) {
+          // 先标记再换号：预算耗尽的那次也必须留下标记，否则下次选号又会选回它。
+          if (recordsTraeRateLimit(kind)) await markRestriction(kind, traeCooldownFor(kind))
+          if (await rotate()) continue
+          throw new LlmError(
+            `trae: 模型 ${options.model} 所有账号均不可用（${errorDetail(text)}）`,
+            kind === 'quota-exceeded' || kind === 'hard-plan' ? 'QUOTA_EXCEEDED' : httpErrorCode(status),
+            { status },
+          )
+        }
+        if (kind === 'quota-exceeded') {
+          throw new LlmError(`trae: 积分不足（${errorDetail(text)}）`, 'QUOTA_EXCEEDED', { status })
+        }
+        throw new LlmError(`trae: ${errorDetail(text)}`, httpErrorCode(status), { status })
+      }
+
       try {
         yield* this.consumeSse(response, options)
         return
       } catch (error) {
         // ② 流内可换号错误 → 标记当前账号 + 取下一个账号重发。
         if (error instanceof LlmError && error.code === TRAE_ROTATABLE_STREAM_ERROR) {
-          // 无账号池 → 如实抛出（去掉哨兵码，换真实语义）。
           if (this.options.accountPool === undefined) {
             throw new LlmError(error.message, 'QUOTA_EXCEEDED')
           }
           if (options.signal?.aborted) throw error
-
-          rotateBudget -= 1
-          // 标记当前账号在本模型上受限（UI 据此亮「限额重置」徽章）。
-          //
-          // ⚠️ 与 HTTP 层同款：只标记**该模型**，该账号在别的模型上仍可用。
-          //
-          // ⚠️ **冷却时长按类别取**（不能一律 1 小时）：流内 `event:error` 带的是
-          // 结构化码，从哨兵错误的 `cause` 取回后走与 HTTP 层**同一张**
-          // `traeCooldownFor` 表 —— `quota-exceeded` 24h / `hard-plan` 12h /
-          // `soft-rate` 60s。表外码拿到 `undefined`，由 1h 兜底。
-          //
-          // ⚠️ 重分类必须走 `classifyTraeStreamCode`（**结构化码**入口），
-          // 不能拿 `classifyTraeError` 喂 message：文案表判 `hard-plan` 还要求
-          // `plan` 关键词，而流内 `message` 可能是**空串** ⇒ 判成 `none`
-          // ⇒ 冷却 0ms ⇒ 标记写不下去、换号形同虚设。
-          //
-          // ⚠️ **先标记、再判预算**：旧实现在预算用尽时直接抛出，导致那一次
-          // 当前账号**一个标记都不写** ⇒ 该账号下次选号无标记可过滤 ⇒ 立刻被
-          // 选回。
           if (currentAccountId.length > 0) {
             const streamErr = (error as { cause?: unknown }).cause
-            const kind = streamErr instanceof TraeStreamErrorCause
-              ? classifyTraeStreamCode(streamErr.code)
-              : undefined
-            if (kind === 'hard-plan' && this.options.modelAccess !== undefined) {
-              // 流内 1005 同上：记 membership，不写限流表。
-              this.options.modelAccess.reject(currentAccountId, options.model, Date.now() + traeCooldownFor(kind))
-            } else {
-              await this.options.accountPool.updateModelRateLimit(
-                currentAccountId,
-                options.model,
-                Date.now() + traeCooldownFor(kind),
-              )
-            }
+            const code = streamErr instanceof TraeStreamErrorCause ? streamErr.code : undefined
+            const kind = code === undefined ? undefined : classifyTraeStreamCode(code)
+            // ⚠️ 先标记、再判预算：预算用尽的那次也必须留下标记。
+            await markRestriction(kind, traeCooldownFor(kind))
           }
-          if (rotateBudget <= 0) {
-            throw new LlmError(error.message, 'QUOTA_EXCEEDED')
-          }
-          // 取下一个账号。
-          //
-          // ⚠️ **必须传真实 modelId 且传 `tried`**：
-          // - 传空串会让限流过滤整体短路（`if (modelId.length === 0) return true`），
-          //   刚标记的账号立刻又被选中 —— 换号形同虚设；
-          // - 不传 `tried` 会在 A/B 之间反复空转（Qoder 已踩过，见
-          //   `qoder-adapter.ts` 的 `switchAccountOnQuota` 注释）。
-          const next = await this.options.accountPool.getAvailableAccount(
-            this.product.id, options.model, triedStreamAccounts,
-          )
-          if (next === null || next === undefined || triedStreamAccounts.has(next.entry.id)) {
-            throw new LlmError(error.message, 'QUOTA_EXCEEDED')
-          }
-          triedStreamAccounts.add(next.entry.id)
-          credential = next.credential as TraeCredential
-          currentAccountId = next.entry.id
-          response = await this.send(credential, body, options)
-          if (!response.ok) {
-            const text = await response.text().catch(() => '')
-            const kind = classifyTraeError(response.status, text)
-            if (!shouldRotateTraeAccount(kind)) {
-              throw new LlmError(`trae: ${errorDetail(text)}`, httpErrorCode(response.status), { status: response.status })
-            }
-            // 新账号在 HTTP 层就失败 → 继续下一轮（受 rotateBudget 约束）。
-            continue
-          }
-          continue
+          if (await rotate()) continue
+          throw new LlmError(error.message, 'QUOTA_EXCEEDED')
         }
 
         // ① 空响应重试（同账号，一次）。
         const empty = error instanceof LlmError
           && error.message.includes('upstream returned no events')
-        if (!empty || attempt >= 1) throw error
+        if (!empty || emptyRetried.has(currentAccountId)) throw error
         if (options.signal?.aborted) throw error
+        emptyRetried.add(currentAccountId)
         response = await this.send(credential, body, options)
-        if (!response.ok) {
-          const text = await response.text().catch(() => '')
-          throw new LlmError(`trae: ${errorDetail(text)}`, httpErrorCode(response.status), { status: response.status })
-        }
       }
     }
   }
@@ -1477,6 +1472,8 @@ export class TraeAdapter extends LlmAdapter {
      */
     const proseLoopGuard = isReasoningLoopGuardEnabled() ? createReasoningLoopDetector() : undefined
     let proseLoopDetected = false
+    /** DSML 标记归一化器（见 sse.ts）；**每流一实例**，待定缓冲是跨帧状态。 */
+    const dsmlFix = createDsmlMarkerNormalizer()
     // ⚠️ 此处**曾有** `proseHasThinkTag` 门禁变量，2026-09-27 **删除**。
     // 逐帧探测在跨帧时必然漏判（实测二分帧 7/11 漏）→ 收尾不切分 → 标签泄漏。
     // 现改为收尾**无条件**调用 `splitThinkTaggedContent`。
@@ -1594,8 +1591,14 @@ export class TraeAdapter extends LlmAdapter {
                       // 跨帧必然漏判（实测二分帧 7/11 漏）→ 收尾不切分 → 标签泄漏。
                       // 改为收尾无条件调用 `splitThinkTaggedContent`。
                       if (!proseLoopDetected) {
-                        block.text += delta.content as string
-                        yield { type: 'text-delta', index: block.index, text: delta.content as string }
+                        // ⚠️ **先归一化再累积**（DSML 标记可能跨帧）；`push` 会扣住
+                        // 可能构成前缀的尾部，长度可能为 0（此时不发射）。
+                        const fixedDelta = dsmlFix.push(delta.content as string)
+                        block.text += fixedDelta
+                        if (fixedDelta.length > 0) {
+                          gotAnyContent = true
+                          yield { type: 'text-delta', index: block.index, text: fixedDelta }
+                        }
                       }
                     }
                     if (delta.reasoning_content !== undefined) {
@@ -1717,14 +1720,14 @@ export class TraeAdapter extends LlmAdapter {
                       // 只靠 message 字符串的话，外层就得反解析文案 —— 那正是
                       // 本文件反复警告的错误做法。
                       throw new LlmError(message, TRAE_ROTATABLE_STREAM_ERROR, {
-                        cause: new TraeStreamErrorCause(ev.errorCode),
+                        cause: new TraeStreamErrorCause(ev.errorCode, ev.errorMessage),
                       })
                     }
                     // 4001（模型不可调用）不换号：换账号也是同一模型被拒。
-                    throw new LlmError(
-                      message,
-                      ev.errorCode === 1005 || ev.errorCode === 4008 ? 'QUOTA_EXCEEDED' : 'SERVER',
-                    )
+                    // ⚠️ 归类走 `streamErrorCode`：4006（体积超限）→ CONTEXT_WINDOW_EXCEEDED、
+                    // 4027（工具定义不合规）→ INVALID_REQUEST —— 两者都是确定性失败，
+                    // 落 `SERVER` 会被 harness 重试 6 次，把请求级故障放大成账号级风控。
+                    throw new LlmError(message, streamErrorCode(ev.errorCode))
                   }
                   break
                 }
@@ -1815,6 +1818,17 @@ export class TraeAdapter extends LlmAdapter {
         },
       }
     }
+    // ── DSML 归一化收尾：下发待定缓冲 ──（每流实例的 `push` 可能扣住尾部）
+    {
+      const tail = dsmlFix.flush()
+      if (tail.length > 0 && !proseLoopDetected) {
+        const tailBlock = blocks.find(candidate => candidate.kind === 'text')
+        if (tailBlock !== undefined) {
+          tailBlock.text += tail
+          yield { type: 'text-delta', index: tailBlock.index, text: tail }
+        }
+      }
+    }
     if (textBlock !== undefined) {
       // ── think 标签归位（见 `splitThinkTaggedContent`）──
       // 标签**前**的内心独白 → reasoning 块；标签**后**的真正文 → 本 text 块。
@@ -1860,8 +1874,8 @@ export class TraeAdapter extends LlmAdapter {
       const truncated = proseLoopDetected && proseLoopGuard?.cutAt !== undefined
         ? textOut.slice(0, proseLoopGuard.cutAt)
         : textOut
-      // 行首 `course` / `课` 泄漏 token 清洗（见 `stripCourseLeak`）。
-      const cleaned = stripCourseLeakIfEnabled(truncated)
+      // 行首 `course` / `课` 泄漏 token 清洗（见 `stripCourseLeak`）+ DSML 兜底归一化。
+      const cleaned = fixDsmlMarkers(stripCourseLeakIfEnabled(truncated))
       // ⚠️ 归位后正文可能为空串 —— 空块会污染会话，且 DSH 的
       // `EMPTY_RESPONSE` 契约禁止产出空内容块。思考段已归位，故仍有产出。
       if (cleaned !== '') {
@@ -1894,6 +1908,14 @@ export class TraeAdapter extends LlmAdapter {
     // 丢弃了无名 tool-call 且没有留下任何可用调用时，报 max-tokens 而非 stop ——
     // 否则模型本意调工具、harness 却认为「正常答完了」（无报错中断）。
     const argsTruncated = [...toolCalls.values()].some(block => isTruncatedArguments(block.text))
+    /**
+     * **模型把工具参数写坏**（结构闭合配平但 JSON 非法）—— 与「流被掐断」
+     * 分开处置。只收**名字可用**的块：无名块的参数没有意义（本来就会被丢弃）。
+     */
+    const invalidArgBlocks = [...toolCalls.values()]
+      .filter(block => hasUsableToolName(block.name))
+      .map(block => ({ block, kind: classifyToolArguments(block.text) }))
+      .filter(entry => entry.kind === 'invalid')
     const droppedUnnamedCalls = [...toolCalls.values()].some(block => !block.announced)
     /**
      * 正文是否被**上游停止串**掐断（见 `isProseTruncatedByStopString`）。
@@ -1928,6 +1950,17 @@ export class TraeAdapter extends LlmAdapter {
       // 循环命中但另有可见产出：只能报 max-tokens（保住内容），不能报 error。
       : loopDetected
         ? { kind: 'max-tokens' as const }
+      // ⚠️ 工具参数写坏有自己的码：报 max-tokens 会让 UI 说「已达到输出 token 上限」。
+      // 门禁：零正文 + 无另一个参数可解析的可用调用。
+      : toolArgsInvalidIsSoleOutput(
+          invalidArgBlocks.length,
+          emittedProse,
+          toolCalls.values(),
+          finishReason === 'length' || (finishReason === undefined && !streamEnded),
+        )
+        ? { kind: 'error' as const, failure: toolArgsInvalidFailure(
+            toolArgsInvalidBlocks(invalidArgBlocks),
+          ) }
       : finishReason === 'length'
         || (finishReason === undefined && toolOrder.length > 0)
         || argsTruncated

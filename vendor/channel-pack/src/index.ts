@@ -102,6 +102,8 @@ export { createChannelFetch, parseWindowsProxy, channelProxyBypassed } from './c
 // 「多 tool_call 时工具结果图片必须排在全部 tool 之后」这条语义只能靠出站报文验证，
 // 而走 `stream()` 会先撞模型能力门（图片能力来自远端目录）⇒ 离线桩造不动。
 export { serializeTraeMessagesForTest } from './trae-adapter.js'
+// ⚠️ **仅供离线套件**：流内错误码映射与 HTTP 结构化 1005 识别。
+export { streamErrorCode, isTraePlanLimitBody, isStreamPayloadTooLargeError } from './trae-adapter.js'
 // ⚠️ **仅供离线套件**：SOLO `token_usage` → DSH `TokenUsage` 的归一（含缓存互斥减法）。
 // 缺陷本体现在表现为 `cacheReadTokens` 恒缺席 ⇒ DSH 把它归一成 0 ⇒ 界面「命中 0%」。
 export { traeUsageFromTokenUsage } from './trae.js'
@@ -110,6 +112,8 @@ export { traeCooldownFor, TRAE_COOLDOWN_MS } from './trae-cooldown-table.js'
 export { classifyTraeStreamCode, isRotatableTraeStreamCode, TRAE_STREAM_ERROR_KINDS, TraeStreamErrorCause } from './trae-errors.js'
 // ⚠️ **仅供真机探针**：TRAE 请求构造三件套，用于离线外的「上游到底回不回传缓存」取证。
 export { traeSOLOHeaders, transformToSOLOBody, parseTraeSSELine, traeMaxModeFields } from './trae.js'
+// ⚠️ **仅供离线套件**：SOLO 设备号解析（uid 纯数字校验 + 回退）。
+export { resolveSoloDeviceId } from './trae.js'
 // ⚠️ **仅供真机探针**：完整客户端头套（含 uid 派生的 15 位设备号）。
 export { traeCheckinHeaders } from './trae.js'
 export { TRAE as TRAE_PRODUCT_FOR_TEST } from './trae-product.js'

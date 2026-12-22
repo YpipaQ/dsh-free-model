@@ -106,26 +106,24 @@ check('两处冷却点必须按类别取值，且流内错误必须带结构化�
    * 第一版用 `[^\n,)]+` 抓第三参，碰到 `Date.now()` 的括号就截断，断言永远失败
    * （测试自己先挂了，跟被测代码无关）。
    */
-  const marked = src.match(/Date\.now\(\) \+ traeCooldownFor\(/g) ?? []
+  /**
+   * ⚠️ 2026-12-22 起冷却收口到 `markRestriction(kind, cooldown)`（对齐上游）：
+   * 两处冷却点都是 `markRestriction(kind, traeCooldownFor(kind))`。
+   * 故不再数 `Date.now() + traeCooldownFor(`（那已是函数内的 `Date.now() + cooldown`）。
+   */
+  const marked = src.match(/markRestriction\(kind, traeCooldownFor\(kind\)\)/g) ?? []
   assert.ok(marked.length >= 2,
     `两处限流标记都必须按类别取冷却，实际找到 ${marked.length} 处`)
-  /**
-   * ⚠️ 冷却有**两个**合法落点（2026-12-22 起）：
-   *  1. `updateModelRateLimit(...)` —— 普通限流（4011/4008）；
-   *  2. `modelAccess.reject(...)`   —— 1005 的**会员拒绝**（不是限流，不能污染冷却表）。
-   * 两者都必须按类别取冷却，且总配对数必须等于 `traeCooldownFor` 的使用次数。
-   */
-  const rateLimitSink = src.match(/updateModelRateLimit\(/g) ?? []
-  const membershipSink = src.match(/modelAccess\.reject\(/g) ?? []
-  const total = rateLimitSink.length + membershipSink.length
-  assert.equal(marked.length, total,
-    `每个冷却落点都应配一个按类别冷却（标记 ${marked.length} / 落点 ${total}`
-    + ` = updateModelRateLimit ${rateLimitSink.length} + modelAccess.reject ${membershipSink.length}）`)
+  // 冷却的落点仍必须有两个（限流表 / membership 记忆）
+  assert.match(src, /const until = Date\.now\(\) \+ cooldown/, 'markRestriction 必须用调用方给的冷却')
+  assert.match(src, /modelAccess\.reject\(|access\.reject\(/, '1005 必须记 membership，不写限流表')
+  assert.match(src, /updateModelRateLimit\(/, '普通限流仍写限流表')
   // 一律 1 小时的常量不得再出现（它是本次缺陷的本体）
   assert.ok(!/TRAE_RATE_LIMIT_FALLBACK_MS/.test(src),
     '不得再有一律 1 小时的兜底常量（冷却全靠 traeCooldownFor）')
   // 流内哨兵必须携带 cause，否则外层拿不到码、只能反解析文案
-  assert.match(src, /new TraeStreamErrorCause\(ev\.errorCode\)/,
+  // ⚠️ 2026-12-22 起构造函数多收一个 message（对齐上游），故匹配时允许第二参
+  assert.match(src, /new TraeStreamErrorCause\(ev\.errorCode(?:\s*,\s*ev\.errorMessage)?\)/,
     '流内错误必须把结构化码带在 cause 上')
   assert.match(src, /instanceof TraeStreamErrorCause/,
     '外层必须从 cause 取回码再分类')

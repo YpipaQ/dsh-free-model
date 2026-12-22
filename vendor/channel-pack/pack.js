@@ -43646,7 +43646,7 @@ function registerQoderLlm(ctx, options) {
 }
 
 // vendor/channel-pack/src/trae-adapter.ts
-import { LlmAdapter as LlmAdapter5, LlmError as LlmError8, ReasoningEffortId as ReasoningEffortId5 } from "@deepseek-ai/dsh-llm";
+import { CONTEXT_WINDOW_EXCEEDED_CODE as CONTEXT_WINDOW_EXCEEDED_CODE3, LlmAdapter as LlmAdapter5, LlmError as LlmError8, ReasoningEffortId as ReasoningEffortId5 } from "@deepseek-ai/dsh-llm";
 import { ToolCallId as ToolCallId5 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/reasoning-ladder.ts
@@ -43859,6 +43859,11 @@ function isTraeExpired(credential) {
 function isTraeRefreshable(credential) {
   return typeof credential.refresh_token === "string" && credential.refresh_token.length > 0;
 }
+var TRAE_NUMERIC_UID = /^\d{6,}$/;
+function resolveSoloDeviceId(credential) {
+  const uid = typeof credential.uid === "string" ? credential.uid : "";
+  return TRAE_NUMERIC_UID.test(uid) ? deriveDeviceId15(uid) : credential.device_id;
+}
 function traeSOLOHeaders(credential, product, stream, machineIdGeneration = 0) {
   const headers = {
     "Content-Type": "application/json",
@@ -43882,11 +43887,9 @@ function traeSOLOHeaders(credential, product, stream, machineIdGeneration = 0) {
   if (credential.machine_id.length > 0) {
     headers["X-Machine-Id"] = deriveRotatingMachineId(credential.machine_id, machineIdGeneration);
   }
-  const derivedDeviceId = credential.uid.length > 0 ? deriveDeviceId15(credential.uid) : "";
-  if (derivedDeviceId.length > 0) {
-    headers["X-Device-Id"] = derivedDeviceId;
-  } else if (credential.device_id.length > 0) {
-    headers["X-Device-Id"] = credential.device_id;
+  const deviceId = resolveSoloDeviceId(credential);
+  if (deviceId.length > 0) {
+    headers["X-Device-Id"] = deviceId;
   }
   return headers;
 }
@@ -44189,19 +44192,17 @@ function parseJsonObject(raw) {
 function readTraeAllowedIdentities(entry) {
   const raw = entry.display_contact_config ?? entry.DisplayContactConfig;
   if (typeof raw !== "string") return void 0;
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return void 0;
-  }
-  if (typeof parsed !== "object" || parsed === null) return void 0;
-  const feature = parsed.access;
-  if (typeof feature !== "object" || feature === null) return void 0;
-  if (feature.enable !== true) return void 0;
-  const data = feature.data;
-  if (typeof data !== "object" || data === null) return void 0;
-  const ids = data.identity_list;
+  const config = parseJsonObject(raw);
+  if (config === void 0) return void 0;
+  const feature = config.access ?? config.Access;
+  if (feature === void 0 || typeof feature !== "object" || feature === null || Array.isArray(feature)) return void 0;
+  const access = feature;
+  const enable = access.enable ?? access.Enable;
+  if (enable !== true) return void 0;
+  const data = access.data ?? access.Data;
+  if (data === void 0 || typeof data !== "object" || data === null || Array.isArray(data)) return void 0;
+  const list = data;
+  const ids = list.identity_list ?? list.IdentityList ?? list.identityList;
   return Array.isArray(ids) && ids.length > 0 && ids.every((id) => Number.isSafeInteger(id) && id >= 0) ? ids : void 0;
 }
 function parseTraeConfigEntry(entry, channel) {
@@ -44607,8 +44608,8 @@ function isRotatableTraeStreamCode(code) {
   return TRAE_STREAM_ERROR_KINDS[code] !== void 0;
 }
 var TraeStreamErrorCause = class extends Error {
-  constructor(code) {
-    super(`trae stream error code=${code}`);
+  constructor(code, message2) {
+    super(message2 !== void 0 && message2.length > 0 ? message2 : `trae stream error code=${code}`);
     this.code = code;
     this.name = "TraeStreamErrorCause";
   }
@@ -44837,6 +44838,24 @@ function httpErrorCode5(status) {
   if (status === 400) return "INVALID_REQUEST";
   if (status >= 500) return "SERVER";
   return `HTTP_${status}`;
+}
+function isStreamPayloadTooLargeError(code) {
+  return code === 4006;
+}
+function streamErrorCode(code) {
+  if (isStreamPayloadTooLargeError(code)) return CONTEXT_WINDOW_EXCEEDED_CODE3;
+  if (code === 1005 || code === 4008) return "QUOTA_EXCEEDED";
+  if (code === 4027) return "INVALID_REQUEST";
+  return "SERVER";
+}
+function isTraePlanLimitBody(body) {
+  try {
+    const parsed = JSON.parse(body);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return false;
+    return parsed.code === 1005;
+  } catch {
+    return false;
+  }
 }
 function traeStreamErrorMessage(code, message2, model) {
   const base = `trae: ${message2} (code=${code})`;
@@ -45229,58 +45248,52 @@ var TraeAdapter = class extends LlmAdapter5 {
       credential = refreshed;
       response = await this.send(credential, body, options);
     }
-    if (!response.ok) {
-      let errorText = await response.text().catch(() => "");
-      let lastStatus = response.status;
-      let lastKind = classifyTraeError(response.status, errorText);
-      if (this.options.accountPool && shouldRotateTraeAccount(lastKind)) {
-        const tried = /* @__PURE__ */ new Set();
-        if (currentAccountId) tried.add(currentAccountId);
-        const maxRotate = TRAE_MAX_ROTATE - 1;
-        for (let round = 0; round < maxRotate; round++) {
-          if (currentAccountId && lastKind === "hard-plan" && this.options.modelAccess !== void 0) {
-            this.options.modelAccess.reject(currentAccountId, options.model, Date.now() + traeCooldownFor(lastKind));
-          } else if (currentAccountId && recordsTraeRateLimit(lastKind)) {
-            await this.options.accountPool.updateModelRateLimit(
-              currentAccountId,
-              options.model,
-              Date.now() + traeCooldownFor(lastKind)
-            );
-          }
-          const next = await this.options.accountPool.getAvailableAccount(
-            this.product.id,
-            options.model,
-            tried
-          );
-          if (!next || tried.has(next.entry.id)) break;
-          tried.add(next.entry.id);
-          credential = next.credential;
-          currentAccountId = next.entry.id;
-          response = await this.send(credential, body, options);
-          if (response.ok) {
-            yield* this.consumeSse(response, options);
-            return;
-          }
-          errorText = await response.text().catch(() => "");
-          lastStatus = response.status;
-          lastKind = classifyTraeError(response.status, errorText);
-          if (!shouldRotateTraeAccount(lastKind)) break;
-        }
-        throw new LlmError8(
-          `trae: \u6A21\u578B ${options.model} \u6240\u6709\u8D26\u53F7\u5747\u4E0D\u53EF\u7528\uFF08${errorDetail5(errorText)}\uFF09`,
-          lastKind === "quota-exceeded" ? "QUOTA_EXCEEDED" : httpErrorCode5(lastStatus),
-          { status: lastStatus }
-        );
-      }
-      if (lastKind === "quota-exceeded") {
-        throw new LlmError8(`trae: \u79EF\u5206\u4E0D\u8DB3\uFF08${errorDetail5(errorText)}\uFF09`, "QUOTA_EXCEEDED", { status: lastStatus });
-      }
-      throw new LlmError8(`trae: ${errorDetail5(errorText)}`, httpErrorCode5(lastStatus), { status: lastStatus });
-    }
-    const triedStreamAccounts = /* @__PURE__ */ new Set();
-    if (currentAccountId.length > 0) triedStreamAccounts.add(currentAccountId);
+    const tried = /* @__PURE__ */ new Set();
     let rotateBudget = TRAE_MAX_ROTATE - 1;
-    for (let attempt = 0; ; attempt++) {
+    const rotate = async () => {
+      const pool = this.options.accountPool;
+      if (pool === void 0 || rotateBudget <= 0) return false;
+      if (currentAccountId) tried.add(currentAccountId);
+      for (const id of access?.excluded(options.model) ?? []) tried.add(id);
+      const next = await pool.getAvailableAccount(this.product.id, options.model, tried);
+      if (!next || tried.has(next.entry.id)) return false;
+      rotateBudget--;
+      credential = next.credential;
+      currentAccountId = next.entry.id;
+      reportLedgerAccount(this.product.id, currentAccountId);
+      response = await this.send(credential, body, options);
+      return true;
+    };
+    const markRestriction = async (kind, cooldown) => {
+      if (!currentAccountId) return;
+      const until = Date.now() + cooldown;
+      if (kind === "hard-plan" && access !== void 0) {
+        access.reject(currentAccountId, options.model, until);
+      } else {
+        await this.options.accountPool?.updateModelRateLimit(currentAccountId, options.model, until);
+      }
+    };
+    const emptyRetried = /* @__PURE__ */ new Set();
+    for (; ; ) {
+      if (!response.ok) {
+        const text = await response.text().catch(() => "");
+        const status = response.status;
+        let kind = classifyTraeError(status, text);
+        if (isTraePlanLimitBody(text)) kind = "hard-plan";
+        if (this.options.accountPool !== void 0 && shouldRotateTraeAccount(kind)) {
+          if (recordsTraeRateLimit(kind)) await markRestriction(kind, traeCooldownFor(kind));
+          if (await rotate()) continue;
+          throw new LlmError8(
+            `trae: \u6A21\u578B ${options.model} \u6240\u6709\u8D26\u53F7\u5747\u4E0D\u53EF\u7528\uFF08${errorDetail5(text)}\uFF09`,
+            kind === "quota-exceeded" || kind === "hard-plan" ? "QUOTA_EXCEEDED" : httpErrorCode5(status),
+            { status }
+          );
+        }
+        if (kind === "quota-exceeded") {
+          throw new LlmError8(`trae: \u79EF\u5206\u4E0D\u8DB3\uFF08${errorDetail5(text)}\uFF09`, "QUOTA_EXCEEDED", { status });
+        }
+        throw new LlmError8(`trae: ${errorDetail5(text)}`, httpErrorCode5(status), { status });
+      }
       try {
         yield* this.consumeSse(response, options);
         return;
@@ -45290,53 +45303,20 @@ var TraeAdapter = class extends LlmAdapter5 {
             throw new LlmError8(error.message, "QUOTA_EXCEEDED");
           }
           if (options.signal?.aborted) throw error;
-          rotateBudget -= 1;
           if (currentAccountId.length > 0) {
             const streamErr = error.cause;
-            const kind = streamErr instanceof TraeStreamErrorCause ? classifyTraeStreamCode(streamErr.code) : void 0;
-            if (kind === "hard-plan" && this.options.modelAccess !== void 0) {
-              this.options.modelAccess.reject(currentAccountId, options.model, Date.now() + traeCooldownFor(kind));
-            } else {
-              await this.options.accountPool.updateModelRateLimit(
-                currentAccountId,
-                options.model,
-                Date.now() + traeCooldownFor(kind)
-              );
-            }
+            const code = streamErr instanceof TraeStreamErrorCause ? streamErr.code : void 0;
+            const kind = code === void 0 ? void 0 : classifyTraeStreamCode(code);
+            await markRestriction(kind, traeCooldownFor(kind));
           }
-          if (rotateBudget <= 0) {
-            throw new LlmError8(error.message, "QUOTA_EXCEEDED");
-          }
-          const next = await this.options.accountPool.getAvailableAccount(
-            this.product.id,
-            options.model,
-            triedStreamAccounts
-          );
-          if (next === null || next === void 0 || triedStreamAccounts.has(next.entry.id)) {
-            throw new LlmError8(error.message, "QUOTA_EXCEEDED");
-          }
-          triedStreamAccounts.add(next.entry.id);
-          credential = next.credential;
-          currentAccountId = next.entry.id;
-          response = await this.send(credential, body, options);
-          if (!response.ok) {
-            const text = await response.text().catch(() => "");
-            const kind = classifyTraeError(response.status, text);
-            if (!shouldRotateTraeAccount(kind)) {
-              throw new LlmError8(`trae: ${errorDetail5(text)}`, httpErrorCode5(response.status), { status: response.status });
-            }
-            continue;
-          }
-          continue;
+          if (await rotate()) continue;
+          throw new LlmError8(error.message, "QUOTA_EXCEEDED");
         }
         const empty = error instanceof LlmError8 && error.message.includes("upstream returned no events");
-        if (!empty || attempt >= 1) throw error;
+        if (!empty || emptyRetried.has(currentAccountId)) throw error;
         if (options.signal?.aborted) throw error;
+        emptyRetried.add(currentAccountId);
         response = await this.send(credential, body, options);
-        if (!response.ok) {
-          const text = await response.text().catch(() => "");
-          throw new LlmError8(`trae: ${errorDetail5(text)}`, httpErrorCode5(response.status), { status: response.status });
-        }
       }
     }
   }
@@ -45401,6 +45381,7 @@ var TraeAdapter = class extends LlmAdapter5 {
     let loopDetected = false;
     const proseLoopGuard = isReasoningLoopGuardEnabled() ? createReasoningLoopDetector() : void 0;
     let proseLoopDetected = false;
+    const dsmlFix = createDsmlMarkerNormalizer();
     const suppressor = createBlankReasoningSuppressor();
     const toolCalls = /* @__PURE__ */ new Map();
     const toolOrder = [];
@@ -45470,8 +45451,12 @@ var TraeAdapter = class extends LlmAdapter5 {
                         if (proseLoopGuard.observe(delta.content)) proseLoopDetected = true;
                       }
                       if (!proseLoopDetected) {
-                        block.text += delta.content;
-                        yield { type: "text-delta", index: block.index, text: delta.content };
+                        const fixedDelta = dsmlFix.push(delta.content);
+                        block.text += fixedDelta;
+                        if (fixedDelta.length > 0) {
+                          gotAnyContent = true;
+                          yield { type: "text-delta", index: block.index, text: fixedDelta };
+                        }
                       }
                     }
                     if (delta.reasoning_content !== void 0) {
@@ -45554,13 +45539,10 @@ var TraeAdapter = class extends LlmAdapter5 {
                     const message2 = traeStreamErrorMessage(ev.errorCode, ev.errorMessage, options.model);
                     if (isRotatableStreamError(ev.errorCode) && !gotAnyContent) {
                       throw new LlmError8(message2, TRAE_ROTATABLE_STREAM_ERROR, {
-                        cause: new TraeStreamErrorCause(ev.errorCode)
+                        cause: new TraeStreamErrorCause(ev.errorCode, ev.errorMessage)
                       });
                     }
-                    throw new LlmError8(
-                      message2,
-                      ev.errorCode === 1005 || ev.errorCode === 4008 ? "QUOTA_EXCEEDED" : "SERVER"
-                    );
+                    throw new LlmError8(message2, streamErrorCode(ev.errorCode));
                   }
                   break;
                 }
@@ -45608,6 +45590,16 @@ var TraeAdapter = class extends LlmAdapter5 {
         }
       };
     }
+    {
+      const tail = dsmlFix.flush();
+      if (tail.length > 0 && !proseLoopDetected) {
+        const tailBlock = blocks.find((candidate) => candidate.kind === "text");
+        if (tailBlock !== void 0) {
+          tailBlock.text += tail;
+          yield { type: "text-delta", index: tailBlock.index, text: tail };
+        }
+      }
+    }
     if (textBlock !== void 0) {
       let textOut = textBlock.text;
       {
@@ -45627,7 +45619,7 @@ var TraeAdapter = class extends LlmAdapter5 {
       }
       textOut = stripBareThinkCloseTagIfEnabled(textOut);
       const truncated = proseLoopDetected && proseLoopGuard?.cutAt !== void 0 ? textOut.slice(0, proseLoopGuard.cutAt) : textOut;
-      const cleaned = stripCourseLeakIfEnabled(truncated);
+      const cleaned = fixDsmlMarkers(stripCourseLeakIfEnabled(truncated));
       if (cleaned !== "") {
         blockCount += 1;
         emittedProse = cleaned;
@@ -45645,6 +45637,7 @@ var TraeAdapter = class extends LlmAdapter5 {
       }
     }
     const argsTruncated = [...toolCalls.values()].some((block) => isTruncatedArguments(block.text));
+    const invalidArgBlocks = [...toolCalls.values()].filter((block) => hasUsableToolName(block.name)).map((block) => ({ block, kind: classifyToolArguments(block.text) })).filter((entry) => entry.kind === "invalid");
     const droppedUnnamedCalls = [...toolCalls.values()].some((block) => !block.announced);
     const proseCutByStopString = finishReason2 === "stop" && toolOrder.length === 0 && isProseTruncatedByStopString(emittedProse);
     const reasoningLoopIsSoleOutput = loopDetected && emittedProse === "" && toolOrder.length === 0;
@@ -45652,7 +45645,14 @@ var TraeAdapter = class extends LlmAdapter5 {
       loopGuard?.diagnostics,
       options.maxTokens,
       "reasoning"
-    ) } : loopDetected ? { kind: "max-tokens" } : finishReason2 === "length" || finishReason2 === void 0 && toolOrder.length > 0 || argsTruncated || proseCutByStopString || droppedUnnamedCalls && toolOrder.length === 0 ? { kind: "max-tokens" } : finishReason2 === "tool_calls" || toolOrder.length > 0 ? { kind: "tool-calls" } : { kind: "stop" };
+    ) } : loopDetected ? { kind: "max-tokens" } : toolArgsInvalidIsSoleOutput(
+      invalidArgBlocks.length,
+      emittedProse,
+      toolCalls.values(),
+      finishReason2 === "length" || finishReason2 === void 0 && !streamEnded
+    ) ? { kind: "error", failure: toolArgsInvalidFailure(
+      toolArgsInvalidBlocks(invalidArgBlocks)
+    ) } : finishReason2 === "length" || finishReason2 === void 0 && toolOrder.length > 0 || argsTruncated || proseCutByStopString || droppedUnnamedCalls && toolOrder.length === 0 ? { kind: "max-tokens" } : finishReason2 === "tool_calls" || toolOrder.length > 0 ? { kind: "tool-calls" } : { kind: "stop" };
     yield { type: "finish", reason: resolveEmptyResponseReason(reason, blockCount) };
   }
 };
@@ -63277,7 +63277,7 @@ import { createUserMessage, LlmError as LlmError16 } from "@deepseek-ai/dsh-llm"
 
 // vendor/channel-pack/src/gemini-adapter.ts
 import {
-  CONTEXT_WINDOW_EXCEEDED_CODE as CONTEXT_WINDOW_EXCEEDED_CODE3,
+  CONTEXT_WINDOW_EXCEEDED_CODE as CONTEXT_WINDOW_EXCEEDED_CODE4,
   isContextWindowExceededError as isContextWindowExceededError3,
   LlmAdapter as LlmAdapter10,
   LlmError as LlmError15,
@@ -64006,7 +64006,7 @@ var GeminiAdapter = class extends LlmAdapter10 {
         if (wireBytes > GEMINI_MAX_REQUEST_BODY_BYTES) {
           throw new LlmError15(
             `gemini: \u8BF7\u6C42\u4F53 ${wireBytes} \u5B57\u8282\u8D85\u8FC7\u4E0A\u9650 ${GEMINI_MAX_REQUEST_BODY_BYTES} \u5B57\u8282`,
-            CONTEXT_WINDOW_EXCEEDED_CODE3
+            CONTEXT_WINDOW_EXCEEDED_CODE4
           );
         }
         let response;
@@ -64124,7 +64124,7 @@ var GeminiAdapter = class extends LlmAdapter10 {
     const detail = text === "" ? "" : ` \u2014 ${text.slice(0, 500)}`;
     const message2 = `gemini: HTTP ${status}${detail}`;
     if (status === 400 && isGeminiContextOverflow(text)) {
-      return new LlmError15(message2, CONTEXT_WINDOW_EXCEEDED_CODE3, { status });
+      return new LlmError15(message2, CONTEXT_WINDOW_EXCEEDED_CODE4, { status });
     }
     if (status === 400 && isGeminiQuotaText(text)) {
       return new LlmError15(message2, "QUOTA_EXCEEDED", { status });
@@ -79132,6 +79132,8 @@ export {
   inject,
   isAutoCheckinExcluded,
   isRotatableTraeStreamCode,
+  isStreamPayloadTooLargeError,
+  isTraePlanLimitBody,
   makeReadImage,
   makeReadImageRequest,
   maybeClaimBonus,
@@ -79148,12 +79150,14 @@ export {
   refreshCatalogsOnce,
   resolveCacheKey,
   resolveServiceName,
+  resolveSoloDeviceId,
   rewriteTencentContentFingerprints,
   sanitizeToolSchema as sanitizeToolSchemaForTest,
   serializeTraeMessagesForTest,
   sessionIdFromCookie,
   shouldRefreshNow,
   signDpopJws,
+  streamErrorCode,
   stripClineSnapshotSuffix,
   traeCheckinHeaders,
   traeCooldownFor,

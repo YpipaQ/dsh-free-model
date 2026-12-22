@@ -126,6 +126,9 @@ const suites = [
   ['channel-service-name', 'channel-service-name-test.mjs', []],
   // 照搬上游 12-22 两个实质修复：豆包 item_id 路由、CodeArts 业务码信封。
   ['channel-upstream-2026-12-22', 'channel-upstream-2026-12-22-test.mjs', []],
+  // TRAE 请求模块回归上游：确定性失败不重试 / 空 SSE 按账号重试 /
+  // 统一 rotate / DSML 归一化 / 设备号 uid 纯数字校验 / PascalCase。
+  ['channel-trae-request-stability', 'channel-trae-request-stability-test.mjs', []],
   // ZCode：system 数组恒 3 块（第 4 块 ⇒ 405+3012），调用方 system 走 messages。
   ['channel-zcode-system-blocks', 'channel-zcode-system-blocks-test.mjs', []],
   // ZCode 405 恒不可重试（归 SERVER 会让 harness 白重试 5 轮并累积账号冷却惩罚）。

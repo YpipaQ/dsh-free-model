@@ -211,8 +211,8 @@ export function isRotatableTraeStreamCode(code: number): boolean {
  * 光凭 message 只能再去解析文案 —— 那是本文件反复警告的错误做法。
  */
 export class TraeStreamErrorCause extends Error {
-  constructor(readonly code: number) {
-    super(`trae stream error code=${code}`)
+  constructor(readonly code: number, message?: string) {
+    super(message !== undefined && message.length > 0 ? message : `trae stream error code=${code}`)
     this.name = 'TraeStreamErrorCause'
   }
 }
