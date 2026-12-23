@@ -10,14 +10,14 @@
  *
  * ⚠️ **不发** `x-session-affinity` / `X-Session-Id` —— 那是同一函数里
  * 「非 opencode provider」分支的头。opencode2dsh 误发了这两个，属可检测差异，
- * 我们跟真实 CLI。
+ * 本插件跟真实 CLI。
  *
  * ## 为什么 project id 用 40 hex
  *
  * 真实取值是 `sha1("git-remote:" + 归一化 remote URL)`
  * （`packages/core/src/project.ts` 的 `resolve()`），本机 opencode.db 实测
  * 形如 `895debfe16b1fcca5ebfa2e24b7b914797e632ec`。
- * opencode2dsh 用的是 `prj_<24hex>`（无依据的服务端形状猜测），我们跟真实 CLI 同形。
+ * opencode2dsh 用的是 `prj_<24hex>`（无依据的服务端形状猜测），本插件跟真实 CLI 同形。
  *
  * ## session id 的形状不是随意选的
  *
@@ -88,7 +88,7 @@ export function deriveProjectId(identity: string, generation: number): string {
 /**
  * 派生 session id：`ses_` + 12 位小写 hex（6 字节时间戳）+ **14** 位 base62。
  *
- * ## ⚠️⚠️ 尾段是 14 而不是 26（真实报障 2026-10-01）
+ * ## ⚠️⚠️ 尾段是 14 而不是 26（实测 2026-10-01）
  *
  * 官方 `id/index.ts` 里写的是 `const LENGTH = 26`，但那是**整段尾部长度**
  * （`randomBase62(LENGTH - 12)`），不是随机段长度。我第一版误读成「随机 26 位」，

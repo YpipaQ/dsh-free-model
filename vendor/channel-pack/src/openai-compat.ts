@@ -339,7 +339,7 @@ export function httpErrorCode(status: number): string {
 /**
  * **模型排队**（Qoder 业务码 `10605`）—— 从 SSE 错误帧里透出来的专用错误。
  *
- * ## 为什么需要它（真实缺陷，2026-09-27 现场反馈）
+ * ## 为什么需要它（真实缺陷，2026-09-27 实测）
  *
  * Qoder 的排队错误有**两种**下发形态，第一版修复只覆盖了第一种：
  *
@@ -459,7 +459,7 @@ export async function* consumeOpenAiSse(
   /**
    * **正文**死循环检测（**独立实例**，见 `createReasoningLoopDetector`）。
    *
-   * ## 真实缺陷（现场反馈，2026-09-25）
+   * ## 真实缺陷（实测，2026-09-25）
    *
    * 唯一活动 session（`lilishop-go` / `workbuddy/hy4-preview-f`）出现**正文**循环。
    * 旧实现只在 reasoning 分支调 `observe`，正文分支从不调用 → 正文循环**完全
@@ -663,7 +663,7 @@ export async function* consumeOpenAiSse(
           && data.code !== undefined
           && typeof data.message === 'string'
         ) {
-          // ⚠️ **排队识别：绝不能拿顶层 `code` 当门禁**（真实缺陷，现场反馈
+          // ⚠️ **排队识别：绝不能拿顶层 `code` 当门禁**（真实缺陷，实测
           // 2026-09-27 的**第三次**回归）。
           //
           // 实测帧（用户贴出的后缀 `(403/model_error)` 反推所得）：
@@ -690,7 +690,7 @@ export async function* consumeOpenAiSse(
               },
             )
           }
-          // ⚠️ **额度用尽必须归为不可重试**（真实缺陷，2026-09-27 现场反馈）：
+          // ⚠️ **额度用尽必须归为不可重试**（真实缺陷，2026-09-27 实测）：
           // 帧形如 `{code:110, message:"Billing daily count exceeded",
           // type:"model_error"}`，原先落到下面的 `SERVER` —— 而 `SERVER` **在**
           // harness 的 `DEFAULT_RETRYABLE_CODES` 里，于是「今日额度已用尽」这种
@@ -873,7 +873,7 @@ export async function* consumeOpenAiSse(
           }
           const fragment = call.function?.arguments ?? ''
           block.text += fragment
-          // ⚠️ **名称为空前不发射任何 chunk**（2026-09-23 定位，现场反馈）。
+          // ⚠️ **名称为空前不发射任何 chunk**（2026-09-23 定位，实测）。
           //
           // 早期在这里**立即** `yield block-start` + `tool-call-delta`，名字稍后
           // 才到。可 qoder 偶发一个**永远不带 name** 的 tool-call 分片
@@ -1047,7 +1047,7 @@ export async function* consumeOpenAiSse(
     // ── 残留标签**兜底剥离**（见 `stripBareThinkCloseTag`）──
     //
     // ⚠️ **默认关闭**（`DSH_THINK_LEAK_STRIP=1` 才启用）。用户决定（2026-09-27）：
-    // > 暂时不需要泄露过滤……**加了过滤可能有思考解析失败但是被过滤我们发现不了。**
+    // > 暂时不需要泄露过滤……**加了过滤可能有思考解析失败但是被过滤本插件发现不了。**
     // 即：兜底会**掩盖解析层的失败**。当前阶段要让泄漏**如实呈现**，
     // 才能观测「解析是否真的做对了」；确需应急再打开。
     //
@@ -1120,7 +1120,7 @@ export async function* consumeOpenAiSse(
    * 是否丢弃过**名称不可用**的 tool-call 块（见上方 tool_calls 分支）。
    *
    * 丢弃它们是对的（它们无法执行，且留着会污染会话），但**不能让这一步
-   * 静默地以 `stop` 结束** —— 那正是 AGENTS.md 记录的「没有任何报错就中断」
+   * 静默地以 `stop` 结束** —— 那正是 项目约定 记录的「没有任何报错就中断」
    * 那一类现象：模型本意要调工具，harness 却认为它「正常答完了」。
    * 故与截断同策：报 `max-tokens`（不完整、可重试），让 harness 重跑该步。
    */
@@ -1143,7 +1143,7 @@ export async function* consumeOpenAiSse(
   /**
    * 连接是否**被掐断**：既没有显式 `finish_reason`，也没有收到 `[DONE]`。
    *
-   * ⚠️ 这是「**没有任何报错就中断**」的根治点（现场反馈，2026-09-23）。
+   * ⚠️ 这是「**没有任何报错就中断**」的根治点（实测，2026-09-23）。
    * 旧判定把「未收到 finish_reason」与「有工具调用」绑在一起：
    *
    * ```ts
@@ -1168,10 +1168,10 @@ export async function* consumeOpenAiSse(
   /**
    * 正文是否被**上游停止串**掐断（见 `isProseTruncatedByStopString`）。
    *
-   * ⚠️ **现场反馈的真实缺陷**（2026-09-27）：「正文引用 `</think>` 导致对话中断」。
+   * ⚠️ **实测的真实缺陷**（2026-09-27）：「正文引用 `</think>` 导致对话中断」。
    * 上游把 `</think>` 当停止串，模型在正文里写它（哪怕包在反引号里）就会被掐断，
-   * 但服务端仍报 `finish_reason:"stop"` —— 我们据此判「模型正常答完」，
-   * harness 认为本轮已完成 → **没有任何报错就停住**（与 AGENTS.md 记的
+   * 但服务端仍报 `finish_reason:"stop"` —— 本插件据此判「模型正常答完」，
+   * harness 认为本轮已完成 → **没有任何报错就停住**（与 项目约定 记的
    * 「静默中断」同一类）。
    *
    * 判据收紧为**三条同时成立**，避免误伤正常回答：

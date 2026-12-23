@@ -171,7 +171,7 @@ export async function startZcodeLogin(
     response = await fetchImpl(ZCODE_OAUTH_CLI_INIT_URL, {
       method: 'POST',
       headers: {
-        // ⚠ 这里的 Bearer 是**我们自己生成的会话密钥**，不是用户凭据 ——
+        // ⚠ 这里的 Bearer 是**本插件自己生成的会话密钥**，不是用户凭据 ——
         // 官方就是这么做的（`UH(32).toString("hex")`）。
         Authorization: `Bearer ${flowSecret}`,
         'Content-Type': 'application/json',
@@ -423,11 +423,11 @@ export async function runZcodeLogin(
    *
    * ⚠ **不能给 `expires_at` 路径设下限**（曾经写成 `Math.max(5_000, …)`）。
    * 那会在服务端给出的授权有效期已经很近时，让本地**比服务端更晚**放弃 ——
-   * 于是用户明明已经无法再授权了，我们还在空转，最终报「超时」而不是
+   * 于是用户明明已经无法再授权了，本插件还在空转，最终报「超时」而不是
    * 更准确的「授权流程已过期」。
    *
    * 正确语义：截止时刻 = **min(调用方超时, 服务端有效期 - 余量)**。
-   * 余量留 1 秒（官方留 5 秒是为了网络往返，但我们这里间隔最低 1 秒即可）。
+   * 余量留 1 秒（官方留 5 秒是为了网络往返，但本插件这里间隔最低 1 秒即可）。
    */
   const remainingFromServer = flow.expiresAt > 0
     ? Math.max(0, flow.expiresAt * 1_000 - Date.now() - 1_000)

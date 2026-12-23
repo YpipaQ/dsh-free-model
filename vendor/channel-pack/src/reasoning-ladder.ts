@@ -34,7 +34,7 @@
  * 各写一份必然漂移，而漂移的症状是「同一个档位在两处算出不同结果」。
  *
  * ⚠️ 未登记的私有 id **不参与**就近匹配（见 {@link translateReasoningEffort}）：
- * 拿一个我们不知道强度的名字当候选，等于凭空猜一个强度。
+ * 拿一个本插件不知道强度的名字当候选，等于凭空猜一个强度。
  */
 
 /**
@@ -93,7 +93,7 @@ function declaredEffortName(id: string, provider?: string): string {
   return provider === 'doubao' ? DOUBAO_EFFORT_NAMES.get(id) ?? id : id
 }
 
-/** 强度序里登记过的名字（= 我们认识它，不是拼写错误）。 */
+/** 强度序里登记过的名字（= 本插件认识它，不是拼写错误）。 */
 export function isKnownReasoningEffort(effort: string): boolean {
   return reasoningRankOf(effort) !== undefined
 }
@@ -173,7 +173,7 @@ export function translateReasoningEffort(
  * 故客户端填这组值不会有任何降级。
  *
  * 未登记且不是规范名的 id（上游新冒出来的档位）返回 undefined ——
- * 那种情况下「该填什么」我们确实不知道，不能编。
+ * 那种情况下「该填什么」本插件确实不知道，不能编。
  */
 export function canonicalReasoningEffortFor(id: string, provider?: string): string | undefined {
   const effort = declaredEffortName(id, provider)

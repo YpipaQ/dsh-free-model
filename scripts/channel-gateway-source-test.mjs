@@ -109,7 +109,7 @@ apply(ctx, { disableOpencode: true })
 await new Promise(resolve => setTimeout(resolve, 600))
 
 // 一个已登录的 codearts 账号，让路由通过「有可用 provider」这一关。
-// （网关自己不做账号校验，但 `stream` 前的 resolveModelInfo 会读到我们的替身。）
+// （网关自己不做账号校验，但 `stream` 前的 resolveModelInfo 会读到本插件的替身。）
 
 /** 已注册的 kind 集合：`dsh-llm` 内建 + 项目里各生产者的增强，全部裸 kebab-case。 */
 const KNOWN_BARE_KINDS = new Set([

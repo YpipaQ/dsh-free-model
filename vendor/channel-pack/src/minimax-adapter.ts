@@ -118,7 +118,7 @@ const MINIMAX_ADAPTIVE_ONLY_PREFIX = 'MiniMax-M3.1'
  * M2.7 会被静默忽略（那会让用户以为关掉了、实际没关）。
  *
  * ⚠️ **展示名**：远端档位用原文字面量（官方 IDE 就是 `default` / `low` / …），
- * 但 `on` / `none` 是我们**追加**的（远端没有这两个名字），给中文名
+ * 但 `on` / `none` 是本插件**追加**的（远端没有这两个名字），给中文名
  * 「开启思考」/「关闭思考」以免用户看不懂。
  */
 export function minimaxReasoningInfo(
@@ -424,7 +424,7 @@ export class MinimaxAdapter extends LlmAdapter {
     // 其余模型不发 thinking 即接受（实测 200），且服务端默认会思考。
     const requiresAdaptiveThinking = options.model.startsWith(MINIMAX_ADAPTIVE_ONLY_PREFIX)
     // ⚠️ 档位合法性：不仅要「在 effortOptions 里」，还要考虑 `none`
-    //（「关闭思考」）—— 它是我们**为 switchable 模型追加**的档，
+    //（「关闭思考」）—— 它是本插件**为 switchable 模型追加**的档，
     // **不在**远端 `effortOptions` 里，故不能只按 effortOptions 过滤。
     // 判据与 `minimaxReasoningInfo` 的产出**保持一致**（否则 UI 给了选项、
     // 请求却把它丢掉 —— 用户选了「关闭思考」而模型仍在思考）。

@@ -15,7 +15,7 @@
  * ```
  * [中性 system]        HTTP 200
  * [system 带指纹]      HTTP 400 11128
- * [assistant 带指纹]   HTTP 400 11128   ← 我们 fork 原先完全没防这一格
+ * [assistant 带指纹]   HTTP 400 11128   ← 本插件 fork 原先完全没防这一格
  * [改写后 assistant]   HTTP 200
  * ```
  *
@@ -119,7 +119,7 @@ await step('⑥ DSH 自己的 system 首句也被改写（2026-10-21 国内版�
     '规则表应含其改写形态（对齐上游）')
 })
 
-await step('⑦ DSH 的 @ 文件引用说明句也被改写（2026-10-28 上游报障）', async () => {
+await step('⑦ DSH 的 @ 文件引用说明句也被改写（2026-10-28 上游实测）', async () => {
   // ⚠️ 本条**不含品牌词** —— 按「找含 DeepSeek Harness 的句子」普查必然漏掉。
   // 它是 `@deepseek-ai/dsh-file-reference-local` 注入的 context 段，agent 有
   // read 工具时**每轮必带** ⇒ 不登记 = 腾讯系渠道每轮 400。

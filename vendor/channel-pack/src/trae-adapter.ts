@@ -277,7 +277,7 @@ export interface TraeAdapterOptions {
    * （`modelRateLimits[model]`），传空串会让 `getAvailableAccount` 的限流
    * 过滤整体短路（`if (modelId.length === 0) return true`）—— 于是适配器
    * 刚写下的限流标记，下次选号时被完全忽略，**换号形同虚设**
-   * （现场反馈「没有切换」的两个根因之一）。
+   * （实测「没有切换」的两个根因之一）。
    *
    * 与 `LoomyAdapterOptions.resolveCredential` 同款（那里是既有正确实现）。
    */
@@ -563,7 +563,7 @@ function serializeTraeMessages(
     // tool 消息是「紧跟其 assistant `tool_calls` 的应答」，两者之间插任何消息
     // （哪怕只是本消息的正文或图片）都会被拒。
     //
-    // **真实缺陷**（2026-10-04 现场反馈）：`read_image`（工具结果内嵌图片）之后，
+    // **真实缺陷**（2026-10-04 实测）：`read_image`（工具结果内嵌图片）之后，
     // 整条会话在 trae 下**永久无法对话** —— 上游恒定回
     // `code=4027 Messages with role 'tool' must be a response to a preceding message
     // with 'tool_calls'`；坏报文已落进会话历史，每次请求原样重放，5 次重试与
@@ -768,7 +768,7 @@ function isTransportError(error: unknown): boolean {
  *
  * composer 的模型切换菜单**只渲染 `name`**（`dsh-client-ui-model-selection` 的
  * ModelSelect 里只有 `title: model.name` 与 `children: model.name`），
- * `description` **完全不读**。现场反馈「消耗倍率没有显示在切换模型列表的后面」
+ * `description` **完全不读**。实测「消耗倍率没有显示在切换模型列表的后面」
  * 正是因为早期版本放进了 `description`。
  *
  * 安全性：`name` **纯属展示** —— DSH 的选择与持久化只用 `id`，故附加价格不会
@@ -975,7 +975,7 @@ export class TraeAdapter extends LlmAdapter {
    * 该模型本次是否启用 **Max 模式**（1M 上下文）。
    *
    * 三个条件缺一不可（对齐 `Trae2api-cn/trae_remote_client.py:249-277`）：
-   * 1. 产品级开关（`DSH_TRAE_MAX_MODE`）未关 —— **默认开启**，用户要求
+   * 1. 产品级开关（`DSH_TRAE_MAX_MODE`）未关 —— **默认开启**，要求
    *    「上下文用最大的那一档」；显式设 `0` / `false` 才关回 200K；
    * 2. 远端 `display_config.max_mode === true` —— **绝不**给未标记的模型硬套
    *    Max 参数，上游会拒绝（`_max_mode_requested` 的注释明写
@@ -1068,7 +1068,7 @@ export class TraeAdapter extends LlmAdapter {
    * `listModels` 会按用户黑名单过滤（Channel Pack「显示列表」开关），于是**被关闭的
    * 模型不在其返回值里**。而设置页必须把关闭的模型也渲染出来（否则用户无法重新
    * 打开），RPC 层只能凭黑名单的 key（裸 id）补回 —— 那条路径拿不到展示名，
-   * 只能回退成裸 id，**倍率与模型显示名随之丢失**（现场反馈：「关闭的就没有显示
+   * 只能回退成裸 id，**倍率与模型显示名随之丢失**（实测「关闭的就没有显示
    * 倍率，关闭的应该也显示倍率」）。
    *
    * 故这里提供「不过滤黑名单」的目录，由 `model.list` 端点使用：它据此拿到
@@ -1207,7 +1207,7 @@ export class TraeAdapter extends LlmAdapter {
     //
     // ⚠️ **必须传 `options.model`**：这是选号主路径，`resolveCredential` 会把
     // 它透传给 `getAvailableAccount` 的 `modelId` 过滤限流账号。传空串等于
-    // 不按模型过滤，限流标记被忽略（现场反馈「没有切换」的根因之一）。
+    // 不按模型过滤，限流标记被忽略（实测「没有切换」的根因之一）。
     let credential = await this.options.resolveCredential(options.model)
     if (credential === undefined || isTraeExpired(credential)) {
       if (credential === undefined) {
@@ -1246,8 +1246,7 @@ export class TraeAdapter extends LlmAdapter {
     // 远端目录里 `display_config.multimodal` 一直在声明该能力，且直发图片后
     // 模型确实读到了像素（红图答「红色」、蓝图答「蓝色」、无图答「无法确定」）。
     // 早期这里无条件抛错（理由「SOLO 通道不支持图片」），配合 `inputModalities`
-    // 恒为 `['text']`，导致图片在**附件准入阶段**就被 DSH 拒掉（现场反馈
-    // Issue #IKHDKC）。
+    // 恒为 `['text']`，导致图片在**附件准入阶段**就被 DSH 拒掉（实测// Issue #IKHDKC）。
     //
     // 现在：`multimodal !== true` 的模型仍明确报错（实测 `DeepSeek-V4-Pro-Official`
     // 收到图后答「无法确定」、思考链说「但没有图片」，证明该标志是权威判据）；
@@ -1607,7 +1606,7 @@ export class TraeAdapter extends LlmAdapter {
     /**
      * **正文**死循环检测（**独立实例**，见 `createReasoningLoopDetector`）。
      *
-     * 真实缺陷（现场反馈，2026-09-25）：唯一活动 session 出现**正文**循环，
+     * 真实缺陷（实测，2026-09-25）：唯一活动 session 出现**正文**循环，
      * 而旧实现只在 reasoning 分支调 `observe` → 正文循环完全看不见。
      *
      * ⚠️ 两个实例不可合并：判据看尾部 3000 字符窗口的行去重率，两条通道
@@ -1898,7 +1897,7 @@ export class TraeAdapter extends LlmAdapter {
                   // 见 `traeStreamErrorMessage` 与 README 的 4001 条目）。
                   // 后果：额度类错误在此直接抛 QUOTA_EXCEEDED，**换号代码一行
                   // 都不执行**（它只写在 `if (!response.ok)` 里），而该码不在
-                  // DSH 的可重试集合 → 现场反馈「不会切换账号」。
+                  // DSH 的可重试集合 → 实测「不会切换账号」。
                   //
                   // 现在：**未产出任何内容**时抛哨兵码，让外层换号重发；
                   // 已有输出则如实抛真实错误码（绝不重放，防重复计费）。
@@ -2050,7 +2049,7 @@ export class TraeAdapter extends LlmAdapter {
       // ── 残留标签**兜底剥离**（见 `stripBareThinkCloseTag`）──
       //
       // ⚠️ **默认关闭**（`DSH_THINK_LEAK_STRIP=1` 才启用）。用户决定（2026-09-27）：
-      // > 暂时不需要泄露过滤……**加了过滤可能有思考解析失败但是被过滤我们发现不了。**
+      // > 暂时不需要泄露过滤……**加了过滤可能有思考解析失败但是被过滤本插件发现不了。**
       // 即兜底会**掩盖解析层的失败**；当前要让泄漏如实呈现以便观测。
       //
       // ⚠️ **必须在切分之后**：切分负责「解析」，本行只兜底纯标签块。
@@ -2112,7 +2111,7 @@ export class TraeAdapter extends LlmAdapter {
      * 正文是否被**上游停止串**掐断（见 `isProseTruncatedByStopString`）。
      *
      * 上游把 `</think>` 当停止串：模型在正文里写它（哪怕包在反引号里）就会被
-     * 掐断，但仍报 `finish_reason:"stop"` —— 我们据此判「正常答完」会让本轮
+     * 掐断，但仍报 `finish_reason:"stop"` —— 本插件据此判「正常答完」会让本轮
      * **没有任何报错就停住**。
      */
     const proseCutByStopString = finishReason === 'stop'
@@ -2200,7 +2199,7 @@ export class TraeAdapter extends LlmAdapter {
  *    不是量出来的字符天花板。
  * 2. **它守的是别人客户端的形态**。那两道闸门的另一道是
  *    `TRAE_REMOTE_QUERY_MAX_CHARS`（**扁平化 query** 的硬上限），而本插件的 trae
- *    链路里**根本没有 `query` 字段** —— 我们发的是 OpenAI 形状的 `messages[]`
+ *    链路里**根本没有 `query` 字段** —— 本插件发的是 OpenAI 形状的 `messages[]`
  *    （上游那句 `Messages with role 'tool' must be a response to a preceding
  *    message with 'tool_calls'` 本身就证明它在逐条读 role）。
  * 3. **它的前提被本仓库的探针推翻了**。2026-10-04 的实发探针（请求体抓下来打印确认
@@ -2223,7 +2222,7 @@ export class TraeAdapter extends LlmAdapter {
  * 引入 Max 模式（声明 1M tokens）后，写死的 480,000 没跟着涨，与 DSH 的压缩点
  * （`窗口 × 0.8`，1M → 800K tokens ≈ 170 万字符）**脱钩**：界面显示「才用了 8%」，
  * 适配器却每轮静默丢掉约四分之三的历史（真实会话量：1,898,903 字符 = 旧预算的
- * **396%**）。现场反馈原文「trae 显示的上下文长度不对」——
+ * **396%**）。实测原文「trae 显示的上下文长度不对」——
  * **那正是这道闸门造成的**，不是任何上游限制造成的。
  *
  * 中间版本把它改成「声明窗口 × 系数」（系数 2 → 5），能让**实测内容**下不再误伤，
@@ -2251,7 +2250,7 @@ export class TraeAdapter extends LlmAdapter {
  *    真正的 **Max 档**（注入远端 `max_mode=true` 后的 1M 声明）与常规档 > 100 万
  *    字符**都还没探** —— 但闸门已删，这两点只在「想加回来」时才需要补；
  * 2. 若确实要设闸门，它**必须可观测**（记日志/上报），不能静默改语义；
- * 3. 判据与全部取证见 `AGENTS.md` 的「TRAE 历史闸门（已删除）」段。
+ * 3. 判据与全部取证见 的「TRAE 历史闸门（已删除）」段。
  *
  * 失败落点（**已知可见**，不是静默）：一个上游事件都没收到会抛 `TRANSPORT`
  * （"upstream returned no events"，见本文件 `stream()` 的 `!sawAnyUpstreamEvent`

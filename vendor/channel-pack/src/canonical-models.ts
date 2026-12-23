@@ -52,7 +52,7 @@
  * - qoder 系的 `auto` 是**客户端选模模式**，不是可指定调用的模型。
  *
  * ⚠️ 它们若参与归一化会变成若干「只有一个渠道」的虚拟模型，且语义上是空的
- * （用户选 `aggregate/default-model` 等于选了个我们无法保证语义的东西）。
+ * （用户选 `aggregate/default-model` 等于选了个本插件无法保证语义的东西）。
  */
 export const EXCLUDED_ALIASES: ReadonlySet<string> = new Set([
   'default-model',
@@ -73,7 +73,7 @@ export const EXCLUDED_ALIASES: ReadonlySet<string> = new Set([
 const PRIMARY_CHANNEL: Readonly<Record<string, 'id' | 'name'>> = Object.freeze({
   qoder: 'name',
   qodercn: 'name',
-  // ⚠️ accio（阿里 Accio Work，2026-10-13，用户要求）：与 qoder **完全同因** ——
+  // ⚠️ accio（阿里 Accio Work，2026-10-13，要求）：与 qoder **完全同因** ——
   //    它的 `modelCode` 是 `1Drift-F8hS3mK7pL2n` 这种**内部代号**（上游刻意不给
   //    可读 id，真名只在 `modelDisplayName` 里，详见
   //    `docs/agent-notes/providers-accio.md` §7）。走 id 通道的实测后果：
@@ -180,7 +180,7 @@ export const CANONICAL_OVERRIDES: Readonly<Record<string, Readonly<Record<string
     //（其展示名不带版本号）。在确认前**故意不登记** —— 它会经 name 通道归成
     // `deepseek-flash`，单独成一个虚拟模型。登记它请先跑实发验证。
     /**
-     * ⚠️⚠️ **accio**（用户要求它进聚合的轮换候选表，2026-10-13）。
+     * ⚠️⚠️ **accio**（要求它进聚合的轮换候选表，2026-10-13）。
      *
      * ## 为什么需要（实测的键形态差异）
      *
@@ -270,7 +270,7 @@ export function canonicalKeyFor(
   //（`dsh-llm/lib/index.js`：`typeof model.name !== 'string'` ⇒ 抛
   // `INVALID_CATALOG`）⇒ **整个聚合目录不可用**。
   //
-  // 可达性说明（为什么仍要修）：`provider` 来自 `ctx.llm.listProviders()` 且我们已
+  // 可达性说明（为什么仍要修）：`provider` 来自 `ctx.llm.listProviders()` 且本插件已
   // 用白名单收窄（全是本插件内部常量），模型 id 则来自各渠道 `listModels()` ——
   // 其中 `cline` 会透传远端 id，是唯一的注入面。远端给出 `constructor` 这种 id 的
   // 概率极低，但**后果是全局的、修法是一行**，故按「宁可多一道闸」处理。
@@ -297,7 +297,7 @@ export function canonicalKeyFor(
 /**
  * 规范键 → **官方展示名**（用户在模型选择器里看到的名字）。
  *
- * ⚠️ 只登记我们**确定**的模型。未登记的回退为键本身（不编造）—— 编造一个
+ * ⚠️ 只登记本插件**确定**的模型。未登记的回退为键本身（不编造）—— 编造一个
  * 「看起来像官方」的名字比显示裸键更糟：用户无从判断它是不是自己想的那个模型。
  * ⚠️ 展示名**不含倍率**：倍率是**按渠道**不同的运行时信息，写进规范名会让同一
  * 虚拟模型在不同渠道下显示不同名字（与「归一」的目的相反）。

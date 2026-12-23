@@ -95,7 +95,7 @@ export interface OpencodeFallbackModel {
 /**
  * 兜底模型表（**以真机实测为准**，2026-10-01）。
  *
- * ⚠️ 每条都对应 `docs/superpowers/specs/2026-10-02-opencode-zen-endpoint-matrix.md`
+ * ⚠️ 每条都对应 设计文档
  * 里一次成功的真实请求。`isFree` 的含义是「**匿名通道**（`Bearer public`）
  * 能否使用」，不是官方定价表的 Free 标记 —— 这是本插件唯一关心的维度。
  *
@@ -139,9 +139,9 @@ export function isFreeOpencodeModel(id: string): boolean {
 }
 
 /**
- * 该模型在我们**已实现并实测可达**的通道里是否存在。
+ * 该模型在本插件**已实现并实测可达**的通道里是否存在。
  *
- * ## 为什么远端目录必须过这道闸（真实报障 2026-10-01）
+ * ## 为什么远端目录必须过这道闸（实测 2026-10-01）
  *
  * `GET /v1/models` 返回全部 84 个模型，且**不含任何协议信息**
  * （字段只有 id/object/created/owned_by）。若直接把它们交给 DSH，
@@ -217,7 +217,7 @@ export function classifyOpencodeError(
     return { kind: 'go_usage_limit', ...retryAfterMs === undefined ? {} : { retryAfterMs }, detail }
   }
   if (body.includes('FreeTierError')) {
-    // 形状门禁：伪装形态被拒。**不重试也不换槽**（我们每槽发的是同一套形状，
+    // 形状门禁：伪装形态被拒。**不重试也不换槽**（本插件每槽发的是同一套形状，
     // 换槽重试无意义），如实透传让人知道「伪装需跟进上游更新」。
     return { kind: 'free_tier', detail }
   }
@@ -229,7 +229,7 @@ export function classifyOpencodeError(
       || lower.includes('getaddrinfo') || lower.includes('econnrefused')) {
     return { kind: 'transport', detail }
   }
-  // ⚠️⚠️ **402 必须单独归类**（真实报障 2026-10-01）：
+  // ⚠️⚠️ **402 必须单独归类**（实测 2026-10-01）：
   // 实测付费 key 余额耗尽时上游回 `402
   // {"error":{"type":"server_error","message":"...Insufficient account funds"}}`。
   // 若落进下面的 `status >= 500` 之外、又被 `httpErrorCode` 归成 `SERVER`，

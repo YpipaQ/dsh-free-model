@@ -114,7 +114,7 @@ function finiteNumber(value: unknown): number | undefined {
  *
  * ⚠️ 实测余额端点返回的是**字符串**（`remaining_amount: "800.00"`），
  * 而 `finiteNumber` 只认 `number` —— 用它会把 800 静默算成 0。
- * 上游既然用字符串规避浮点，我们就不该假设它哪天不变。
+ * 上游既然用字符串规避浮点，本插件就不该假设它哪天不变。
  *
  * 非有限 / 无法解析 ⇒ `undefined`（**不编造 0**，由调用方决定语义）。
  */
@@ -230,7 +230,7 @@ export function minimaxPanelToCheckinStatus(panel: MinimaxSigninPanel): CheckinS
     //
     // 客户端权威实现（`.minimax-forensics/shared-dist/daily-signin.js`）里
     // **根本没有 `isStreakDay` 这个概念** —— 它只有 `getCurrentSigninStreak()`
-    //（与我们的 `streakDays` 逐行一致）。故无法从客户端反推正确判据。
+    //（与本插件的 `streakDays` 逐行一致）。故无法从客户端反推正确判据。
     // ⚠️ 要改先拿到 `bonus_points` 的权威语义（或真实「非连续日」样本），
     // **不要**凭猜测把它改成别的表达式。
     isStreakDay: (target?.bonusPoints ?? 0) > 0,

@@ -36,7 +36,7 @@
  * 用户按免费预期使用却被计费。
  *
  * 这一「集合动态判定、不硬编码」的做法与 CodeArts 的 benefit 集合同源
- * （见 `src/models.ts` 的 `isCodeArtsBenefitModel` 与 AGENTS.md 的对应章节）。
+ * （见 `src/models.ts` 的 `isCodeArtsBenefitModel` 与 项目约定 的对应章节）。
  */
 
 import type { ClineCredential } from './cline.js'
@@ -103,7 +103,7 @@ export function isClineFreeModel(
  * ⚠️ **必须写进 `name`，不是 `description`**：composer 的模型切换菜单
  * 只渲染 `name`（`dsh-client-ui-model-selection` 的 ModelSelect 里只有
  * `title: model.name` 与 `children: model.name`，**完全不读 `description`**）。
- * `description` 只在 `/model` 弹窗里用。这是被现场反馈纠正过的结论
+ * `description` 只在 `/model` 弹窗里用。这是被实测纠正过的结论
  * （「消耗倍率没有显示在切换模型列表的后面」）。
  *
  * `name` 纯属展示：DSH 的选择与持久化只用 `id`，故附加标记不会污染会话历史。
@@ -237,7 +237,7 @@ export function mergeClineModels(
   // ⚠️ **远端已给出权威目录时，兜底表只用于给远端仍认识的条目补元数据**，
   // 不再新增远端不认识的条目 —— 后者意味着该模型已被上游下架，并回列表会让
   // 用户看到一个标着「免费」的模型、选中却回 `404 {"error":"model not found"}`
-  // （真实报障：`cline-free/deepseek-v4.1-flash` 于 2026-10-05 从 `free` 数组
+  // （实测：`cline-free/deepseek-v4.1-flash` 于 2026-10-05 从 `free` 数组
   // 移除后，仍在模型列表里以「免费」出现，且**重启也不会消失** —— 合并发生在
   // 每次全新加载时）。
   //

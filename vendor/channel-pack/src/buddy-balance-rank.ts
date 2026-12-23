@@ -77,7 +77,7 @@ export const BUDDY_EXPIRING_WINDOW_MS = BUDDY_EXPIRING_WINDOW_DAYS * 24 * 60 * 6
  * 判据本身没错，但这类池想用锁定就得把窗口放宽（如 `DSH_BUDDY_EXPIRING_WINDOW_DAYS=31`，
  * 让"本批包"整体算临时）。
  *
- * ⚠️ 窗口只能由**用户显式**改：默认值必须是用户定的 15 天。
+ * ⚠️ 窗口只能由**用户显式**改：默认值必须是约定的 15 天。
  */
 export const DSH_BUDDY_EXPIRING_WINDOW_DAYS = 'DSH_BUDDY_EXPIRING_WINDOW_DAYS'
 

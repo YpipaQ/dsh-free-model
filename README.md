@@ -260,10 +260,10 @@ npm run channel-pack      # 从 vendor/channel-pack/src 重新打包（需要 es
 | 许可与版权 | MIT，© 2026 **Ebony-Vinyl**（见本仓库 [`LICENSE`](https://github.com/YpipaQ/dsh-free-model/blob/slim-channels-only/LICENSE)） |
 
 ⚠️ 它**不是渠道与模型数据的数据源** —— 它自己没有固定节奏地从下面的真上游刷新那段副本，
-所以我们查模型列表一律去 ②。
+因此查模型列表一律去 ②。
 
 宿主半身（`index.js` / `client.js` / `src/*.js`）的**骨架出自它** —— 那是本 fork 的起点。
-⚠️ **截至当前版本，我们还没有从它的 2.2/2.3 取过宿主侧修复**：那些改动集中在
+⚠️ **截至当前版本，本插件还没有从它的 2.2/2.3 取过宿主侧修复**：那些改动集中在
 被本 fork 删掉的车道与页面上（免费车道、EAC、桌面壳、插件升级页），取不进来。
 将来若它有落在**保留车道**上的宿主修复，按「改动即回写」的规矩单独移植。
 
@@ -284,7 +284,7 @@ npm run channel-pack      # 从 vendor/channel-pack/src 重新打包（需要 es
 - **许可与版权**：MIT，© 2026 **Jet**（见 `vendor/channel-pack/LICENSE`）
 - 本 fork 吸收的提交：`345f0a07b22713c0ae189ca7d8b97ec4f64626c6`（2026-10-06），出处与再构建步骤见 `vendor/channel-pack/NOTICE.md`
 
-我们在这个副本上做的是**外科手术式跟进**：当前版本的模型档位、`spark-x` 上下文窗口、
+本插件在这个副本上做的是**外科手术式跟进**：当前版本的模型档位、`spark-x` 上下文窗口、
 档位展示顺序，以及目录完整性／广播／冷启动预热，都是逐条对齐 Jet 上游的实测结论移植过来的
 （每条改动的依据都写在对应源码注释里）。**没有他这份实现，这个插件不存在。**
 

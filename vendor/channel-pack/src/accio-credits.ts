@@ -505,7 +505,7 @@ function accioQuotaResetIso(quota: AccioQuota | undefined, nowMs: number = Date.
  * 而 `obj['constructor']` 会命中原型链上的键 —— 那时 `label` 会变成一个**函数**，
  * 面板上就出现 `function Object() { [native code] }`。本仓库已把
  * 「查表用 `Object.hasOwn` / 导出助手，不要用下标」记为通用判据
- * （见 AGENTS.md 的注册表一节），`Map` 从根上免除这一类。
+ * （见 的注册表一节），`Map` 从根上免除这一类。
  */
 function accioAccountTierExtra(userInfo: AccioUserInfo | undefined): RpcCreditsBalanceExtra | undefined {
   const level = userInfo?.userLevel ?? ''

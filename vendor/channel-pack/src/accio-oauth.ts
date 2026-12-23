@@ -8,7 +8,7 @@
  * 但逐字逆向 `out/main/index.js` 的 `startLoginWithCallbackMode` 表明：
  * Accio 走的是**标准 PKCE**，`client_id = 'accio-work'`（**公开客户端、无 secret**），
  * 且回调落在**本地 loopback**、代码里对 `return_url` **无白名单校验**。
- * ⇒ 我们可以用**自己的** loopback 完成授权，完全不需要 IDE。
+ * ⇒ 本插件可以用**自己的** loopback 完成授权，完全不需要 IDE。
  *
  * ## ⚠️⚠️ 打开浏览器：绝不能用 `cmd /c start`
  *

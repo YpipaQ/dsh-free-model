@@ -40,7 +40,7 @@
  * 也没有用「先查 directory 再注册」——查与注册之间存在同样的竞态窗口，
  * 只有 try/catch 能把检查与提交做成原子。
  *
- * ## ⚠ configurable provider 声明已**刻意停用**（2026-10-01，用户要求）
+ * ## ⚠ configurable provider 声明已**刻意停用**（2026-10-01，要求）
  *
  * **现象**：「设置 → 模型 → 提供商」里常驻十二行本插件的 provider（codearts /
  * buddy / workbuddy / lobsterai / qoder / qodercn / trae / cline / loomy /

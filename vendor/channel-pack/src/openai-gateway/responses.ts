@@ -84,7 +84,7 @@ import { failureToOpenAiError, withSuggestion, type SuggestionHook } from './str
 import { rewriteTencentContentFingerprints } from './tencent-fingerprint.js'
 import { toOpenAiUsage } from './usage.js'
 
-/** 请求体形状（只声明我们用到的字段；其余原样忽略）。 */
+/** 请求体形状（只声明本插件用到的字段；其余原样忽略）。 */
 export interface OpenAiResponsesRequest {
   model?: unknown
   input?: unknown
@@ -268,13 +268,13 @@ export interface DroppedTool {
  *   （有些客户端会把 Chat 的 tools 原样发过来，为此报 400 毫无收益）。
  * - **`namespace`**：把里面的 function 子工具**摊平**成顶层 function
  *   （见 {@link flatNamespaceToolName}）。⚠️ 包括标了 `defer_loading: true` 的
- *   子工具 —— 那套「延迟加载 + 用 `tool_search` 搜出来」的机制我们表达不了，
+ *   子工具 —— 那套「延迟加载 + 用 `tool_search` 搜出来」的机制本插件表达不了，
  *   直接给模型反而不会丢工具（cc-switch / sub2api 同样如此处理）。
  * - **其余类型**（`custom` / `tool_search` / `web_search` / `file_search` /
  *   `computer_use` / `mcp` …）：**丢弃并通过 `onDrop` 报告**，
  *   但**绝不让整轮请求失败**。
  *
- * ## 为什么这里从「一律报错」改成「丢弃 + 上报」（真实报障，2026-10-03）
+ * ## 为什么这里从「一律报错」改成「丢弃 + 上报」（实测，2026-10-03）
  *
  * Codex App 接网关后整轮对话直接失败：
  * `tool type namespace is not supported（网关只提供 function 工具）`。
@@ -377,7 +377,7 @@ function flattenResponsesTools(
 /**
  * `function_call_output.output` 可能是字符串，也可能是内容块数组。
  *
- * ⚠️ **必须支持图片**（2026-10-04 修，真实报障）：Codex 的 `view_image` 工具把
+ * ⚠️ **必须支持图片**（2026-10-04 修，实测）：Codex 的 `view_image` 工具把
  * 读到的图直接放进 `output`（`[{type:'input_image',image_url:'data:…'}]`）。
  * 早先这里走 `textFromContent`，它对图片**直接抛错** ⇒ 用户一让模型看图，
  * 整轮对话就 400「tool 消息的内容不能包含图片」，且坏报文落进历史后被**每次重放**，
@@ -753,7 +753,7 @@ function applyStateChunk(state: Accumulated, chunk: StreamChunk): void {
  *
  * ⚠️ `input_tokens` **含缓存命中**（官方口径），命中部分在
  * `input_tokens_details.cached_tokens` 里**单列但仍是它的子集**。
- * 详见 `usage.ts` 文件头的事故记录（用户报障：接入 Codex 后 raccoon 的
+ * 详见 `usage.ts` 文件头的事故记录（实测接入 Codex 后 raccoon 的
  * 上下文占用被少算上百倍）。
  */
 function usageJson(usage: TokenUsage): Record<string, unknown> {
@@ -955,7 +955,7 @@ export async function collectResponsesResult(
    *
    * ⚠️ 少了这道闸门，任何「先被收尾、随后又来一个 `block-end`」的块都会再新建一个
    * 同索引项 —— 同一次工具调用于是发出**两个** `function_call`、共用同一个
-   * `call_id`（见 {@link toResponsesSse} 里对用户报障的完整说明）。
+   * `call_id`（见 {@link toResponsesSse} 里对实测的完整说明）。
    */
   const closed = new Set<number>()
   // 摊平名 → `{namespace, name}`：响应侧要把 `function_call` 还原成客户端认的形态。
@@ -1173,7 +1173,7 @@ export async function* toResponsesSse(
       // 同索引项** ⇒ 同一次工具调用发出**两个** `function_call`、共用同一个
       // `call_id`。Codex 对此判
       // `tool calls and tool results do not match, please start a new conversation and retry`
-      // 并**终止整轮对话**（用户报障 2026-09-04，会话证据见 AGENTS.md「网关弹窗」相邻章节）。
+      // 并**终止整轮对话**（实测 2026-09-04，会话证据见 「网关弹窗」相邻章节）。
       //
       // 正确语义与 DSH 的权威实现 `BlockAssembler` 一致：**块之间可以并行开启**，
       // 各自由自己的 `block-end` 收尾；到流末尾仍未收尾的才由 `closeAll()` 兜底。

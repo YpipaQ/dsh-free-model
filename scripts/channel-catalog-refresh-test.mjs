@@ -1,6 +1,6 @@
 /**
  * 模型上下架自适应（目录定时刷新）的回归钉子
- * （2026-11-02，用户要求「自适应模型上下架，实时」）。
+ * （2026-11-02，要求「自适应模型上下架，实时」）。
  *
  *     node scripts/channel-catalog-refresh-test.mjs
  *
@@ -131,8 +131,7 @@ await step('④ 目录刷新必须真的有触发点（每日 + 账号变更；�
   const pureSeg = src.slice(pureStart, pureNext > 0 ? pureNext : pureStart + 4000)
   assert.match(pureSeg, /catch \(error\)/, '逐家失败必须被捕获（一家失败不中断其余）')
   assert.match(pureSeg, /deps\.onError/, '失败应上报给调用方（由它记日志）')
-  // ⚠️ 新增纪律：**没配账号的渠道不得刷新**（2026-11-09 用户报障：
-  // 未配 cline 账号却每 30 分钟刷「models.dev 拉取失败 / 无可用凭据」）
+  // ⚠️ 新增纪律：**没配账号的渠道不得刷新**（2026-11-09 实测：// 未配 cline 账号却每 30 分钟刷「models.dev 拉取失败 / 无可用凭据」）
   assert.match(pureSeg, /deps\.hasAccount/, '纯函数内必须有账号闸门')
   assert.match(pureSeg, /if \(!has\) continue/, '没账号必须 continue（不刷新）')
   // 接线：refreshAllCatalogs 必须把真实账号探针传进去
@@ -261,7 +260,7 @@ await step('⑥b cline 的 ensureRemoteModels 入口必须有账号闸门（覆�
     '没账号时**不得**置 remoteComplete —— 账号是后来才登录的，置 true 会让它永久不再拉')
 })
 
-await step('⑥ 行为：无账号渠道**不会被刷新**（2026-11-09 报障：未配 cline 却每 30 分钟刷）', async () => {
+await step('⑥ 行为：无账号渠道**不会被刷新**（2026-11-09 实测：未配 cline 却每 30 分钟刷）', async () => {
   // 用真实 AccountPool 验证 `hasLoggedInAccount` 的契约 —— 刷新器的闸门就挂在它上面。
   const poolMod = await import('../vendor/channel-pack/pack.js')
   assert.equal(typeof poolMod.refreshCatalogsOnce, 'function',

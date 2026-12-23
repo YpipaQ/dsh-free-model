@@ -7,8 +7,7 @@
  * + 标准 SSE**：`data:` 帧 + 空 `data:` 终止帧，思考在 `delta.reasoning_content`，
  * **无加密、无信封、无格式转换**。与 qoder 同形，故消息序列化与 SSE 消费
  * 直接复用 `src/openai-compat.ts` —— 那是为这种形态抽的共享层，
- * **新增** provider 用它正是其设计意图（AGENTS.md 只禁止拿它去重构
- * buddy/lobsterai 的既有实现）。
+ * **新增** provider 用它正是其设计意图。
  *
  * ⚠️ **认证头与业务端点不同**：chat 端点**只认** `Authorization: Bearer`，
  * 而 `/models`、`/points/*` 只认 `token`。故 `stream()` 用
@@ -93,7 +92,7 @@ const LOOMY_EFFORT_NAMES: Readonly<Record<string, string>> = {
 }
 
 /**
- * 本插件选用的**默认思考档位**（用户要求：`high`）。
+ * 本插件选用的**默认思考档位**（要求 `high`）。
  *
  * ⚠️ **不采信远端的 `default_reasoning_effort`**（它声明的是 `low`）。
  * 依据是 DSH 的取值逻辑 —— `dsh-client-ui-model-selection` 的
@@ -374,7 +373,7 @@ export class LoomyAdapter extends LlmAdapter {
     if (contextWindow !== undefined && contextWindow > 0) {
       resolved.context = { contextWindow }
     }
-    // 思考档位：**远端 `reasoning_efforts` 直接生成**（用户要求）。
+    // 思考档位：**远端 `reasoning_efforts` 直接生成**（要求）。
     const reasoning = this.reasoningFor(entry, fallback)
     if (reasoning !== undefined) resolved.reasoning = reasoning
     return resolved
@@ -385,7 +384,7 @@ export class LoomyAdapter extends LlmAdapter {
    *
    * ⚠️ **此前根本不声明** —— DSH 的思考强度选择器**只会**从
    * `resolveModel().reasoning` 渲染，故两个站点从来没出现过档位选择器，
-   * 尽管远端早就下发了 `reasoning_efforts`。这与 Qoder 那次（AGENTS.md 2.2 节）
+   * 尽管远端早就下发了 `reasoning_efforts`。这与 Qoder 那次
    * 是**完全同型**的缺陷。
    *
    * 三条口径：
@@ -401,7 +400,7 @@ export class LoomyAdapter extends LlmAdapter {
     // 远端优先；远端整体失败时用兜底表（两者字段同名同形）。
     const efforts = entry?.efforts ?? fallback?.efforts
     if (efforts === undefined || efforts.length === 0) return undefined
-    // ⚠️ **默认档用本插件自己的「高」，不采信远端的 `default_reasoning_effort`**（用户要求）。
+    // ⚠️ **默认档用本插件自己的「高」，不采信远端的 `default_reasoning_effort`**（要求）。
     // 依据：远端声明的是 `low`，而 DSH 的 `effectiveEffort` 直接取 `defaultEffort`
     // （`dsh-client-ui-model-selection`：`state.current?.reasoningEffort ?? reasoning?.defaultEffort`），
     // 即「用户没选时发哪个档」完全由这里决定 —— 沿用 low 会让默认思考偏浅。

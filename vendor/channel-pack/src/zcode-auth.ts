@@ -107,7 +107,7 @@ export interface ZcodeProbeResult {
  * 阿里云验签时会把 param 与请求头 `x-aliyun-captcha-verify-region` **成对**校验，
  * 两边不是同一个 region 就必然 `400 / 3007`（captcha 校验失败）。
  *
- * ⚠ 真实缺陷（Gitee issue IKJNPS，现场反馈，非 cn 区账号 100% 复现）：
+ * ⚠ 真实缺陷（Gitee issue IKJNPS，实测，非 cn 区账号 100% 复现）：
  * 「一键领取」此前由调用方自己去 `fetchCaptchaConfig()` 拿配置产 param，
  * 而 region 走 `claimDailyFor` 的**兜底常量** `ZCODE_CAPTCHA_FALLBACK.region`
  * （`cn`）。于是 z.ai 国际渠道（服务端下发 `region: "sgp"`）这类账号
@@ -152,7 +152,7 @@ export interface ZcodeAuthOptions {
  *
  * ⚠ **不许**写成 `parseInt(env) || 默认值` 那类判断 —— `0` 恰恰是本开关**唯一**
  *   有意义的取值，`||` 会把它当成假值静默换成默认（本仓库在
- *   `DSH_QODER_QUEUE_TIMEOUT_MS` 上犯过一次，AGENTS.md 有记录）。
+ *   `DSH_QODER_QUEUE_TIMEOUT_MS` 上犯过一次，项目约定 有记录）。
  *   网在 `tests/unit/zcode-carrier-auth.spec.ts` 的「只有显式 `0` 关掉」那条。
  */
 export function internalCarrierEnabledFromEnv(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -287,8 +287,8 @@ export class ZcodeAuth extends Service {
    *
    * 官方把每次结果作为 `traceless_passed` / `interactive_displayed` 上报，
    * 并维护两个计数器 —— 那是它判断「设备信誉是否在恶化」的手段。
-   * 我们至少要把这两个数**记下来并通过日志暴露**，否则降级发生时
-   * 用户和我们都没有任何趋势可看（这正是这次排查最缺的东西）。
+   * 本插件至少要把这两个数**记下来并通过日志暴露**，否则降级发生时
+   * 用户和本插件都没有任何趋势可看（这正是这次排查最缺的东西）。
    */
   private readonly captchaStats = {
     /** 无感验证直接通过的次数。 */
@@ -401,7 +401,7 @@ export class ZcodeAuth extends Service {
    * 从账号池里第一个**凭据可用**的 zcode 账号读取。
    *
    * ⚠ **不看 `enabled`** —— 与其余 provider 的既有约定一致
-   * （`AGENTS.md`：停用只影响自动选号，与凭据是否可用无关）。
+   * 。
    * 用户停用了账号，面板仍应能显示它的额度与状态。
    */
   private async readCredentialFromPool(): Promise<ZcodeCredential | undefined> {
@@ -515,7 +515,7 @@ export class ZcodeAuth extends Service {
     /**
      * ⚠ 授权 URL 必须**立刻**拿到并返回：前端的 `window.open` 只在
      * 用户手势窗口内有效（等用户授权完再返回必被弹窗拦截 ——
-     * `AGENTS.md` 记过 CodeArts 早期这个缺陷）。
+     * 项目约定 记过 CodeArts 早期这个缺陷）。
      *
      * 故这里手工编排「发起 → 回调 URL → 后台轮询」，而不是直接
      * `await runZcodeLogin()`（那会阻塞到授权完成）。
@@ -554,7 +554,7 @@ export class ZcodeAuth extends Service {
          * 被添加两次」的**唯一**可靠判据。此前这一跳把它丢了，
          * 于是无法去重 —— 同一账号点两次「添加账号」就得到两条。
          *
-         * ⚠ 不要改用 `device_mid` 做判据：那是我们**随机生成**的，
+         * ⚠ 不要改用 `device_mid` 做判据：那是本插件**随机生成**的，
          * 同一账号重新登录会变（见 `zcode.ts` 的字段注释）。
          */
         ...loginResult.userId.length > 0 ? { user_id: loginResult.userId } : {},
@@ -735,7 +735,7 @@ export class ZcodeAuth extends Service {
    *
    * 官方 `f3()` 对 captcha 配置做了 60 秒 TTL 缓存 + 在飞去重
    *（`out/renderer/assets/styles-*.js` 的 `expiresAt: t + 6e4`）。
-   * 此前我们在 `index.ts` 用 `??=` 做**永久缓存** —— 两个问题：
+   * 此前本插件在 `index.ts` 用 `??=` 做**永久缓存** —— 两个问题：
    *
    * 1. **服务端换 `sceneId`／灰度切换后永不生效**（必须重启宿主）；
    * 2. **首次拉取失败会被永久固化**（`??=` 把失败结果也记住）。
@@ -949,7 +949,7 @@ export class ZcodeAuth extends Service {
    * 时**重试多少次都没用**，它不是概率问题。
    *
    * ## ★ 返回值带 `source`（评审 C4）
-   * 领取端点 `/zcode-plan/billing/claim` **始终索要** captcha（实测：带非法与不带都
+   * 领取端点 `/zcode-plan/billing/claim` **始终索要** captcha（实测带非法与不带都
    * `400/3007`，且校验**前置于** plan 校验）⇒ 内部 param 在这条路径上被拒的概率
    * 比推理路径高得多，必须能归因。`claimDailyWith` 靠这个 `source` 决定
    * 「记一次 internalRejected + 当次换注入链重发一次」（见那里）。
@@ -1055,12 +1055,12 @@ export class ZcodeAuth extends Service {
            * 记下本次是「无感直接通过」还是「弹了交互式验证」。
            *
            * ⚠ `interactiveDisplayed` 的**上升趋势**是设备信誉恶化的先行指标 ——
-           * 而此前我们完全没有这个数，排查时只能靠猜（这正是本次最缺的东西）。
+           * 而此前本插件完全没有这个数，排查时只能靠猜（这正是本次最缺的东西）。
            */
           if (outcome.interactive) this.captchaStats.interactiveDisplayed += 1
           else this.captchaStats.tracelessPassed += 1
           /**
-           * ⚠ **降级要显式告警**（不能只默默计数）：它意味着上游已把我们
+           * ⚠ **降级要显式告警**（不能只默默计数）：它意味着上游已把本插件
            * 当风险用户，继续高频请求只会更糟。
            */
           if (outcome.interactive) {
@@ -1108,7 +1108,7 @@ export class ZcodeAuth extends Service {
    * captcha 产出的**观测快照**（供 Channel Pack / 诊断读取）。
    *
    * 对齐官方维护 `traceless_passed_count` / `captcha_displayed_count` 的思路：
-   * 用户与我们都该能看到「无感通过 vs 被要求交互」的比例趋势。
+   * 用户与本插件都该能看到「无感通过 vs 被要求交互」的比例趋势。
    */
   captchaObservability(): {
     tracelessPassed: number
@@ -1169,7 +1169,7 @@ export class ZcodeAuth extends Service {
    * 拉模型目录。
    *
    * ⚠ ZCode 的模型表是**静态白名单**（实测可用的两个），不发网络请求
-   * 去枚举 —— 上游 `/v1/models` 是桥的端点（我们不再依赖桥），
+   * 去枚举 —— 上游 `/v1/models` 是桥的端点（本插件不再依赖桥），
    * 而 `client/configs` 的模型池含**实测不可用**的两条
    * （`GLM-5-Turbo` / `GLM-5.2` 返回空响应）。
    * 故直接返回兜底表，语义是「实测可用的清单」。
@@ -1183,7 +1183,7 @@ export class ZcodeAuth extends Service {
      *     而上游说的是 `1_000_000` / `128_000`；
      *   - **思考档位完全不出现**（兜底表当时没有档位字段）。
      *
-     * 现场反馈正是「上下文窗口 1000000、最大输出 128000，但选不了思考档位」
+     * 实测正是「上下文窗口 1000000、最大输出 128000，但选不了思考档位」
      * —— 那两个数字来自上游/用户手填，而**档位是代码里根本没有**。
      *
      * ⇒ 档位、视觉能力、窗口、输出上限**全部以上游为准**。
@@ -1229,7 +1229,7 @@ export class ZcodeAuth extends Service {
    *
    * ## ⚠ 判据是「有没有可领的 plan」，**不是**「列表是否为空」
    *
-   * 与 Qoder 那次教训同型（`AGENTS.md` 记过）：服务端在活动不同阶段
+   * 与 Qoder 那次教训同型：服务端在活动不同阶段
    * 都可能回空列表。而 ZCode 的服务端**不会主动推送**活动 ——
    * 必须先补 `event/report`（`app_launch` + `app_daily_active`），
    * `preview` 才会下发 plan。
@@ -1318,7 +1318,7 @@ export class ZcodeAuth extends Service {
    * ## ★ 内部载体的**需求位**归这里（2026-09-29）
    *
    * 领取端点 `/zcode-plan/billing/claim` **始终强制索要** captcha
-   * （实测：带非法 captcha 与不带 captcha 都回 `400/3007`，且**校验前置于 plan 校验**），
+   * （实测带非法 captcha 与不带 captcha 都回 `400/3007`，且**校验前置于 plan 校验**），
    * 而**模型请求**自 ZCode 3.14.4（2026-09-29）起**不再校验**（6 个采样点不带验证头也
    * HTTP 200，官方更新说明同口径）⇒ 需求位只能跟领取走。
    *
@@ -1348,7 +1348,7 @@ export class ZcodeAuth extends Service {
    * 修复前的形态是**两份真相**：`channel-pack-rpc.ts` 的注入回调自己
    * `fetchCaptchaConfig()` 拿配置产 param，而 region 走本方法的**默认参数**
    * `ZCODE_CAPTCHA_FALLBACK.region` ⇒ 非 cn 区账号 100% 领不到
-   * （现场反馈：15/15 全部 3007；同账号改用配置里的 region 后立即成功 +100M）。
+   * （实测，15/15 全部 3007；同账号改用配置里的 region 后立即成功 +100M）。
    *
    * ⇒ 这里解析**一次**配置，region 从它取、并把它传给注入回调：
    * 「产 param 的那份」与「写 region 的那份」从此是**同一个对象**。
@@ -1432,7 +1432,7 @@ export class ZcodeAuth extends Service {
       //   client 只要看到它就一直产（成功冷却 25s 一轮），而没人消费 ⇒ 白烧设备级配额。
       setCaptchaDemand(false)
       /**
-       * ★ **领取结束即关掉外挂 chromium**（现场反馈 2026-10-02）。
+       * ★ **领取结束即关掉外挂 chromium**（实测，2026-10-02）。
        *
        * > 领取完 chromium 还是留存在任务栏，图标还会闪烁。
        *
@@ -1536,7 +1536,7 @@ export class ZcodeAuth extends Service {
        *
        * ## 为什么领取上尤其严重
        * `/zcode-plan/billing/claim` **始终**索要 captcha，且校验**前置于** plan 校验
-       * （实测：带非法 captcha 与不带 captcha 都回 `400/3007`）⇒ 内部 param 在这里
+       * （实测带非法 captcha 与不带 captcha 都回 `400/3007`）⇒ 内部 param 在这里
        * 被拒的概率比推理路径高得多。少了这段，用户看到的就是「一键领取直接失败」，
        * 而失败原因只有一个干巴巴的 `3007`。
        *
@@ -1742,7 +1742,7 @@ export class ZcodeAuth extends Service {
    *
    * ## ⚠⚠ 这里曾经有一个**数据破坏缺陷**（真实缺陷，2026-10-02）
    *
-   * **现场反馈**：「登录了 2 个账号（两个不同微信各自收到 bigmodel 登录通知），
+   * **实测**：「登录了 2 个账号（两个不同微信各自收到 bigmodel 登录通知），
    * 第二个账号有余额，但插件刷新积分显示 0，发消息报『额度已用尽』，
    * 而 IDE 里同一个账号发消息能收到回复」。
    *
@@ -1753,7 +1753,7 @@ export class ZcodeAuth extends Service {
    * **实测证据**（用户机器 `~/.dsh/.credentials.yaml`）：两个条目的
    * `zcode_jwt` 的 sha256、`device_mid`、`account_label`（同一昵称）、
    * `bigmodel_access_token` **全部逐字节相同** —— 同一个账号占了两条。
-   * 用户确认「是两个不同微信账号」，故**只能是覆盖所致**。
+   * 确认「是两个不同微信账号」，故**只能是覆盖所致**。
    *
    * ⚠ **此处刻意不写真实值**：ref 名会暴露账号编号、昵称是用户的微信账号名、
    * `device_mid` 是设备标识。需要复核时从本机凭据自行取。
@@ -1798,7 +1798,7 @@ export class ZcodeAuth extends Service {
      * 别的账号填上」—— 那正是本次数据破坏的成因。
      *
      * 曾经还有个「用**本机磁盘凭据**补上」的兜底，它同样不可实施：
-     * 单账号的磁盘凭据 vs 多账号的池，我们**无法判断**它属于哪一个。
+     * 单账号的磁盘凭据 vs 多账号的池，本插件**无法判断**它属于哪一个。
      * 而那条路本身也已随 2026-10-05 的决策整体删除。
      *
      * ⇒ 如实报错，让用户重新登录该账号。这是**唯一**不会造成数据破坏的选项。
@@ -1837,8 +1837,7 @@ export class ZcodeAuth extends Service {
    * `current()` 先读池且**不看 `enabled`**，`getAvailableAccount` **过滤 `enabled`**，
    * 两者可能指向不同账号 ⇒ 「A 的凭据写进 B 的 ref」（见 `src/index.ts` 的 `refresh`）。
    *
-   * ⚠ **只按 `refreshable` 过滤、不看 `enabled`**（`AGENTS.md` 既有约定：
-   * 停用只影响自动选号，与凭据新鲜度无关）。
+   * ⚠ **只按 `refreshable` 过滤、不看 `enabled`**。
    */
   async refreshAll(pool: AccountPool): Promise<void> {
     const accounts = pool.listAccountsByProvider(this.product.id)
@@ -1918,7 +1917,7 @@ export class ZcodeAuth extends Service {
   /**
    * ★ **关掉外挂 chromium** —— 只由**领取积分**流程在收尾时调用。
    *
-   * ## 为什么需要（现场反馈 2026-10-02）
+   * ## 为什么需要（实测，2026-10-02）
    *
    * > 领取完 chromium 还是留存在任务栏，图标还会闪烁。
    *
@@ -1983,7 +1982,7 @@ export class ZcodeAuth extends Service {
  * 把上游的领取结果映射成 Channel Pack 的 `ClaimOutcome`。
  *
  * @param options.internalRetried 这条结果来自「3007 之后换 chromium 重发」那一次
- *   （评审 C4）。⚠ 文案要据此区分：换链之后**仍然**被拒 ⇒ 上游多半已把我们降级成
+ *   （评审 C4）。⚠ 文案要据此区分：换链之后**仍然**被拒 ⇒ 上游多半已把本插件降级成
  *   交互式验证 / 设备信誉不足，继续重试只会更糟（`CaptchaBackoff` 引用了那句
  *   「继续请求不会让信誉恢复，只会更糟」）；而随手一个 3007 未必如此。
  */
@@ -2013,7 +2012,7 @@ export function toClaimOutcome(
      * ★ 填**真实额度**（2026-10-03）。
      *
      * 此前固定填 0（注释称「避免把 token 伪装成积分」），于是面板显示
-     * 「领取成功 +0 积分」而用户实际拿到 1 亿 token —— 真实报障。
+     * 「领取成功 +0 积分」而用户实际拿到 1 亿 token —— 实测。
      * 额度取自 `plan.entitlements[0].grant_units`（实测 100000000）。
      *
      * ⚠ **单位照实传**：ZCode 下发 token，前端据此用 formatTokens
@@ -2079,7 +2078,7 @@ export function toClaimOutcome(
      *
      * 为什么不无条件附：`toClaimOutcome` 是**公共纯映射函数**，既有若干
      * 只传 `(outcome, planId)` 的调用点（单测、以及「只要文案不要现场」的场景）。
-     * 无条件附会凭空渲染出 `账号#1 · 距上条 —` —— 而那时我们**并不知道**
+     * 无条件附会凭空渲染出 `账号#1 · 距上条 —` —— 而那时本插件**并不知道**
      * 是哪个账号，`账号#1` 是**编造**的（`normalizeKey` 把所有未知账号归一成
      * 同一个 `-` 桶），违反本模块「如实降级、不编造」的红线。
      * ⇒ 用 `sentAt` 当「有现场」的标记：真实领取路径（`claimDailyWith`）**始终**传，

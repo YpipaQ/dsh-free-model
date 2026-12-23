@@ -21,7 +21,7 @@
  * `officeace: true` 是一把**哑锁**。用户的真实后果：每天都在**烧永久套餐包**，
  * 而面板上那句「今日额度用尽后将没有可用账号」永远不会出现。
  *
- * 用户在 issue 里给的两条修法我们选了**完整实现**（另一条是「摘掉
+ * 用户在 issue 里给的两条修法本插件选了**完整实现**（另一条是「摘掉
  * `permanentLock: true`，让按钮消失」）—— 因为该承诺在 officeace 上是**可兑现的**：
  * 服务端会给每个积分桶下发到期时间（`creditGroups[].expiresAt`），
  * 「只剩不会近期作废的桶」是**本地就能判定**的事实。
@@ -80,7 +80,7 @@ export interface OfficeAceAccountRef {
  * ⚠️ **刻意不返回 `undefined`**：`undefined` 会被读成「没有余额」，
  *    而本判定必须把「**读不到**」与「**读到且没有临期额度**」分开报
  *    （把一次网络抖动报成「额度用尽」会让用户去解锁并不可撤回地烧钱 ——
- *    `buddyLockedError` 的 doc 里有这条真实报障）。
+ *    `buddyLockedError` 的 doc 里有这条实测）。
  */
 export type OfficeAceSummaryRead =
   | { readonly ok: true; readonly summary: OfficeAceSubscriptionSummary }
@@ -307,7 +307,7 @@ export function createOfficeAceCredentialProvider(
  * ## ⚠️ 三条硬要求
  *
  * 1. **必须与「额度用尽」分开报「读不到」**：把一次网络抖动说成「用尽」会让用户
- *    去解锁，而解锁会**不可撤回地**烧掉永久积分（`buddyLockedError` 的同款真实报障）。
+ *    去解锁，而解锁会**不可撤回地**烧掉永久积分（`buddyLockedError` 的同款实测）。
  * 2. **不得建议「重新登录」**：officeace 那条 401 的取证已证明重新登录**改变不了**
  *    `modelAppKey`/`modelAppSecret`（issue IKLTHB 第 ② 条）—— 把它写进这里就是
  *    换一个地方重复那条被证伪的指引。

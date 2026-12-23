@@ -107,8 +107,8 @@ const QODER_CREDITS_TIMEOUT_MS = 15_000
 /**
  * 账号尚未在 Qoder 侧「开通过」时的提示文案。
  *
- * ⚠️ **真实缺陷（现场反馈，2026-09-26）**：用本插件经 GitHub 授权**新注册**
- * 的 Qoder 账号，一键签到显示「当前没有可领取的活动」，用户以为是我们没做对
+ * ⚠️ **真实缺陷（实测，2026-09-26）**：用本插件经 GitHub 授权**新注册**
+ * 的 Qoder 账号，一键签到显示「当前没有可领取的活动」，用户以为是本插件没做对
  * （「需要 qoder 登录后在 `~\.qoder` 下建立对应用户的 … 才能正确领取」）。
  *
  * 实测证明**不是设备身份问题**（4 个 uid 经 `runtime-info.exe` 产出**完全相同**
@@ -494,7 +494,7 @@ async function loadCampaigns(
  * - `todayCheckedIn`：**只有存在「领过」的领分类活动时才为 true**
  *   （`CLAIM_BENEFIT` 且 `claimStatus === 'CLAIMED'`）。
  *
- *   ⚠️ **不能写成「没有可领活动即为 true」**（真实缺陷，现场反馈
+ *   ⚠️ **不能写成「没有可领活动即为 true」**（真实缺陷，实测
  *   「没领过就显示已经领取，去 IDE 看还是可以领取的状态」）：
  *   「列表里没有可领项」**不等于**「今天领过了」—— 它还可能是
  *   ① 未到刷新时间（每日 10:00 UTC+8）、② 请求头不完整导致服务端未下发
@@ -574,7 +574,7 @@ function claimableCampaigns(parsed: QoderCampaigns): QoderCampaign[] {
   )
 }
 
-/** 领取响应里我们需要的字段。 */
+/** 领取响应里本插件需要的字段。 */
 interface QoderClaimResult {
   status?: string
   replayed?: boolean
@@ -660,7 +660,7 @@ function describeNonJson(status: number, text: string): string {
  * - 全部失败 → `failed`（带上第一条错误原因）。
  *
  * ⚠️ **「无可领活动」必须是 `inactive`，不能报 `already-claimed`**
- * （真实缺陷，现场反馈「没领过就显示已经领取」）：旧实现在
+ * （真实缺陷，实测「没领过就显示已经领取」）：旧实现在
  * `targets.length === 0` 时直接返回「今天已领取」，于是只要服务端没下发
  * 可领项（含**请求头不完整**、未到刷新时间、本就无活动三种情形），
  * 界面就显示「今天已领取」，与 IDE 的「可领取」直接矛盾。

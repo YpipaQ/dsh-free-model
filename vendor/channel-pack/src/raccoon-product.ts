@@ -53,7 +53,7 @@ import { RACCOON_REQUEST_IMAGE_MAX_BYTES } from './image-budget.js'
  * | `extra_body.thinking={type:'disabled'}` | **6/6、8/8 全为 0** → ✅ 真关闭 |
  * | `extra_body.thinking={type:'enabled'}` | 均值 **218** → ✅ 与默认等价 |
  *
- * 故我们**只暴露这两态**：开（enabled）与关（disabled）。
+ * 故本插件**只暴露这两态**：开（enabled）与关（disabled）。
  *
  * ## ⚠️ 无效的写法（都实测过，别照着试）
  *
@@ -75,7 +75,7 @@ import { RACCOON_REQUEST_IMAGE_MAX_BYTES } from './image-budget.js'
  *
  * ⚠️ id 用 `on` 而不是 `high`：服务端虽接受 `high` 字样，但它走的是
  * `reasoning_effort` 通道、**实测无效果**。用 `on` 避免让用户误以为
- * 「选的是高强度档」—— 我们能表达的只有「开 / 关」。
+ * 「选的是高强度档」—— 本插件能表达的只有「开 / 关」。
  */
 export const RACCOON_EFFORT_ON = 'on'
 
@@ -92,7 +92,7 @@ export const RACCOON_EFFORT_OFF = 'off'
  * ⚠️ 本表是**名称映射**、与顺序无关（键是 id）。**声明顺序**在
  * {@link RACCOON_REASONING_EFFORTS}，那才是「关闭 → 开启」的强度序。
  *
- * 理由是**如实**：我们能表达的只有「思考开 / 关」这一个布尔维度，
+ * 理由是**如实**：本插件能表达的只有「思考开 / 关」这一个布尔维度，
  * 没有任何强度档位（`reasoning_effort` 实测无效）。叫「深度思考」会让用户
  * 以为存在「浅度思考」之类的其他档位可选，而实际上没有。
  */
@@ -130,7 +130,7 @@ export const RACCOON_REASONING_EFFORTS: readonly string[] = Object.freeze([
  *
  * 依据：实测「不发参数」与「显式 `{type:'enabled'}`」的思考量**等价**
  *（均值 222 vs 218），即**服务端默认就是开启**。故默认标成 `on`
- * 是**如实描述**，不是我们强行改变行为。
+ * 是**如实描述**，不是本插件强行改变行为。
  */
 export const RACCOON_DEFAULT_EFFORT = RACCOON_EFFORT_ON
 
@@ -256,7 +256,7 @@ const RACCOON_FALLBACK_MODELS: readonly RaccoonFallbackModel[] = [
   },
   {
     id: 'sn-kimi-k3',
-    // ⚠️ 1 倍也要显示（现场反馈「为什么 Kimi-K3 没有倍率，ide 是 1 倍，
+    // ⚠️ 1 倍也要显示（实测「为什么 Kimi-K3 没有倍率，ide 是 1 倍，
     // 1 倍也要显示倍率」）—— 见 `raccoonDisplayName` 的注释。
     name: 'Kimi-K3 · x1',
     contextWindow: 1_000_000,
@@ -285,13 +285,13 @@ const RACCOON_FALLBACK_MODELS: readonly RaccoonFallbackModel[] = [
 /**
  * 远端 `tags` 缺 `vision`、但**实测能看图**的模型。
  *
- * ## ⚠️ 为什么需要它：`tags` 不是能力契约（真实缺陷，用户 2026-10-03 报障）
+ * ## ⚠️ 为什么需要它：`tags` 不是能力契约（真实缺陷，用户 2026-10-03 实测）
  *
  * 症状：给 `sn-deepseek-v4-1-flash` 发图，模型回「无法读取图片 / 不支持图片」。
  *
  * ### 根因链
  *
- * 1. 我们把「远端 `tags` 含 `vision`」当成了服务端能力声明；
+ * 1. 本插件把「远端 `tags` 含 `vision`」当成了服务端能力声明；
  * 2. `sn-deepseek-v4-1-flash` 的 `tags` 是
  *    `["general","code","html","analysis","reasoning","auto"]` —— **没有** `vision`
  *    （`display_description` 也只写「通用对话、代码开发、复杂分析」，不提图像识别）；
@@ -331,11 +331,11 @@ const RACCOON_FALLBACK_MODELS: readonly RaccoonFallbackModel[] = [
  * 个案，新增条目必须先有真实请求证据。若改成「该家恒支持」，将来上架纯文本模型时
  * 会把图放行、让上游回一个更难懂的 400 —— 错误更晚、更难排查。
  *
- * ### ⚠️ 顺带发现：`sn-glm-5-3` 节点不一致（provider 侧缺陷，不归我们）
+ * ### ⚠️ 顺带发现：`sn-glm-5-3` 节点不一致（provider 侧缺陷，不归本插件）
  *
  * 它 3 次里只对 1 次，两次回「当前模型不支持图片或视频输入」。错误体暴露网关有
  * 3 个 fallback 组（`raccoon-4eb26a` / `raccoon-0c119c` / `raccoon-ecc5fd`），
- * **部分节点是纯文本的**。它本来就带 `vision` 标签、我们一直在发图，
+ * **部分节点是纯文本的**。它本来就带 `vision` 标签、本插件一直在发图，
  * **本次修复不改变它的行为**，故按「已知 provider 缺陷」记录而不特殊处理。
  */
 export const RACCOON_IMAGE_CAPABILITY_OVERRIDES: ReadonlySet<string> = new Set([
@@ -363,7 +363,7 @@ export function raccoonSupportsImage(modelId: string, tags: readonly string[]): 
 export const RACCOON: RaccoonProduct = {
   id: 'raccoon',
   // ⚠️ 用『Raccoon (商汤)』而非『Raccoon Work (商汤)』—— 后者在 Channel Pack 的
-  // provider Tab 里**触发换行**（现场反馈）。客户端内的品牌名是 `Raccoon Work`，
+  // provider Tab 里**触发换行**（实测）。客户端内的品牌名是 `Raccoon Work`，
   // 但那个词组太长；缩短成 `Raccoon` 后与其余 provider 的标签长度一致
   //（`CodeBuddy (腾讯)` / `LobsterAI (有道)` / `WorkBuddy (国际版)`）。
   displayName: 'Raccoon (商汤)',

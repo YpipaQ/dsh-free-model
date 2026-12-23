@@ -327,7 +327,7 @@ export async function refreshGeminiCredential(
  *
  * ⚠️ 用 `id`（= `sub`）当账号主键：邮箱用户可以随时改，`sub` 不会变。
  * 失败**不抛错**（身份只是展示信息，不该让整个授权失败），但会通过
- * `onFailure` 上报原因 —— 2026-10-03 现场反馈「昵称退化成池 id」时这里
+ * `onFailure` 上报原因 —— 2026-10-03 实测「昵称退化成池 id」时这里
  * 静默吞掉了一切异常，导致无从排查。
  */
 export async function fetchGeminiUserInfo(
@@ -396,7 +396,7 @@ export interface GeminiOAuthOptions {
   /**
    * 身份兜底（userinfo）失败时的上报口。
    *
-   * ⚠️ 这是 2026-10-03 报障的直接教训：`fetchGeminiUserInfo` 曾把一切异常
+   * ⚠️ 这是 2026-10-03 实测的直接教训：`fetchGeminiUserInfo` 曾把一切异常
    * 静默吞成 `{}`，于是「昵称退化成池 id」在现场**零日志可查**。
    */
   onIdentityFailure?: (reason: string) => void

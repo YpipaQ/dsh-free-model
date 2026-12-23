@@ -1978,7 +1978,7 @@ window.__ModuleLoader__.load({
       const connected = statuses === undefined ? 0 : CHANNEL_PROVIDERS.filter(row => (statuses[row.id]?.accounts?.enabled ?? 0) > 0).length
       const failed = !ready && pack.state === 'failed'
       /**
-       * **渠道分组**（2026-11-11 用户要求）：「已接入账号的一组、未接入的一组；
+       * **渠道分组**（2026-11-11 要求）：「已接入账号的一组、未接入的一组；
        * 已接入的上移、未接入的不动」。
        *
        * ⚠️ 顺序判据：`CHANNEL_PROVIDERS` 是**硬编码**的产品顺序（codearts → buddy →

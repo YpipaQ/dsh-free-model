@@ -21,7 +21,7 @@
  * 而**同一个 token、同一组身份头**，只要请求体带上 `{"project":"aicode-consumers"}`
  * 就 200 —— 唯一的变量就是 `project`。同一账号的**推理**请求本来就在信封里带
  * `project`（`gemini-messages.ts:278`），所以只有配额这条链路会 403：
- * 面板显示「凭据已失效」，而「测试」按钮照样能发请求（用户 m07113 报障）。
+ * 面板显示「凭据已失效」，而「测试」按钮照样能发请求（用户 m07113 实测）。
  *
  * 字段名是 `project`，**不是** `cloudaicompanionProject` —— 后者会 400
  * `Unknown name "cloudaicompanionProject": Cannot find field.`。值取凭据里的
@@ -101,7 +101,7 @@ const GEMINI_QUOTA_UNIT = '%'
  * Google AI Pro」的是 `paidTier`（`g1-pro-tier` / `Google AI Pro` 对
  * `free-tier` / `Antigravity Starter Quota`）。原版 `project.go:25-34` 的
  * `loadCodeAssistResponse` **没有 `paidTier` 字段**，所以原版做不到这件事
- * —— 这是我们的新增能力，不要"对齐原版"把它删掉。
+ * —— 这是本插件的新增能力，不要"对齐原版"把它删掉。
  *
  * ⚠️ `currentTier` 只作兜底（`paidTier` 缺席时）。
  */
@@ -377,7 +377,7 @@ async function requestQuotaSummary(
     return {
       balance: null,
       // ⚠️ 403 有两种成因，文案不能一概说"凭据已失效"：本账号缺 5 小时窗口时
-      // 上游对 `{}` 回 `SUBSCRIPTION_REQUIRED`，凭据其实是好的（现场反馈形态）。
+      // 上游对 `{}` 回 `SUBSCRIPTION_REQUIRED`，凭据其实是好的（实测形态）。
       // 这里把上游的 `reason` 透出来，否则面板只会误导人去重新登录。
       error: response.status === 401 || response.status === 403
         ? `配额查询被拒（HTTP ${response.status}）${quotaRejectionHint(text)}`

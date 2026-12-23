@@ -253,8 +253,8 @@ export async function fetchCodeArtsRemoteModels(
   // `deepseek-v4-flash`，而两者在后端是**不同模型**、benefit 属性相反
   // （实测：`-0731` 不带 maas_type → 404；无后缀的不带 → 成功、带上 →
   // `unsupported model`）。记录被改写过的 id 会把无后缀模型错误标记为
-  // benefit，导致它反而调用失败。既然该 id 我们根本不发送，它也就无从
-  // 决定我们发送的 id 的 benefit 属性。
+  // benefit，导致它反而调用失败。既然该 id 本插件根本不发送，它也就无从
+  // 决定本插件发送的 id 的 benefit 属性。
   const benefitIds: string[] = []
 
   // 1. opengw gateway/config — benefit 模型（glm-5.3-flash 等）

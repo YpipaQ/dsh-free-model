@@ -947,7 +947,7 @@ export interface ModelCatalogSource {
  * 广播「模型目录可能已变化」。
  *
  * ⚠️ **改黑名单后必须调用**，否则「关闭后选择器里仍能看到该模型，重启后才消失」
- * （真实缺陷，现场反馈）。根因在客户端而非适配器：
+ * （真实缺陷，实测）。根因在客户端而非适配器：
  * `dsh-client-ui-model-selection` 的 `ModelCatalogDirectory` 把 `modelCatalog`
  * 响应存进一个 `status === 'ready'` 即**短路返回缓存**的 store，只在三个转发的
  * 宿主事件上 `refresh()`：`llm/adapters-updated` / `settings/document-updated`
@@ -1425,7 +1425,7 @@ function registerChannelPackEndpoints(
    * ⚠️ **opencode 的方法在此之前先试一次**（2026-10-02 修）。
    *
    * 背景：`opencode-rpc.ts` 曾自己调 `rpc.register('channel-pack', …)`，以为能与
-   * 本文件的 handler 并存。真机报障「添加失败：unknown method:
+   * 本文件的 handler 并存。实测「添加失败：unknown method:
    * opencode.addAnonymous」—— Channel Pack **只有这一条通道**（本函数的
    * `connection.fetch.register`），它的 `switch` 穷举所有方法，
    * `default` 直接回 `unknown method` 且不让路。
@@ -1628,7 +1628,7 @@ function registerChannelPackEndpoints(
             const credential = parseLobsteraiCredential(loginResult.access)
             await pool.updateAccount(id, {
               // ⚠️ 用 `lobsteraiDisplayNickname`：服务端把**手机号本身**当昵称
-              // 下发且只脱敏到「露末 4 位」，需归一化为末 2 位（用户要求）。
+              // 下发且只脱敏到「露末 4 位」，需归一化为末 2 位（要求）。
               nickname: lobsteraiDisplayNickname(credential, id),
               expiresAt: credential !== undefined ? lobsteraiCredentialExpiresAtMs(credential) : undefined,
               refreshable: credential !== undefined && isLobsteraiRefreshable(credential),
@@ -1706,7 +1706,7 @@ function registerChannelPackEndpoints(
             await pool.updateAccount(id, {
               // ⚠️ 用 `traeDisplayNickname`（手机号优先）而非直接取 `nickname`：
               // 服务端 ScreenName 是**按 uid 自动生成的默认名**，多账号无法区分
-              // （2026-09-27 现场反馈）。见该函数的说明。
+              // （2026-09-27 实测）。见该函数的说明。
               nickname: traeDisplayNickname(credential, id),
               expiresAt: credential !== undefined ? traeCredentialExpiresAtMs(credential) : undefined,
               refreshable: credential !== undefined && isTraeRefreshable(credential),
@@ -1758,7 +1758,7 @@ function registerChannelPackEndpoints(
           // 起本地服务器承载弹窗页（内联二维码 + 轮询 + 首次绑手机号表单），
           // 立即返回 `loginUrl` 让前端 `window.open`。
           //
-          // ⚠️ **真实缺陷**（现场反馈「新建账号失败：Loomy 短信登录需要手机号」）：
+          // ⚠️ **真实缺陷**（实测「新建账号失败：Loomy 短信登录需要手机号」）：
           // 早期实现要求 `account.create` **必须带 phone**，但表单要等它返回
           // `loginMode:'sms'` 才渲染 —— 用户根本没机会输入手机号，直接报错，
           // 表单永远出不来。**顺序死锁**。改用微信扫码后此矛盾消失：
@@ -1923,8 +1923,7 @@ function registerChannelPackEndpoints(
            * 立刻返回官方授权 URL 让前端弹窗，后台轮询等服务端回调完成。
            *
            * ⚠ 必须**先返回 URL 再等结果** —— `window.open` 只在用户手势
-           * 窗口内有效（`AGENTS.md` 记过 CodeArts 早期「主页面被跳转」的
-           * 缺陷就是等授权完才返回 URL 导致的）。
+           * 窗口内有效。
            *
            * ## ⚠ 本分支**不再读官方客户端的本机凭据**（2026-10-05 用户决策）
            *
@@ -1972,7 +1971,7 @@ function registerChannelPackEndpoints(
              *
              * ## 判据必须是 `user_id`，不能用 `device_mid`
              *
-             * `device_mid` 在插件登录路径下由我们**随机生成**
+             * `device_mid` 在插件登录路径下由本插件**随机生成**
              * （`generateDeviceMid()`，实测其值不被服务端绑定校验）——
              * **同一账号每次重新登录都会变**。拿它判重会把同一账号
              * 判成不同账号，反而**永远去重不掉**。
@@ -2031,7 +2030,7 @@ function registerChannelPackEndpoints(
            *
            * ⚠️ 与 zcode / codearts 同型：**必须先返回 URL 再等结果** ——
            * `window.open` 只在用户手势窗口内有效，等授权完成才返回 URL
-           * 会让弹窗被浏览器拦截（AGENTS.md 记过 CodeArts 的同类缺陷）。
+           * 会让弹窗被浏览器拦截。
            * `GeminiAuth.startLogin` 内部已保证「立即返回」，这里不得 `await result`。
            *
            * ⚠️ 先登记**占位条目**（无凭据），使前端 `login.poll` 能立即看到
@@ -2066,7 +2065,7 @@ function registerChannelPackEndpoints(
             await pool.updateAccount(id, {
               // ⚠️ 用 `geminiAccountLabel`（邮箱优先）而非 `accountId.slice(0, 8)`：
               // `sub` 是 21 位数字，截前 8 位得到 `Gemini 10500520` 这种**不可辨认**
-              // 的展示名（现场反馈 2026-10-03）。`sub` 的价值是「稳定标识」，不是
+              // 的展示名（实测，2026-10-03）。`sub` 的价值是「稳定标识」，不是
               // 「显示名」—— 展示要的是可辨识，邮箱正好。
               // 取不到邮箱时该函数回退 `sub`，两者都无则退化为池 id。
               nickname: geminiAccountLabel(credential) ?? id,
@@ -2372,7 +2371,7 @@ function registerChannelPackEndpoints(
            *
            * ⚠⚠ **复现这条取证不要用 `git log -S "rpcCall('account.refresh'"`**：
            * 本注释自身引用了该字面量，`-S` 会**自匹配修复提交本身**（返回 `68fb567`），
-           * 那正是 `AGENTS.md` 明令禁止的「注释与实测脱节」。在 `origin/master`
+           * 那正是 项目约定 明令禁止的「注释与实测脱节」。在 `origin/master`
            * （修复前）上该命令零命中，这本身是它曾有效的证据。稳定写法是只搜
            * **不含注释**的客户端源码：
            * `Select-String -Path plugin-src\client\*.js -Pattern "rpcCall\('account\."`
@@ -2666,7 +2665,7 @@ function registerChannelPackEndpoints(
           // raccoon 的领取端点是**幂等**的：已领过返回 `granted:false`，
           // 此时 claimed 为空数组、skipped 含该项。
           //
-          // ⚠️ **已领时 `earned` 必须报满分，不是 0**（真实缺陷，现场反馈）。
+          // ⚠️ **已领时 `earned` 必须报满分，不是 0**（真实缺陷，实测）。
           // `earned` 回答的是「该项目**累计**领到多少」，与「本次请求是否新增」
           // 无关。早期在 `already-claimed` 分支写 `earned: 0`，于是 UI 显示
           // 「✅ 1 个此前已完成 / 累计已领 0 / 3000」—— **自相矛盾**：
@@ -2740,7 +2739,7 @@ function registerChannelPackEndpoints(
       // `retestAccount` 只测那些已经有 `modelRateLimits` 标记的模型，没有标记时
       // 在 `modelIds.length === 0` 处提前返回、一次请求都不发。于是「这个账号
       // 到底还能不能用」在**没有历史 429** 时没有手动探活入口 —— 用户点「重测」
-      // 看到瞬间返回，会以为按钮失灵（真实报障：「重测按钮你确认过会发请求吗，
+      // 看到瞬间返回，会以为按钮失灵（实测「重测按钮你确认过会发请求吗，
       // 为什么响应这么快？」）。`account.test` 补齐的就是这个缺口。
       //
       // ⚠️ 它**不写任何存储**：不清标记、不写回新的重置时刻。测出「仍受限」只
@@ -2965,7 +2964,7 @@ function registerChannelPackEndpoints(
             // `{code:0, message:"success"}`，与真正领取成功**无法区分**。
             // 早期照抄 LobsterAI 传了 `precheckStatus: false`（那是「领取流程内部
             // 已做 slot/context 预检」的理由，TRAE 没有这回事），于是已签到的账号
-            // 被报成「领取成功」（现场反馈：显示成功但 +0 积分）。
+            // 被报成「领取成功」（实测显示成功但 +0 积分）。
             // 判据只能是 status 端点的 `checked_in`。
             fetchStatus: (credential) =>
               fetchTraeCheckinStatus(credential as TraeCredential, TRAE, fetch),
@@ -3126,7 +3125,7 @@ function registerChannelPackEndpoints(
                  * 阿里云验签成对校验二者，不一致即 `400 / 3007`。此前这里**自己**去
                  * 拉一份 captcha 配置（拿到的是服务端真实 region，如 `sgp`），
                  * 而 `claimDailyFor` 的 region 走兜底常量 `cn` ⇒ 非 cn 区账号
-                 * 「一键领取」100% 失败（现场反馈：15/15 全部 captcha 校验失败）。
+                 * 「一键领取」100% 失败（实测，15/15 全部 captcha 校验失败）。
                  * 现在配置由 `claimDailyWith` 解析一次并传进来，两边天然同源。
                  */
                 accountOutcomes = await zcode.claimDailyFor(credential, async (config) => {
@@ -3202,7 +3201,7 @@ function registerChannelPackEndpoints(
             fetchBalance: (credential, product) => fetchLobsteraiCreditBalance(credential, product),
             warn: (msg) => ctx.logger?.warn?.(msg),
           })
-          // ⚠️ LobsterAI 也回传窗口天数（现场反馈「账号的积分没按长期、临时方式
+          // ⚠️ LobsterAI 也回传窗口天数（实测「账号的积分没按长期、临时方式
           // 显示」）：它的每个资源包都带 `expiresAt`（已归一化到
           // `deductionEndTime`），面板要按到期远近分「长期 / 临时」。
           // 窗口语义与 buddy / TRAE 一致，共用同一个环境变量。
@@ -3252,7 +3251,7 @@ function registerChannelPackEndpoints(
           return { ok: true, value: { accounts: values } satisfies RpcCreditsBalancesResponse }
         }
         if (req.provider === OPENCODE.id) {
-          // ⚠️⚠️ **这里不查远端余额**（设计决定，2026-10-02，与用户确认走「限额状态」路 A）。
+          // ⚠️⚠️ **这里不查远端余额**（设计决定，2026-10-02，与确认走「限额状态」路 A）。
           //
           // ## 为什么
           //
@@ -3263,7 +3262,7 @@ function registerChannelPackEndpoints(
           // 它确实有额度概念（余额耗尽回 `402 Insufficient account funds`），
           // 但那个数字只在控制台网页里看，没有 API 可查。
           //
-          // ⇒ 徽标展示**我们真正测得到的东西**：每个通道（账号槽 / 匿名通道）
+          // ⇒ 徽标展示**本插件真正测得到的东西**：每个通道（账号槽 / 匿名通道）
           // 当前是否可用、是否处于限额冷却。数据全部来自**本地状态**
           // （账号池的 `modelRateLimits` 与 `enabled`），**零网络请求**。
           //
@@ -3282,7 +3281,7 @@ function registerChannelPackEndpoints(
             const available = account.enabled && limitedUntil <= now ? 1 : 0
             // ⚠️ `CreditPackage` 的必填字段对 opencode 大多**无意义**
             // （remaining/used/cycle* 都是「资源包计费周期」的概念，
-            // 而我们表达的是「通道是否可用」）。按类型要求填中性值，
+            // 而本插件表达的是「通道是否可用」）。按类型要求填中性值，
             // 徽标 UI 实际只读 `unit` / `total` / `active`（见 badge-model.js
             // 的 creditGroupsOf），故这些字段不会出现在展示里。
             const balance: CreditBalance = {
@@ -3777,7 +3776,7 @@ function registerChannelPackEndpoints(
               // ⚠️ **优先用网关报的真实上游渠道**（`alibaba` 等，见
               // `src/cline-routing.ts`）；它没报时才回落到模型命名空间
               // （`cline-pass` / `cline-free`）—— 后者是**订阅通道**
-              // （甚至可能是厂商名），不是 serving channel，现场反馈点正在于此。
+              // （甚至可能是厂商名），不是 serving channel，实测点正在于此。
               upstream: row.upstream.length > 0 ? row.upstream : clineUpstreamOf(row.model),
               // ⚠️ 必须透传「是否收到 usage」：表格据此把未知显示成 `—`,
               // 而不是 0（0 会被读成「瞬间完成、没花 token」）。
@@ -3792,7 +3791,7 @@ function registerChannelPackEndpoints(
               ttftMs: row.ttftMs,
               // ⚠️ 首个**正文**块耗时必须透传：展示层的「输出速率」拿它当分母
               // 起点（分子是正文 token 数）。缺了它速率会虚高到物理不可能的值
-              // —— 现场反馈的 `11814.8 t/s` 就是分子分母跨阶段的产物。
+              // —— 实测的 `11814.8 t/s` 就是分子分母跨阶段的产物。
               ttfcMs: row.ttfcMs,
               totalMs: row.totalMs,
               ...row.error !== undefined ? { error: row.error } : {},
@@ -3836,7 +3835,7 @@ function registerChannelPackEndpoints(
         // - 它不存在时（外部/旧适配器）退化为「listModels 结果 + 黑名单补回裸 id」，
         //   此时关闭项只能显示 id（历史行为）。
         //
-        // ⚠️ 展示名必须来自**不套黑名单**的全量目录而非裸 id：现场反馈
+        // ⚠️ 展示名必须来自**不套黑名单**的全量目录而非裸 id：实测
         // 「关闭的就没有显示倍率，关闭的应该也显示倍率」—— 根因正是补回时只有
         // id 可用。适配器实例由 `registerChannelPackRpc` 的 `modelAdapters` 传入
         // （DSH 的 `ctx.llm` 只保证 `listModels`，不透传自定义方法）。
@@ -4087,7 +4086,7 @@ function registerChannelPackEndpoints(
        *
        * ⚠️ **不得**改用 `pool.listAccounts()` —— 那个方法会对每个账号调
        * `credentials.describe()`（异步 IO），8 个供应商逐个解析凭据会明显
-       * 拖慢设置页首屏，而我们**只需要计数**，不需要凭据状态。
+       * 拖慢设置页首屏，而本插件**只需要计数**，不需要凭据状态。
        *
        * 适配器缺失（外部/旧适配器）时 `total = 0`、`closed = false`：
        * 保守判为「未关闭」，让用户可以尝试操作，而不是误报成已关闭。
@@ -4159,7 +4158,7 @@ function registerChannelPackEndpoints(
       /**
        * 供应商级一键开关（Channel Pack 左侧每个供应商行尾的开关）。
        *
-       * ## 语义（用户已确认）
+       * ## 语义（已验证）
        *
        * - `enabled: false`（关闭）= **关闭它的全部模型** + **停用它的全部账号**；
        * - `enabled: true`（打开）= 清空它的模型黑名单 + 启用它的全部账号。

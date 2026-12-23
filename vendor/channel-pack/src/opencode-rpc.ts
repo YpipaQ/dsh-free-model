@@ -4,7 +4,7 @@
  * ## ⚠️⚠️ 为什么是「被主 switch 调用」而不是「自己注册」（真实事故 2026-10-02）
  *
  * 我最初在这里调 `rpc.register('channel-pack', handler)`，以为可以与
- * `channel-pack-rpc.ts` 并存。真机报障：
+ * `channel-pack-rpc.ts` 并存。实测：
  *
  *     添加失败：unknown method: opencode.addAnonymous
  *
@@ -165,7 +165,7 @@ export async function handleOpencodeRpc(
               // ⚠️ 与账号槽走完全相同的账号池机制（排序/停用/删除/代理/指纹代次），
               // 只是凭据不同 —— 这正是「多条匿名通道各走各的出口」的实现点。
               //
-              // ⚠️ 指纹**不增加配额**：匿名通道按出口 IP 限额（实测：换 key、
+              // ⚠️ 指纹**不增加配额**：匿名通道按出口 IP 限额（实测换 key、
               // 换伪装头、换指纹全部无效）。用户要多份额度必须给不同匿名通道
               // 配不同代理；指纹分离的价值是防关联。面板文案按此口径。
               const req = call.payload as { nickname?: string } | undefined

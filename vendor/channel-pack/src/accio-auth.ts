@@ -1,7 +1,7 @@
 /**
  * Accio 认证服务。
  *
- * ## ⚠️⚠️ 续期：三条铁律，缺一不可（AGENTS.md 事故史）
+ * ## ⚠️⚠️ 续期：三条铁律，缺一不可
  *
  * 1. **只按凭据材料过滤**（`refresh_token` 非空）
  *    - ⚠️ **不看 `enabled`**：停用只影响自动选号，与「凭据是否需要保鲜」无关。
@@ -31,7 +31,7 @@
  * ## 协议事实（2026-10-12 实测，详见 `docs/agent-notes/providers-accio.md`）
  *
  * - 标准 OAuth 2.0 + PKCE（公开客户端 `accio-work`，无 secret）⇒ **可完全脱离 IDE**；
- * - 回调落在**我们自己的** loopback（Accio 对 `return_url` 无白名单校验）；
+ * - 回调落在**本插件自己的** loopback（Accio 对 `return_url` 无白名单校验）；
  * - `expires_at` 上游给的是**秒**，`accio-oauth.ts` 已一次性归一化为毫秒。
  */
 
@@ -71,7 +71,7 @@ import {
   type ExpiryAccessors,
 } from './expiry-sync.js'
 
-/** 回调路径。Accio 对 `return_url` **无白名单校验**，故路径由我们自己定。 */
+/** 回调路径。Accio 对 `return_url` **无白名单校验**，故路径由本插件自己定。 */
 const ACCIO_CALLBACK_PATH = '/auth/callback'
 
 /**
@@ -189,7 +189,7 @@ export function normalizeAccioModel(raw: unknown): AccioFallbackModel | undefine
    *    服务端给的**由弱到强**，**原样保留**（排序＝替服务端决定语义）；
    * 3. **`defaultReasoningEffort` 可以在 `efforts` 为 `null` 时单独存在**
    *    （GLM-5.3 `max`、MiniMax M3 `adaptive`）—— 实测**发过去服务端接受**，
-   *    故它是**一个可用的单档**（用户要求「即使只有一档也要显示」正是这一格）；
+   *    故它是**一个可用的单档**（要求「即使只有一档也要显示」正是这一格）；
    * 4. 非字符串 / 空串元素**丢弃**（脏值会让 DSH 的档位选择器渲染出空白项）。
    */
   const efforts = Array.isArray(row.reasoningEfforts)
@@ -733,7 +733,7 @@ export class AccioAuth extends Service {
       nickname,
       // ⚠️ **刻意不写 `enabled`**：占位条目本来就是启用的，而在这里多写一次
       // 会在「把一个**已停用**的账号重新登录」时**静默重新启用**它 —— 那是用户
-      // 没要求的状态变更（停用是显式意图，见 AGENTS.md「停用只影响自动选号」）。
+      // 没要求的状态变更（停用是显式意图，见 「停用只影响自动选号」）。
       refreshable: isAccioRefreshable(credential),
       // ⚠️ 读不到过期时间时**不写这个键**：`updateAccount` 做的是
       // `{ ...entry, ...patch }`，写 `undefined` 落盘会被 `JSON.stringify`

@@ -147,14 +147,14 @@ export class GeminiAuth extends Service {
    * 两步式登录：**立即**返回 `loginUrl`，浏览器回调完成后落定 `result`。
    *
    * ⚠️ 不能在这里阻塞等授权完成 —— 前端 `window.open` 只在
-   * transient activation 窗口内有效（见 AGENTS.md「两步式登录」）。
+   * transient activation 窗口内有效（见 「两步式登录」）。
    */
   async startLogin(): Promise<StartedGeminiLoginFlow> {
     const started = await startGeminiOAuthFlow({
       fetcher: this.fetchImpl,
       ...this.options.callbackPort === undefined ? {} : { callbackPort: this.options.callbackPort },
       // 身份正常情况下从令牌响应的 `id_token` 解出（零额外请求）；这里的
-      // userinfo 只是兜底。**兜底失败必须留日志** —— 2026-10-03 现场反馈
+      // userinfo 只是兜底。**兜底失败必须留日志** —— 2026-10-03 实测
       // 「昵称退化成池 id」时，失败被静默吞成 `{}`，现场零线索可查。
       onIdentityFailure: (reason) => {
         this.ctx.logger?.warn?.(
@@ -174,7 +174,7 @@ export class GeminiAuth extends Service {
    *
    * ⚠️ 返回的 `accountId` 是 OIDC `sub` —— 它只适合当**稳定标识**
    *（换邮箱、改昵称都不影响），**不要**拿它拼展示名：`sub` 是 21 位数字，
-   * 截前 8 位得到 `Gemini 10500520` 这种用户认不出的名字（2026-10-03 报障）。
+   * 截前 8 位得到 `Gemini 10500520` 这种用户认不出的名字（2026-10-03 实测）。
    * 展示名走 `geminiAccountLabel`（邮箱优先，回退 `sub`）。
    */
   async persistLogin(

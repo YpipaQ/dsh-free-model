@@ -11,7 +11,7 @@
  * | **加密（本适配器默认）** | `api2.qoder.sh/algo/api/v2/service/pro/sse/agent_chat_generation?Encode=1` | **目录 key**（`qfmodel` / `dmodel`） | 客户端真实链路；body 由 `src/qoder-wasm.ts` 加密；能拿到 Qwen3.8 系列 |
  * | 公开 | `api2-v2.qoder.sh/model/v1/chat/completions` | 通用名（`qwen-flash`） | 标准 OpenAI；但目录 key 一律 `Unsupported model` |
  *
- * **真实缺陷**（现场反馈）：「向 qwen3.8-flash 发消息后没收到回复就终止」。
+ * **真实缺陷**（实测）：「向 qwen3.8-flash 发消息后没收到回复就终止」。
  * 根因是早期把**目录 key 发给了公开端点** → `invalid_model_error`，
  * 而错误帧又被解析器静默吞掉。
  *
@@ -204,7 +204,7 @@ function queueInfoOf(error: ModelQueuedError): QoderQueueInfo {
  * `description` / `parameters` **缺省时该键不出现**（不是填空串/空对象）。
  *
  * ⚠️ 这是 `options.tools` 的**唯一出口**。适配器若不下发它，模型在 wire 上
- * 看不到任何函数定义，只能用正文里的 XML 文本臆造工具调用 —— 现场反馈
+ * 看不到任何函数定义，只能用正文里的 XML 文本臆造工具调用 —— 实测
  * 「qwen3.8-flash 执行任务出现任务调用 xml 泄露任务终止」的根因。
  *
  * @param tools - DSH 的 `GenerateOptions.tools`（可能缺席）。
@@ -250,13 +250,13 @@ function qoderContentText(content: unknown): string {
 /**
  * 把 wire 消息的 content 数组**逐字段搬运**成多模态 parts。
  *
- * ## 为什么必须保留数组（真实缺陷，现场反馈）
+ * ## 为什么必须保留数组（真实缺陷，实测）
  *
  * 「给 qodercn 的 qwen3.8-flash 发送图片，模型说没读到图片」。
  *
  * 根因**不在** `chat_context.imageUrls` —— 客户端官方实现 `Hyc()` 就把那个字段
  * **恒置 `null`**（obf 产物原文：`function Hyc(A,e,t){return{text:A,features:[],
- * extra:{…},chatPrompt:"",imageUrls:null}}`），我们那行是忠实复刻。
+ * extra:{…},chatPrompt:"",imageUrls:null}}`），本插件那行是忠实复刻。
  * 图片的正确通道是 **`messages[].content` 的多模态数组**：客户端 `eQc()` 把
  * `{type:'base64',media_type,data}` 转成 `{type:'image_url',image_url:{url}}`，
  * `bJc()` 再转成 `{type:'input_image',image_url:…}` 后发出。
@@ -348,7 +348,7 @@ export function buildQoderHistory(messages: readonly QoderWireMessage[]): QoderI
     //
     // ⚠️ 判空必须把**图片**算作内容：`parts` 为非空数组（含 image_url）时
     // 即便 `qoderContentText` 结果为空串也不能丢弃 —— 否则「只发一张图、
-    // 不带文字」的消息会被整条吃掉（现场反馈场景之一）。
+    // 不带文字」的消息会被整条吃掉（实测场景之一）。
     const isEmpty = parts === undefined
       ? content.length === 0
       : (content as Array<Record<string, unknown>>).length === 0
@@ -396,7 +396,7 @@ export interface QoderAdapterOptions {
    * ⚠️ 为什么需要这个钩子：`uid` 是后加的字段，**在此之前的旧凭据里没有它**，
    * 而 `generate_runtime_auth_fields` 依赖它派生 `encrypt_user_info`。
    * 缺 uid 时 WASM 产出**签名无效**的请求 → 服务端回
-   * `Signature invalid (101)`（真实缺陷，现场反馈）。
+   * `Signature invalid (101)`（真实缺陷，实测）。
    *
    * 传入旧凭据，实现应调一次 userinfo 取 `id`、**回写凭据存储**，
    * 并返回补好 uid 的新凭据；无法补齐时返回 undefined。
@@ -523,7 +523,7 @@ export class QoderAdapter extends LlmAdapter {
    *
    * 设置页必须渲染被关闭的模型（否则用户无法重新打开），而 `listModels` 会按
    * 黑名单过滤掉它们 —— RPC 层只能凭裸 id 补回，展示名与倍率随之丢失
-   * （现场反馈：「关闭的就没有显示倍率」）。详见 `model.list` 端点的注释。
+   * （实测「关闭的就没有显示倍率」）。详见 `model.list` 端点的注释。
    */
   listAllModels(): readonly { id: string; name: string }[] {
     return this.product.fallbackModels.map((model) => ({ id: model.id, name: qoderDisplayName(model) }))
@@ -557,8 +557,8 @@ export class QoderAdapter extends LlmAdapter {
    * ⚠️ **`reasoning` 是「思考强度」选择器出现在模型菜单里的唯一入口**
    * （composer 读 `resolveModel().reasoning`）。此前本适配器**只声明了
    * `context`，从不声明 `reasoning`** → 中国版/国际版全都看不到档位选择器，
-   * 尽管目录早已下发 `thinking_config`（现场反馈「qoder中国版可以设置思考档位，
-   * 我们应该按照他的设置给出可设置的档位选择」）。
+   * 尽管目录早已下发 `thinking_config`（实测「qoder中国版可以设置思考档位，
+   * 本插件应该按照他的设置给出可设置的档位选择」）。
    */
   async resolveModel(provider: string, model: string, _signal?: AbortSignal): Promise<LlmResolvedModelInfo> {
     const entry = this.fallbackIndex.get(model)
@@ -661,7 +661,7 @@ export class QoderAdapter extends LlmAdapter {
     // 2. 补齐 **uid**（加密推理必需）。
     //
     // ⚠️ `uid` 是后加字段，旧凭据里没有；缺它时 WASM 会产出**签名无效**的
-    // 请求，服务端回 `Signature invalid (101)`（真实缺陷，现场反馈）。
+    // 请求，服务端回 `Signature invalid (101)`（真实缺陷，实测）。
     // 这里调用注入的钩子补一次（实现会调 userinfo 并回写凭据）。
     credential = await this.ensureUid(credential)
 
@@ -694,7 +694,7 @@ export class QoderAdapter extends LlmAdapter {
     const history = buildQoderHistory(messages)
     // ⚠️ 工具定义必须真的下发：加密端点的顶层 `tools`。不下发时模型只能
     // 用正文里的 XML 文本臆造工具调用 → harness 认不出 → 任务终止
-    // （现场反馈「qwen3.8-flash 执行任务出现任务调用 xml 泄露任务终止」）。
+    // （实测「qwen3.8-flash 执行任务出现任务调用 xml 泄露任务终止」）。
     const tools = buildQoderTools(options.tools)
 
     const fallback = this.fallbackIndex.get(options.model)
@@ -750,7 +750,7 @@ export class QoderAdapter extends LlmAdapter {
     // | 重复请求 | 业务码（客户端 `_TA="duplicate_request"`） | 不刷新凭据，直接重发一次 |
     // | 认证失败 | 业务码 `105`（`auth_error`）或 401 | 续期凭据后重试（**唯一**该走 refresh 的情形） |
     //
-    // ⚠️ **真实缺陷**（现场反馈，2026-09-27）：旧实现把**所有** 401/403 都当认证
+    // ⚠️ **真实缺陷**（实测，2026-09-27）：旧实现把**所有** 401/403 都当认证
     // 失败 → 排队时白白续期一次，再落到 harness 的 5 次通用退避（500/1000/2000/
     // 4000/8000 ≈ 共 15.5 秒）—— 而服务端明确要求等 30 秒，于是**永远等不到**；
     // 中国版那条「等 2 秒就能成功」的瞬时排队也因走错路径而反复失败。
@@ -771,7 +771,7 @@ export class QoderAdapter extends LlmAdapter {
      * **当前生效账号的 id**（会随额度受限切号而更新）。
      *
      * ⚠️ 是**局部可变**状态、而不是每次都问 `this.options.currentAccountId()`：
-     * 那个回调返回的是「池当前的默认账号」，一旦我们切到下一个账号它**不会跟着变**
+     * 那个回调返回的是「池当前的默认账号」，一旦本插件切到下一个账号它**不会跟着变**
      * —— 若用它标记，切到 B 后失败时会**再标记一次 A**，而 B 从未被标记，
      * 下次取号又把 B 选中，于是在 A/B 之间**反复空转**
      *（写单测时实测到了：标记记录是 `['acct-A','acct-A']` 而非 `['acct-A','acct-B']`）。
@@ -783,7 +783,7 @@ export class QoderAdapter extends LlmAdapter {
     // 4. 剥掉加密端点的响应信封，交给统一的 OpenAI SSE 消费器。
     //
     // ⚠️ **必须放在重试循环内**：排队错误的**第二种**下发形态是
-    // **HTTP 200 + SSE 内嵌 `{code:"10605",…}` 帧**（真实缺陷，现场反馈
+    // **HTTP 200 + SSE 内嵌 `{code:"10605",…}` 帧**（真实缺陷，实测
     // 2026-09-27 —— 第一版修复只覆盖了 HTTP 403 形态，于是这条路径被
     // SSE 消费器归为 `SERVER` 直接抛给 harness，以 500…8000ms 快退避重试
     // 5 次，而服务端要求等 30 秒，**永远等不到**）。
@@ -801,7 +801,7 @@ export class QoderAdapter extends LlmAdapter {
           continue
         }
 
-        // ⚠️ **额度受限也要切账号**（用户要求，2026-09-27）。
+        // ⚠️ **额度受限也要切账号**（要求，2026-09-27）。
         //
         // 这条与 SSE 层那条**必须都有**：Qoder 的额度错误实测走 SSE 通道
         // （HTTP 200），但若哪天服务端改成用 HTTP 状态码下发，只处理一条就会漏。
@@ -872,7 +872,7 @@ export class QoderAdapter extends LlmAdapter {
             queued = true
             break
           }
-          // ⚠️ **额度受限（110）要标记 + 切账号**（用户要求，2026-09-27）。
+          // ⚠️ **额度受限（110）要标记 + 切账号**（要求，2026-09-27）。
           //
           // ⚠️ 必须**在这里**捕获（SSE 层）而不只在 HTTP 层：Qoder 的额度错误
           // 实测以 **HTTP 200 + SSE 内嵌帧** 下发（与排队同通道），
@@ -900,7 +900,7 @@ export class QoderAdapter extends LlmAdapter {
   /**
    * 额度受限时：**标记当前账号该模型受限到 UTC+8 当日 24:00，然后切下一个账号**。
    *
-   * ## 用户要求（2026-09-27）
+   * ## 要求（2026-09-27）
    *
    * > qoder 碰到当日额度受限应该像 workbuddy/codebuddy 一样，设置一个模型受限时间
    * > （他们是返回错误中带时间，qoder 和 qodercn 需要自己设置当日 24:00 受限）
@@ -931,7 +931,7 @@ export class QoderAdapter extends LlmAdapter {
     // 该账号在别的模型上仍可能可用（`modelRateLimits` 的既有语义即如此）。
     //
     // ⚠️ 用的是调用方传入的 `activeAccountId`，**不是** `this.options.currentAccountId()`：
-    // 后者是「会话启动时/池当前的默认账号」，一旦我们切换到下一个账号，它**不会
+    // 后者是「会话启动时/池当前的默认账号」，一旦本插件切换到下一个账号，它**不会
     // 跟着变** —— 若用它标记，切到 B 后失败时会**再标记一次 A**，而 B 从未被标记，
     // 下次取号又把 B 选中，导致在 A/B 之间**反复空转**（写单测时实测到了：
     // 标记记录是 `['acct-A','acct-A']` 而非 `['acct-A','acct-B']`）。
@@ -1068,7 +1068,7 @@ export class QoderAdapter extends LlmAdapter {
     } catch (error) {
       clearTimeout(headerTimer)
       /**
-       * 头阶段超时：`options.signal` **没被取消**，但我们的 controller 触发过 ⇒
+       * 头阶段超时：`options.signal` **没被取消**，但本插件的 controller 触发过 ⇒
        * 归成明确的 TIMEOUT，而不是让它以裸 `AbortError` 漏上去（那会被下面
        * `isTransportError` 判成不明传输错误，或更糟：被当成用户主动取消而静默）。
        */

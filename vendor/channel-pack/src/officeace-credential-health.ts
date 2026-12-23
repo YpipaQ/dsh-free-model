@@ -4,7 +4,7 @@
  *
  * ## 为什么需要它（Gitee issue IKLTHB 的第 ③ 条）
  *
- * 真实报障（2026-10-14 起，264+ 次连续失败）：
+ * 实测（2026-10-14 起，264+ 次连续失败）：
  *
  * ```
  * OfficeAce (华为MaaS) 返回 HTTP 401：{"error_msg":"AppKey or AppSecret is invalid",

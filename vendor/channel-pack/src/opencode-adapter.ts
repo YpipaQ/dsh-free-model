@@ -105,11 +105,11 @@ export async function loadOpencodeCatalog(
       // 删了等于把能力又退回「只能靠能力表」。
       const id = typeof record.id === 'string' ? record.id : ''
       if (id.length === 0 || seen.has(id)) continue
-      // ⚠️⚠️ **按实测可达性过滤**（真实报障 2026-10-01）：远端 `/v1/models`
+      // ⚠️⚠️ **按实测可达性过滤**（实测 2026-10-01）：远端 `/v1/models`
       // 返回全部 84 个模型且**不含协议信息**，直接暴露会让用户点到
-      // `ling-3.0-flash-fin-free`（唯一端点已 500）、`claude-*`（我们未实现
+      // `ling-3.0-flash-fin-free`（唯一端点已 500）、`claude-*`（本插件未实现
       // messages 协议）等必然失败的模型。详见
-      // `docs/superpowers/specs/2026-10-02-opencode-zen-endpoint-matrix.md`。
+      // 设计文档。
       if (!isReachableOpencodeModel(id)) continue
       seen.add(id)
       const name = typeof record.name === 'string' && record.name.length > 0 ? record.name : id
@@ -249,7 +249,7 @@ export class OpencodeAdapter extends LlmAdapter {
     // **不抛错**（抛错会多一条 provider 级报错，UI 表现为「供应商加载失败」）。
     if (slots.length === 0) return []
     const all = await this.catalog()
-    // ⚠️ 可见性口径（用户定稿）：只有匿名身份时**只给免费模型**。
+    // ⚠️ 可见性口径（定稿）：只有匿名身份时**只给免费模型**。
     // 免费判定以**远端 models.dev 的 cost** 为准（见 opencode-capability.ts）。
     const hasAccountSlot = slots.some((s) => s.kind === 'account')
     const visible = hasAccountSlot ? all : all.filter((m) => m.isFree)
@@ -263,9 +263,8 @@ export class OpencodeAdapter extends LlmAdapter {
         provider: OPENCODE.id,
         id: m.id,
         name: m.name,
-        // ⚠️ 模态以**远端能力表**为准，不再一律 text（现场反馈
-        // 「space-bunny-free 发图提示不支持」：该模型实测接受图片，
-        // 而我们硬编码 ['text'] 让 DSH 在本地就把图投影成了文字占位符）。
+        // ⚠️ 模态以**远端能力表**为准，不再一律 text（实测// 「space-bunny-free 发图提示不支持」：该模型实测接受图片，
+        // 而本插件硬编码 ['text'] 让 DSH 在本地就把图投影成了文字占位符）。
         // ⚠️ 能力表拿不到时**保守回退 text**（`inputModalitiesOf` 的实现）——
         // 声明支持就必须真支持，这是本仓库的硬约定。
         inputModalities: inputModalitiesOf(capabilities, m.id),
@@ -317,7 +316,7 @@ export class OpencodeAdapter extends LlmAdapter {
     //     且 `finish=stop`（自然结束，非截断）
     //   · 唯一真实风险是**给小了被限死**：给 100 就真的 `finish=length` 截在 100
     //
-    // ⇒ 不下发：当前「不下发」的行为实测就是好的，而下发等于**我们替用户决定**
+    // ⇒ 不下发：当前「不下发」的行为实测就是好的，而下发等于**本插件替用户决定**
     // 每轮按上限请求（space-bunny-free 的 51 万尤其荒谬）。真要默认值，
     // 应当按渠道实测出一个安全值，而不是拿上限顶替。
     // ⚠️⚠️ **思考档位**（issue IKJJ0V 修复，此前完全没声明 ⇒ 选择器永不出现）。
@@ -421,7 +420,7 @@ export class OpencodeAdapter extends LlmAdapter {
 
         const info = classifyOpencodeFailure(error)
         if (info.kind === 'free_tier') {
-          // ⚠️⚠️ 根因是 **session id 形状**，不是「伪装不被认可」（真实报障
+          // ⚠️⚠️ 根因是 **session id 形状**，不是「伪装不被认可」（实测
           // 2026-10-01 定位）。证据：尾段写成 38 字符（12hex + 26 base62）时
           // 一律 403；改成官方真实的 26 字符（12hex + 14 base62）后**同样的
           // 请求立刻成功**（`tests/unit/opencode-identity.spec.ts` 有形状回归锁）。

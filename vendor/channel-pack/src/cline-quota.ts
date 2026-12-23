@@ -208,7 +208,7 @@ export async function fetchClineUsageLimits(
   }
   if (parsed === null) {
     // ⚠️ 网关出错时可能回 HTML（`Unexpected token '<'` 那类），把前缀带上
-    // 才有线索 —— 本仓库已有过一次「HTML 错误页被当成 JSON 解析失败」的报障。
+    // 才有线索 —— 本仓库已有过一次「HTML 错误页被当成 JSON 解析失败」的实测。
     return { ...refusal, error: `额度响应不是 JSON（HTTP ${response.status}）：${text.slice(0, 120)}` }
   }
   if (!response.ok) {

@@ -80,7 +80,7 @@ const SCHEMA = 'dsh-codearts-auth/auto-checkin/v1'
  * 文档内容。
  *
  * `lastDate` / `lastResult` 既是「当天不重复触发」的判据，也是状态灯提示的来源
- * （用户要求「记录签到状态，不多次重复触发」）。`channels` 是**逐渠道**结果，
+ * （要求「记录签到状态，不多次重复触发」）。`channels` 是**逐渠道**结果，
  * 供面板上那行常驻的自动签到状态文字使用（用户 2026-10-02：「自动签到状态下，
  * 下方应该也显示文字状态，这样才能够知道各个渠道的签到状态」）。
  */
@@ -367,7 +367,7 @@ export function describeRun(totals: RunTotals): string {
   if (totals.claimed > 0) {
     // ★ 按单位分别报（2026-10-04，真实缺陷）：原先写 `+${totals.totalCredit} 积分`，
     //   而 `totalCredit` 是**跨单位求和** —— ZCode 的 1 亿 token 与 100 积分会被
-    //   加成 `100000100` 并标成「积分」。现场反馈原文给的期望形态就是
+    //   加成 `100000100` 并标成「积分」。实测原文给的期望形态就是
     //   `+100Mtoken, +100积分`（见 `credits.ts` 的 `formatClaimGains`）。
     const amounts = formatClaimGains(totals.totalByUnit ?? { credit: totals.totalCredit })
     parts.push(`${totals.claimed} 个账号领取成功${amounts === null ? '' : `（${amounts}）`}`)
@@ -406,7 +406,7 @@ export function shouldMarkToday(totals: RunTotals): boolean {
 }
 
 /**
- * 单个渠道的短状态（面板上那行常驻文字用它逐渠道列出，用户要求「这样才能够知道
+ * 单个渠道的短状态（面板上那行常驻文字用它逐渠道列出，要求「这样才能够知道
  * **各个渠道**的签到状态」）。
  *
  * ⚠️ 必须**短**：9 个渠道要挤在 280px 的面板里一行一个片段，长文案会撑成好几屏。
@@ -482,7 +482,7 @@ export interface AutoCheckin {
   /**
    * 关闭面板上那行**常驻的**自动签到状态文字（用户点它上方的小按钮时调用）。
    *
-   * ⚠️ 与手动签到的结果提示不同：那条是**按时自动消失**；这一条是用户要求
+   * ⚠️ 与手动签到的结果提示不同：那条是**按时自动消失**；这一条是要求
    * 「不要自动取消、给我开放手动关闭」。关闭记的是**这一轮**（当前的 `lastAt`），
    * 故下一轮跑出新结果时它会重新出现。
    */

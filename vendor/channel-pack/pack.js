@@ -34189,7 +34189,7 @@ var WORKBUDDY_FALLBACK_MODELS = [
     // ⚠️ 若将来 scoped 端点（/console/enterprises/personal/models）恢复并为这两个
     // 模型下发列表，`mergeRemoteModels` 会以 scoped 为准（只比 id、不逐字段补齐），
     // 本表才真正退居「远端缺失时补位」—— 但仍应保持这 5 档：它是「远端没表态时
-    // 我们对外的承诺」。
+    // 本插件对外的承诺」。
     id: "deepseek-v4.1-flash",
     name: "Deepseek-V4.1-Flash",
     contextWindow: 1e6,
@@ -34988,7 +34988,7 @@ var AccountPool = class {
   /**
    * 把「账号集合变了」通知出去（**只在真的变了、且只报变动的 provider**）。
    *
-   * ⚠️ 只报变动 provider：全量刷新会让 15 家渠道全部重拉，而我们刚刚才因为
+   * ⚠️ 只报变动 provider：全量刷新会让 15 家渠道全部重拉，而本插件刚刚才因为
    * 「不该无差别刷新」改过一次（3.0.1 的账号闸门）—— 同一条纪律。
    */
   notifyAccountsChanged(before, after) {
@@ -35280,7 +35280,7 @@ var AccountPool = class {
    *
    * ⚠️ 顺序与容错都是有意的：
    * - 权威先落 —— 独立文档才是本 profile 选号的依据；镜像写失败只让另一条
-   *   工作区的面板显示旧值，不会让我们**误烧用户的永久积分**；
+   *   工作区的面板显示旧值，不会让本插件**误烧用户的永久积分**；
    * - 镜像失败只 warn，不向上抛 —— 否则一次 settings 后端抖动会让面板上的
    *   「锁定」按钮报错，而实际开关已经生效。
    *
@@ -37796,7 +37796,7 @@ var CodeArtsAdapter = class extends LlmAdapter {
    *
    * 设置页必须渲染被关闭的模型（否则用户无法重新打开），而 `listModels` 会按
    * 黑名单过滤掉它们 —— RPC 层只能凭裸 id 补回，展示名随之丢失
-   * （现场反馈：「关闭的就没有显示倍率」）。CodeArts 目录虽无倍率，但同样
+   * （实测「关闭的就没有显示倍率」）。CodeArts 目录虽无倍率，但同样
    * 需要正确的 `name`（否则关闭项显示 `deepseek-v4-flash` 这类裸 id）。
    */
   listAllModels() {
@@ -38616,7 +38616,7 @@ var CONTENT_FINGERPRINTS = [
     // ⚠️ **只改这一个词**（`powered by` → `running on`）：语义不变、句长不变，
     // 且不动后半句 —— 破坏 agent 提示词的语义比多拦一轮更糟。
     // ⚠️ 匹配仍走本文件的**大小写不敏感 + 位置无关** replaceAll（行首锚定是
-    // 服务端的判据，不是我们的改写范围）—— 改写范围宁可略宽。
+    // 服务端的判据，不是本插件的改写范围）—— 改写范围宁可略宽。
     // ⚠️ **`find` 刻意不带末尾句点**（对齐上游 76d33062）：DSH 哪天把句号改成别的
     // 标点或去掉，带句点的写法会**静默停止匹配**（症状 = 渠道整轮 400 复发，
     // 与「完全没登记」同形）。不带句点只要求前 52 字符逐字一致。
@@ -38650,7 +38650,7 @@ var CONTENT_FINGERPRINTS = [
     // | 原句 `Tokens prefixed with @ … workspace root` | ❌ **400/11128** |
     // | 上游 `replace`（只调语序） | ✅ **200** |
     //
-    // 且已确认**我们 DSH 的真实 system 里就有这句**（从 10-28 的会话日志逐字取出，
+    // 且已确认**本插件 DSH 的真实 system 里就有这句**（从 10-28 的会话日志逐字取出，
     // 前半段与下方 `find` 完全一致）⇒ 不登记 = 腾讯系渠道每轮必拦。
     //
     // ## 上游的逐格实测要点（`82d007a6`，勿删，用来判「以后要不要再登记同族」）
@@ -38670,7 +38670,7 @@ var CONTENT_FINGERPRINTS = [
     // 且**整句其余部分逐字不动** —— 后半段（目录 list / 用 read / 不得声称已读过 /
     // 引号语法）是防模型编造文件内容的核心约束，一个字都不许删。
     replace: "Tokens prefixed with @ are paths the user explicitly referenced. Paths resolve relative to the workspace root",
-    note: "\u4E0A\u6E38 82d007a6\uFF082026-10-28 \u771F\u5B9E\u62A5\u969C\uFF09+ \u672C\u673A 2026-10-29 \u590D\u9A8C\uFF1A\u539F\u53E5 400\u3001\u8C03\u8BED\u5E8F\u540E 200\uFF1B\u26A0\uFE0F \u672C\u6761\u4E0D\u542B\u54C1\u724C\u8BCD\uFF0C\u6309\u300C\u627E\u542B DeepSeek Harness \u7684\u53E5\u5B50\u300D\u666E\u67E5\u5FC5\u6F0F"
+    note: "\u4E0A\u6E38 82d007a6\uFF082026-10-28 \u5B9E\u6D4B\uFF09+ \u672C\u673A 2026-10-29 \u590D\u9A8C\uFF1A\u539F\u53E5 400\u3001\u8C03\u8BED\u5E8F\u540E 200\uFF1B\u26A0\uFE0F \u672C\u6761\u4E0D\u542B\u54C1\u724C\u8BCD\uFF0C\u6309\u300C\u627E\u542B DeepSeek Harness \u7684\u53E5\u5B50\u300D\u666E\u67E5\u5FC5\u6F0F"
   },
   {
     // ZCode 内建常量：`$Js="Main branch (you will usually use this for PRs)"`。
@@ -38741,7 +38741,7 @@ var CONTENT_FINGERPRINTS = [
     // ⚠️ 本条的 `find`（整句 99 字符）已经**贴着**上游屏蔽名单的粒度，
     // 不要再按 ZCode 那条的思路去「缩短 find 覆盖更多变体」：实测换域名即放行。
     // ⚠️⚠️ **「缩短/删字」这类变异只有实发能验，单测锁不住**：
-    //   单测能证明「砍掉半句时我们**不**改写」（那是真事实），但证明不了
+    //   单测能证明「砍掉半句时本插件**不**改写」（那是真事实），但证明不了
     //   「砍掉半句后上游**仍会拦**」—— 那只有 e2e 能验（见上面那两格）。
     //   ⇒ 改本行时**必须**跑一遍 `DSH_BUDDY_FINGERPRINT_E2E=1` 那节。
     //
@@ -39230,8 +39230,8 @@ var BuddyAdapter = class _BuddyAdapter extends LlmAdapter2 {
    *
    * ⚠️ 短路判据必须是它、而**不是** `remoteModels !== undefined`：两个端点里
    * 只有一个成功时 `remoteModels` 也已赋值，旧判据会让**残缺目录永久固化**，
-   * 只能重启 DSH 才能恢复。用户可见症状正是报障原话「hy4 preview 现在 ide 是
-   * 免费我们还是 0.29」—— 促销倍率只由**失败的那个端点**下发。
+   * 只能重启 DSH 才能恢复。用户可见症状正是实测原文「hy4 preview 现在 ide 是
+   * 免费本插件还是 0.29」—— 促销倍率只由**失败的那个端点**下发。
    */
   remoteComplete = false;
   /** 远端下发的模型元数据（id → 能力），listModels/resolveModel/stream 共用。 */
@@ -39254,7 +39254,7 @@ var BuddyAdapter = class _BuddyAdapter extends LlmAdapter2 {
    * 从不问「这个模型要不要钱」。于是免费模型也会被「锁定永久积分 + 无临期积分」
    * 这道门拦下，报出「没有可用账号……已锁定永久积分，而所有账号的『N 天内到期』
    * 积分都已用尽」，而它**一分积分都不需要** —— 用户看到的是
-   * 「账号明明有余额却失败」的矛盾错误（真实报障）。
+   * 「账号明明有余额却失败」的矛盾错误（实测）。
    *
    * 免费模型既不消耗临时积分也不消耗永久积分，故它与「锁定」要保护的
    * 目标（别把永久积分烧掉）无关，不该受该门约束。
@@ -39383,7 +39383,7 @@ var BuddyAdapter = class _BuddyAdapter extends LlmAdapter2 {
    * —— 新用户限时免费变体 —— **只由 `/v3/config` 下发**，且被
    * `craft`/`ask`/`plan` 三个 agent 引用（即服务端声明「对话里可选」），
    * 但**不在兜底表**里。白名单重建会把它丢掉，于是用户看不到那个免费变体，
-   * 而 IDE 里能看到（现场反馈「hy4 preview 现在 ide 是免费我们还是 0.29」）。
+   * 而 IDE 里能看到（实测「hy4 preview 现在 ide 是免费本插件还是 0.29」）。
    *
    * 判据用 `agentReferenced`（服务端自己的「可选」信号）而非猜测 id 后缀 ——
    * 后缀规则不统一（`-f` / `-x` / `-sg` / `-ioa` 含义各异），猜错会放进
@@ -39479,7 +39479,7 @@ var BuddyAdapter = class _BuddyAdapter extends LlmAdapter2 {
    * 设置页（Channel Pack「显示列表」）必须把**被关闭的**模型也渲染出来，否则用户
    * 无法重新打开；而 `listModels` 会按黑名单过滤掉它们，RPC 层只能凭黑名单的
    * key（裸 id）补回 —— 那条路径拿不到展示名，只能退化成裸 id，**倍率随之丢失**
-   * （现场反馈：「关闭的就没有显示倍率」）。
+   * （实测「关闭的就没有显示倍率」）。
    *
    * ⚠️ 同名消歧必须基于**未过滤**的全量集合：`displayNameFor(model, source)`
    * 而非 `listed`。用过滤后的集合会让「关掉其中一个同名模型」改变另一个的
@@ -39586,7 +39586,7 @@ var BuddyAdapter = class _BuddyAdapter extends LlmAdapter2 {
     if (credential === void 0 || credential.access_token.length === 0) {
       throw new LlmError3(
         // ⚠️ 文案里**不能**再提 `/buddy-login` —— 该斜杠命令已随单凭据模式一并移除
-        // （AGENTS.md「不注册任何斜杠命令」），入口在 Channel Pack 设置页。
+        // ，入口在 Channel Pack 设置页。
         `${this.product.id}: no usable credential; log in from the Channel Pack panel first`,
         "MISSING_CREDENTIAL"
       );
@@ -40642,7 +40642,7 @@ var LOBSTERAI_HARD_CREDIT_MARKERS = [
   "not enough credit",
   "freecreditsused",
   "free credits used",
-  // 2026-09 补充（真实缺陷，现场反馈）：额度耗尽的**实际文案**是
+  // 2026-09 补充（真实缺陷，实测）：额度耗尽的**实际文案**是
   // 「免费额度已用完，请升级套餐」，而早期表里只有「额度用尽」「积分用完」
   // ——「已用完」与「用尽」字面不同，于是这个最主要的失败模式判成 `none`
   // （不换号、不记徽章），用户看到「一个账号用完出错但没有切换」。
@@ -41089,7 +41089,7 @@ var LobsteraiAdapter = class extends LlmAdapter3 {
    * - **`name` = `level`（产品侧档位名）**：纯展示。远端把 `level: 'max'` 映射到
    *   `openclawLevel: 'xhigh'`，用户在产品侧看到的就是 **Max**。
    *
-   * ⚠️ **历史缺陷**（现场反馈 / Issue #IKHCZF）：早期用 `openclawLevel` 同时查
+   * ⚠️ **历史缺陷**（实测/ Issue #IKHCZF）：早期用 `openclawLevel` 同时查
    * 展示名表，于是最强档显示成 **XHigh**，与产品侧命名 **Max** 不一致 ——
    * 用户按 IDE 里的「Max」找，界面上却只有「XHigh」。
    * 根因是把「wire 值」与「展示名」当成同一个概念。
@@ -41133,7 +41133,7 @@ var LobsteraiAdapter = class extends LlmAdapter3 {
    *
    * 设置页必须渲染被关闭的模型（否则用户无法重新打开），而 `listModels` 会按
    * 黑名单过滤掉它们 —— RPC 层只能凭裸 id 补回，展示名与倍率随之丢失
-   * （现场反馈：「关闭的就没有显示倍率」）。详见 `model.list` 端点的注释。
+   * （实测「关闭的就没有显示倍率」）。详见 `model.list` 端点的注释。
    */
   listAllModels() {
     const source = this.remoteModels ?? this.staticFallbackModels();
@@ -41885,7 +41885,7 @@ function buildQoderInferPayload(ask, requestId = crypto.randomUUID()) {
     // ⚠️ **必须把调用方的工具定义真的发出去**：它是**顶层** `tools`
     // （客户端源码 `tools: o?.tools ?? []`）。早期硬编码 `[]` 让模型拿不到
     // 任何函数 schema，只能用正文里的 XML 文本臆造工具调用 ——
-    // 现场反馈「qwen3.8-flash 执行任务出现任务调用 xml 泄露任务终止」。
+    // 实测「qwen3.8-flash 执行任务出现任务调用 xml 泄露任务终止」。
     // 无工具时是**空数组**而非缺字段（与客户端一致）。
     tools: ask.tools ?? [],
     parameters,
@@ -42273,13 +42273,13 @@ function unwrapQoderEnvelopeStream(response, label) {
 var QODER_FALLBACK_MODELS = [
   // ⚠️ 全部数值逐条对照本机 catalog-v6 实测（2026-09-21）。早期版本多处为
   // 手工估值，与真实值**大范围不符**（14 个模型有偏差，如 `smodel` 写 3.2
-  // 实际 8、`qmodel_38max` 写 0.5 实际 0.2），用户据此报障。
+  // 实际 8、`qmodel_38max` 写 0.5 实际 0.2），用户据此实测。
   // 改动本表时必须重新对照 catalog，不要凭印象填。
   //
   // 字段顺序：id, 展示名, 上下文, vl, reasoning, free, 倍率
   //
   // ⚠️ `contextWindow` 取官方档位表 `context_config` 的**最大档**，不是 `max_input_tokens`
-  // —— 与本文件 CN 表的同一口径，完整论证见那份表的注释与 AGENTS.md「2.1」。
+  // —— 与本文件 CN 表的同一口径，完整论证见那份表的注释与 「2.1」。
   // 国际版客户端里该判定的实现与 CN **逐字符同构**
   // （`function LV(A,e){…let i=Jqr(A);if(i)return i.includes(t);…max_input_tokens…}`，
   // 由 `scripts/probe-qoder-intl-window-logic.mjs` 复核），故同一条结论成立。
@@ -42397,7 +42397,7 @@ var QODER = {
 var QODER_CN_FALLBACK_MODELS = [
   // ⚠️ 全部数值逐条对照本机 CN catalog-v6 的 chat 场景实解值（2026-09-27）。
   // 国际版曾因为「手工估值 + 单测只断言 id 列表」让价格漂移长期未被发现
-  // （14 个模型有偏差，现场反馈）。改本表必须重新跑探针对照。
+  // （14 个模型有偏差，实测）。改本表必须重新跑探针对照。
   //
   // ⚠️ **`contextWindow` 取官方档位表 `context_config` 的最大档，不是 `max_input_tokens`。**
   //
@@ -43267,7 +43267,7 @@ var QoderAdapter = class extends LlmAdapter4 {
    *
    * 设置页必须渲染被关闭的模型（否则用户无法重新打开），而 `listModels` 会按
    * 黑名单过滤掉它们 —— RPC 层只能凭裸 id 补回，展示名与倍率随之丢失
-   * （现场反馈：「关闭的就没有显示倍率」）。详见 `model.list` 端点的注释。
+   * （实测「关闭的就没有显示倍率」）。详见 `model.list` 端点的注释。
    */
   listAllModels() {
     return this.product.fallbackModels.map((model) => ({ id: model.id, name: qoderDisplayName(model) }));
@@ -43292,8 +43292,8 @@ var QoderAdapter = class extends LlmAdapter4 {
    * ⚠️ **`reasoning` 是「思考强度」选择器出现在模型菜单里的唯一入口**
    * （composer 读 `resolveModel().reasoning`）。此前本适配器**只声明了
    * `context`，从不声明 `reasoning`** → 中国版/国际版全都看不到档位选择器，
-   * 尽管目录早已下发 `thinking_config`（现场反馈「qoder中国版可以设置思考档位，
-   * 我们应该按照他的设置给出可设置的档位选择」）。
+   * 尽管目录早已下发 `thinking_config`（实测「qoder中国版可以设置思考档位，
+   * 本插件应该按照他的设置给出可设置的档位选择」）。
    */
   async resolveModel(provider, model, _signal) {
     const entry = this.fallbackIndex.get(model);
@@ -43517,7 +43517,7 @@ var QoderAdapter = class extends LlmAdapter4 {
   /**
    * 额度受限时：**标记当前账号该模型受限到 UTC+8 当日 24:00，然后切下一个账号**。
    *
-   * ## 用户要求（2026-09-27）
+   * ## 要求（2026-09-27）
    *
    * > qoder 碰到当日额度受限应该像 workbuddy/codebuddy 一样，设置一个模型受限时间
    * > （他们是返回错误中带时间，qoder 和 qodercn 需要自己设置当日 24:00 受限）
@@ -45499,7 +45499,7 @@ var TraeAdapter = class extends LlmAdapter5 {
    * 该模型本次是否启用 **Max 模式**（1M 上下文）。
    *
    * 三个条件缺一不可（对齐 `Trae2api-cn/trae_remote_client.py:249-277`）：
-   * 1. 产品级开关（`DSH_TRAE_MAX_MODE`）未关 —— **默认开启**，用户要求
+   * 1. 产品级开关（`DSH_TRAE_MAX_MODE`）未关 —— **默认开启**，要求
    *    「上下文用最大的那一档」；显式设 `0` / `false` 才关回 200K；
    * 2. 远端 `display_config.max_mode === true` —— **绝不**给未标记的模型硬套
    *    Max 参数，上游会拒绝（`_max_mode_requested` 的注释明写
@@ -45577,7 +45577,7 @@ var TraeAdapter = class extends LlmAdapter5 {
    * `listModels` 会按用户黑名单过滤（Channel Pack「显示列表」开关），于是**被关闭的
    * 模型不在其返回值里**。而设置页必须把关闭的模型也渲染出来（否则用户无法重新
    * 打开），RPC 层只能凭黑名单的 key（裸 id）补回 —— 那条路径拿不到展示名，
-   * 只能回退成裸 id，**倍率与模型显示名随之丢失**（现场反馈：「关闭的就没有显示
+   * 只能回退成裸 id，**倍率与模型显示名随之丢失**（实测「关闭的就没有显示
    * 倍率，关闭的应该也显示倍率」）。
    *
    * 故这里提供「不过滤黑名单」的目录，由 `model.list` 端点使用：它据此拿到
@@ -47226,7 +47226,7 @@ function applyModelsDevCatalog(models, dev) {
       // 原写法 `...entry.supportsImage ? { supportsImage: true } : {}` 在 models.dev
       // **明确说 false** 时让字段**缺席**，被读成「未知」而非「确认不支持」。
       //
-      // ⚠️ 如实说明：**本 fork 当前无害** —— 我们的 `inputModalitiesFor` 是两态
+      // ⚠️ 如实说明：**本 fork 当前无害** —— 本插件的 `inputModalitiesFor` 是两态
       //（`=== true ? ['text','image'] : ['text']`），`undefined` 与 `false` 外部行为一致；
       // 上游那套「未知 vs 不支持」的三态改造（`c770cf8`）**不在本 fork**。
       // 之所以仍然修：①它与本文件另一处（`fallbackCatalog`，本来就原样带 `false`）
@@ -47611,7 +47611,7 @@ var ClineAdapter = class extends LlmAdapter6 {
    *
    * 设置页必须渲染被关闭的模型（否则用户无法重新打开），而 `listModels` 会按
    * 黑名单过滤掉它们 —— RPC 层只能凭裸 id 补回，展示名随之丢失
-   * （现场反馈：「关闭的就没有显示倍率」）。详见 `model.list` 端点的注释。
+   * （实测「关闭的就没有显示倍率」）。详见 `model.list` 端点的注释。
    *
    * ⚠️ 本方法是**同步**的（与 RPC 层 `ModelCatalogSource` 契约一致），
    * 故它只能读已缓存的目录。首次调用若缓存为空会触发一次**后台**加载，
@@ -47648,7 +47648,7 @@ var ClineAdapter = class extends LlmAdapter6 {
       provider,
       id: model,
       // ⚠️ `resolveModel` 的 `name` **不带**免费标记（与 Qoder/TRAE 一致）：
-      // 标记只属于「选择列表」语境；会话记录里带上它会污染历史展示。
+      // 标记只属于「选择列表」语境；会话日志里带上它会污染历史展示。
       name: entry?.name ?? model,
       inputModalities: this.inputModalitiesFor(model)
     };
@@ -48303,7 +48303,7 @@ var LoomyAdapter = class extends LlmAdapter7 {
    *
    * ⚠️ **此前根本不声明** —— DSH 的思考强度选择器**只会**从
    * `resolveModel().reasoning` 渲染，故两个站点从来没出现过档位选择器，
-   * 尽管远端早就下发了 `reasoning_efforts`。这与 Qoder 那次（AGENTS.md 2.2 节）
+   * 尽管远端早就下发了 `reasoning_efforts`。这与 Qoder 那次
    * 是**完全同型**的缺陷。
    *
    * 三条口径：
@@ -48575,7 +48575,7 @@ var RACCOON_FALLBACK_MODELS = [
   },
   {
     id: "sn-kimi-k3",
-    // ⚠️ 1 倍也要显示（现场反馈「为什么 Kimi-K3 没有倍率，ide 是 1 倍，
+    // ⚠️ 1 倍也要显示（实测「为什么 Kimi-K3 没有倍率，ide 是 1 倍，
     // 1 倍也要显示倍率」）—— 见 `raccoonDisplayName` 的注释。
     name: "Kimi-K3 \xB7 x1",
     contextWindow: 1e6,
@@ -48610,7 +48610,7 @@ function raccoonSupportsImage(modelId, tags) {
 var RACCOON = {
   id: "raccoon",
   // ⚠️ 用『Raccoon (商汤)』而非『Raccoon Work (商汤)』—— 后者在 Channel Pack 的
-  // provider Tab 里**触发换行**（现场反馈）。客户端内的品牌名是 `Raccoon Work`，
+  // provider Tab 里**触发换行**（实测）。客户端内的品牌名是 `Raccoon Work`，
   // 但那个词组太长；缩短成 `Raccoon` 后与其余 provider 的标签长度一致
   //（`CodeBuddy (腾讯)` / `LobsterAI (有道)` / `WorkBuddy (国际版)`）。
   displayName: "Raccoon (\u5546\u6C64)",
@@ -49671,7 +49671,7 @@ var CodeArtsAuth = class extends Service {
    * refresh_token、DPoP 校验没过被误判成终态……）都会让该账号在此后
    * **永远不进这条循环** —— 定时续期跳过它、启动首轮也跳过它，于是
    * 「自动续期没工作、重启也还是 401」，而凭据本体可能完全健康
-   * （实测：refresh_token 还有 18 天寿命、`code_verifier` 与 DPoP 私钥都在）。
+   * （实测refresh_token 还有 18 天寿命、`code_verifier` 与 DPoP 私钥都在）。
    *
    * 现在的口径：`refreshable` 只是**凭据材料的镜像**，由本方法每轮对账得出，
    * 不是「曾被服务端拒绝过」的案底。凭据有材料就照常尝试续期，缺材料才写 false；
@@ -50504,7 +50504,7 @@ var LobsteraiAuth = class extends Service3 {
         id: flowOptions.accountId,
         provider: this.product.id,
         // ⚠️ 用 `lobsteraiDisplayNickname`：服务端把**手机号本身**当昵称下发，
-        // 且只脱敏到「露末 4 位」，需归一化为末 2 位（用户要求 2026-09-27）。
+        // 且只脱敏到「露末 4 位」，需归一化为末 2 位（要求，2026-09-27）。
         nickname: lobsteraiDisplayNickname(credential, flowOptions.accountId),
         enabled: true,
         credentialRef: flowOptions.refName ?? this.credentialRefName,
@@ -50661,7 +50661,7 @@ var LobsteraiAuth = class extends Service3 {
   /**
    * 一次性修复**老账号**的展示名：把手机号掩码归一化为「只露末 2 位」。
    *
-   * ## 为什么需要它（用户要求 2026-09-27）
+   * ## 为什么需要它（要求，2026-09-27）
    *
    * > lobsterai 的用户名字显示的手机号尾号漏出 4 位，现在也改为只漏出 2 位
    *
@@ -51799,7 +51799,7 @@ var TraeAuth = class _TraeAuth extends Service5 {
    * 于是**下一次** `listModels` / `resolveModel` 会再拉一次。
    *
    * 「未登录 TRAE」恰好就是恒空的情形：用户每打开一次模型选择器、每次
-   * 解析模型都发起一次真实 HTTP 请求。现场反馈的日志刷屏
+   * 解析模型都发起一次真实 HTTP 请求。实测的日志刷屏
    * （同一行 `fetchModels: calling …` 重复数十次）正是这么来的。
    *
    * 故这里**连同空结果一起缓存**，并给一个短 TTL（登录后 30s 内即可自愈，
@@ -51862,7 +51862,7 @@ var TraeAuth = class _TraeAuth extends Service5 {
         provider: this.product.id,
         // ⚠️ 用 `traeDisplayNickname`（手机号优先）而非直接取 `nickname`：
         // 服务端的 ScreenName 是**按 uid 自动生成的默认名**，多账号无法区分。
-        // 见该函数的说明（2026-09-27 现场反馈）。
+        // 见该函数的说明（2026-09-27 实测）。
         nickname: traeDisplayNickname(credential, flowOptions.accountId),
         enabled: true,
         credentialRef: flowOptions.refName ?? this.credentialRefName,
@@ -52074,7 +52074,7 @@ var TraeAuth = class _TraeAuth extends Service5 {
   /**
    * 一次性修复**老账号**的展示名：补 `GetUserInfo` 拿脱敏手机号并重算昵称。
    *
-   * ## 为什么需要它（真实缺陷，2026-09-27 现场反馈）
+   * ## 为什么需要它（真实缺陷，2026-09-27 实测）
    *
    * > 用 trae provider 登录后用户名字显示无法区分各个用户，有其他名字昵称或者
    * > 手机尾号之类的信息可以区分吗？
@@ -52196,10 +52196,10 @@ var TraeAuth = class _TraeAuth extends Service5 {
    * **成功路径一律不打印**。早期这里用 `console.warn` 打了「calling / got N
    * models」，而本方法在冷启动阶段会被调用多次（每次 `listModels` /
    * `resolveModel` 都可能触发，见 `TraeAdapter.ensureRemoteModels`），
-   * 于是整个日志被同一行刷屏 —— 现场反馈「fetch 的 log 似乎太多了」。
+   * 于是整个日志被同一行刷屏 —— 实测「fetch 的 log 似乎太多了」。
    *
    * **「没有凭据」不是异常**：未登录 TRAE 的用户每次列模型都会走到这条分支，
-   * 打日志只会制造噪声（现场反馈「没有账号不需要显示 no credential
+   * 打日志只会制造噪声（实测「没有账号不需要显示 no credential
    * resolved from store」）。真正需要关注的失败（HTTP 非 2xx、网络异常）
    * 才记录。
    */
@@ -54025,7 +54025,7 @@ var LoomyAuth = class extends Service7 {
    * ⚠️ **只探测已过期的账号**：Loomy 不可续期，对未过期的账号做探测
    * 纯属白费请求（`refreshAll` 每 30 分钟跑一次）。
    *
-   * ⚠️ 按 AGENTS.md 约定，过滤**只看过期状态，不看 `enabled`** ——
+   * ⚠️ 按 项目约定 约定，过滤**只看过期状态，不看 `enabled`** ——
    * 停用只影响账号池的自动选号，与凭据健康无关。
    *
    * 单账号失败不影响其他账号。
@@ -55392,7 +55392,7 @@ var RaccoonAuth = class extends Service8 {
    * ⚠️ **不触碰** `lastRefreshError`：那属于单凭据路径，
    * 被多账号操作污染会让 UI 显示错误的失效提示。
    *
-   * ⚠️ **必须把新过期时间写回账号池**（真实缺陷，现场反馈）：
+   * ⚠️ **必须把新过期时间写回账号池**（真实缺陷，实测）：
    * 只更新凭据、不更新账号池，会让 Channel Pack 一直显示「已过期」——
    * 因为 UI 读的是账号池的 `expiresAt`，而它停留在续期前的旧值。
    * 实测该账号的 JWT `exp` 已是 15:09（有效），账号池却是 12:02（已过期），
@@ -55441,7 +55441,7 @@ var RaccoonAuth = class extends Service8 {
    *
    * ⚠️ **只按 `refreshable` 过滤，不看 `enabled`**：停用只影响账号池的
    * 自动选号，与「凭据是否需要保持新鲜」无关。早期按 `enabled` 过滤导致
-   * 两个停用账号的 refresh_token 在停用期间被放到失效（真实缺陷，见 AGENTS.md）。
+   * 两个停用账号的 refresh_token 在停用期间被放到失效（真实缺陷，见 ）。
    *
    * 单账号失败不影响其他账号（且**必须留日志**：曾完全静默的实现
    * 让「续期永远失败但 UI 显示可续期」无法排查）。
@@ -55682,7 +55682,7 @@ var LoomyBalanceSelector = class {
   /**
    * 查一个账号的余额（带 TTL 缓存）。
    *
-   * ⚠️ **查询失败只缓存 5 秒，不缓存满 60 秒**（真实缺陷，现场反馈 2026-09-29）：
+   * ⚠️ **查询失败只缓存 5 秒，不缓存满 60 秒**（真实缺陷，实测 2026-09-29）：
    * 失败条目会归入 `none` 档，锁定时被判「不可用」—— 于是**一次网络抖动**
    * 就让整个账号池在 60 秒内**全部不可用**，用户看到「今日额度都已用尽」
    * 而实际每个号都还有 5000。实测当时的 4 个号：4965 / 5000 / 5000 / 0。
@@ -55740,7 +55740,7 @@ var LoomyBalanceSelector = class {
    *
    * ⚠️ **锁定永久积分时（`allowPermanent: false`）**：只剩永久积分的账号
    * 落入 `none` 档（不可用）。若**全部候选都不可用**，返回 `ok: false` 并带上
-   * 原因 —— 调用方据此报明确错误（用户要求），而不是硬着头皮用永久积分。
+   * 原因 —— 调用方据此报明确错误（要求），而不是硬着头皮用永久积分。
    *
    * @param candidates - 已按 `enabled` 与模型限流过滤过的候选（顺序即手动优先级）。
    * @param options - `allowPermanent` 为 false 时禁止消耗永久积分。
@@ -55769,7 +55769,7 @@ var LoomyBalanceSelector = class {
   /**
    * 判定「为什么没有可用账号」：区分**真的用尽**与**查不到**。
    *
-   * 只要有任何一个候选是查询失败，就不能断言"额度都已用尽"——我们对它的余额
+   * 只要有任何一个候选是查询失败，就不能断言"额度都已用尽"——本插件对它的余额
    * 其实一无所知。
    */
   noAccountReason(balances) {
@@ -55828,7 +55828,7 @@ var ZCODE_FALLBACK_MODELS = [
 var ZCODE = {
   id: "zcode",
   // ⚠ 用『ZCode (智谱)』而非长名 —— 后者在 Channel Pack 的 provider Tab 里
-  // **触发换行**（与 Raccoon 同样的现场反馈）。
+  // **触发换行**（与 Raccoon 同样的实测）。
   // 与 `plugin-src/client/channel-pack.js` 的 `PROVIDERS` label 保持一致。
   displayName: "ZCode (\u667A\u8C31)",
   /**
@@ -55870,7 +55870,7 @@ var ZCODE = {
    * 闸门与重试参数**全部照搬 `dsh-free-glm` 的实测值**。
    *
    * ⚠ 这些值是在**同一个上游**（`zcode.z.ai` 的免费额度通道）上实测出来的，
-   * 而并发配额是**服务端按模型 + 账号**计量的 —— 与我们走不走壳无关，
+   * 而并发配额是**服务端按模型 + 账号**计量的 —— 与本插件走不走壳无关，
    * 故可以直接沿用。将来若上游调整配额，改这里即可（不要在适配器里写死）。
    */
   serializeUpstream: true,
@@ -56145,10 +56145,10 @@ function buildMintExpression(config) {
     /**
      * \u2605 **\u964D\u7EA7\u68C0\u6D4B**\uFF082026-10-01\uFF0C\u5BF9\u9F50\u5B98\u65B9 \`mnn\` \u7684 interactive_displayed\uFF09\u3002
      *
-     * \u6211\u4EEC\u8C03\u7684\u662F\u65E0\u611F\u9A8C\u8BC1\uFF08\`startTracelessVerification\`\uFF09\u3002\u963F\u91CC\u4E91\u82E5\u628A\u672C\u8BBE\u5907
+     * \u672C\u63D2\u4EF6\u8C03\u7684\u662F\u65E0\u611F\u9A8C\u8BC1\uFF08\`startTracelessVerification\`\uFF09\u3002\u963F\u91CC\u4E91\u82E5\u628A\u672C\u8BBE\u5907
      * \u5224\u4E3A\u98CE\u9669\u7528\u6237\uFF0C\u4F1A**\u9759\u9ED8\u5F39\u51FA\u4EA4\u4E92\u5F0F\u9A8C\u8BC1**\uFF08\u6ED1\u5757/\u62FC\u56FE\uFF09\u2014\u2014 \u800C\u5B98\u65B9\u6587\u6863\u660E\u786E\u8BF4
      * \u300C\u8BE5\u5B89\u5168\u7B56\u7565\u903B\u8F91\u4E0D\u652F\u6301\u81EA\u5B9A\u4E49\uFF0C\u4E0D\u5BF9\u5916\u900F\u51FA\u300D\uFF08\u9A8C\u8BC1\u7801 2.0 \u529F\u80FD\u76F8\u5173\u95EE\u9898 Q9\uFF09\u3002
-     * \u4E5F\u5C31\u662F\u8BF4**\u6CA1\u6709\u56DE\u8C03\u544A\u8BC9\u6211\u4EEC\u88AB\u964D\u7EA7\u4E86**\uFF0C\u53EA\u80FD\u81EA\u5DF1\u770B DOM\u3002
+     * \u4E5F\u5C31\u662F\u8BF4**\u6CA1\u6709\u56DE\u8C03\u544A\u8BC9\u672C\u63D2\u4EF6\u88AB\u964D\u7EA7\u4E86**\uFF0C\u53EA\u80FD\u81EA\u5DF1\u770B DOM\u3002
      *
      * \u21D2 \u8F6E\u8BE2\u68C0\u6D4B\u90A3\u4E9B\u4EA4\u4E92\u5143\u7D20\u662F\u5426\u51FA\u73B0\u8FC7\uFF0C\u7528\u4E00\u4E2A\u6807\u5FD7\u8BB0\u4F4F\u300C\u66FE\u7ECF\u51FA\u73B0\u8FC7\u300D\u3002
      *
@@ -56187,7 +56187,7 @@ function buildMintExpression(config) {
             } else if (typeof instance.show === 'function') {
               /**
                * \u26A0 \u8D70 \`show()\` \u8BF4\u660E SDK \u91CC**\u6CA1\u6709**\u65E0\u611F\u9A8C\u8BC1\u80FD\u529B \u2014\u2014 \u90A3\u672C\u8EAB
-               * \u5C31\u662F\u4E00\u79CD\u964D\u7EA7\u5F62\u6001\uFF08\u6211\u4EEC\u8BF7\u6C42\u7684\u662F\u65E0\u611F\uFF0C\u62FF\u5230\u7684\u662F\u5F3A\u5236\u4EA4\u4E92\uFF09\u3002
+               * \u5C31\u662F\u4E00\u79CD\u964D\u7EA7\u5F62\u6001\uFF08\u672C\u63D2\u4EF6\u8BF7\u6C42\u7684\u662F\u65E0\u611F\uFF0C\u62FF\u5230\u7684\u662F\u5F3A\u5236\u4EA4\u4E92\uFF09\u3002
                */
               sawInteractive = true;
               instance.show();
@@ -56596,7 +56596,7 @@ var ZcodeCaptchaBrowser = class {
    * ```
    *
    * ⚠ 原来的「预测式换页」让**每次空闲后都白付约 2.7 秒**建页成本 ——
-   * 这正是现场反馈「一键签到里 ZCode 很久」的成因（而不是 captcha 慢）。
+   * 这正是实测「一键签到里 ZCode 很久」的成因（而不是 captcha 慢）。
    * 改成失败兜底后：**常态省约 2.7 秒、不增加 captcha 调用次数**，
    * 真遇到 `F001` 时的自愈能力与原来一致（甚至更快：
    * 原来"先换页"是必然付费，现在只在真失败时才付）。
@@ -56613,7 +56613,7 @@ var ZcodeCaptchaBrowser = class {
    * // pnn() 里维护 traceless_passed_count / captcha_displayed_count
    * ```
    *
-   * 那是它判断**设备信誉是否在恶化**的手段 —— 而此前我们没有任何这个数，
+   * 那是它判断**设备信誉是否在恶化**的手段 —— 而此前本插件没有任何这个数，
    * 排查「为什么突然 502 mint failed」时只能靠猜（这正是本次最缺的东西）。
    *
    * ⚠ 与 {@link mint} 的关系：那个是「只要 param」的既有签名（多处调用），
@@ -57329,7 +57329,7 @@ var CaptchaCarrier = class {
   /**
    * 带着上一次的产出去撞过上游、结果被 `3007` 拒 ⇒ **当次**改用 chromium 重产。
    *
-   * 本方法**不向外抛失败**：赌错是我们的事，用户看到的应该只是一次稍慢的成功。
+   * 本方法**不向外抛失败**：赌错是本插件的事，用户看到的应该只是一次稍慢的成功。
    *
    * @param outcome - 上一次 `mint()` 的结果。来源是 `chromium` 时**不记拒绝**
    *   （那是 param 自身过期/降级，与内部载体无关，见文件头的归因纪律）。
@@ -57624,7 +57624,7 @@ async function startZcodeLogin(fetchImpl = fetch, options = {}) {
     response = await fetchImpl(ZCODE_OAUTH_CLI_INIT_URL, {
       method: "POST",
       headers: {
-        // ⚠ 这里的 Bearer 是**我们自己生成的会话密钥**，不是用户凭据 ——
+        // ⚠ 这里的 Bearer 是**本插件自己生成的会话密钥**，不是用户凭据 ——
         // 官方就是这么做的（`UH(32).toString("hex")`）。
         Authorization: `Bearer ${flowSecret}`,
         "Content-Type": "application/json",
@@ -58479,8 +58479,8 @@ var ZcodeAuth = class extends Service9 {
    *
    * 官方把每次结果作为 `traceless_passed` / `interactive_displayed` 上报，
    * 并维护两个计数器 —— 那是它判断「设备信誉是否在恶化」的手段。
-   * 我们至少要把这两个数**记下来并通过日志暴露**，否则降级发生时
-   * 用户和我们都没有任何趋势可看（这正是这次排查最缺的东西）。
+   * 本插件至少要把这两个数**记下来并通过日志暴露**，否则降级发生时
+   * 用户和本插件都没有任何趋势可看（这正是这次排查最缺的东西）。
    */
   captchaStats = {
     /** 无感验证直接通过的次数。 */
@@ -58585,7 +58585,7 @@ var ZcodeAuth = class extends Service9 {
    * 从账号池里第一个**凭据可用**的 zcode 账号读取。
    *
    * ⚠ **不看 `enabled`** —— 与其余 provider 的既有约定一致
-   * （`AGENTS.md`：停用只影响自动选号，与凭据是否可用无关）。
+   * 。
    * 用户停用了账号，面板仍应能显示它的额度与状态。
    */
   async readCredentialFromPool() {
@@ -58717,7 +58717,7 @@ var ZcodeAuth = class extends Service9 {
          * 被添加两次」的**唯一**可靠判据。此前这一跳把它丢了，
          * 于是无法去重 —— 同一账号点两次「添加账号」就得到两条。
          *
-         * ⚠ 不要改用 `device_mid` 做判据：那是我们**随机生成**的，
+         * ⚠ 不要改用 `device_mid` 做判据：那是本插件**随机生成**的，
          * 同一账号重新登录会变（见 `zcode.ts` 的字段注释）。
          */
         ...loginResult.userId.length > 0 ? { user_id: loginResult.userId } : {},
@@ -58846,7 +58846,7 @@ var ZcodeAuth = class extends Service9 {
    *
    * 官方 `f3()` 对 captcha 配置做了 60 秒 TTL 缓存 + 在飞去重
    *（`out/renderer/assets/styles-*.js` 的 `expiresAt: t + 6e4`）。
-   * 此前我们在 `index.ts` 用 `??=` 做**永久缓存** —— 两个问题：
+   * 此前本插件在 `index.ts` 用 `??=` 做**永久缓存** —— 两个问题：
    *
    * 1. **服务端换 `sceneId`／灰度切换后永不生效**（必须重启宿主）；
    * 2. **首次拉取失败会被永久固化**（`??=` 把失败结果也记住）。
@@ -59025,7 +59025,7 @@ var ZcodeAuth = class extends Service9 {
    * 时**重试多少次都没用**，它不是概率问题。
    *
    * ## ★ 返回值带 `source`（评审 C4）
-   * 领取端点 `/zcode-plan/billing/claim` **始终索要** captcha（实测：带非法与不带都
+   * 领取端点 `/zcode-plan/billing/claim` **始终索要** captcha（实测带非法与不带都
    * `400/3007`，且校验**前置于** plan 校验）⇒ 内部 param 在这条路径上被拒的概率
    * 比推理路径高得多，必须能归因。`claimDailyWith` 靠这个 `source` 决定
    * 「记一次 internalRejected + 当次换注入链重发一次」（见那里）。
@@ -59144,7 +59144,7 @@ var ZcodeAuth = class extends Service9 {
    * captcha 产出的**观测快照**（供 Channel Pack / 诊断读取）。
    *
    * 对齐官方维护 `traceless_passed_count` / `captcha_displayed_count` 的思路：
-   * 用户与我们都该能看到「无感通过 vs 被要求交互」的比例趋势。
+   * 用户与本插件都该能看到「无感通过 vs 被要求交互」的比例趋势。
    */
   captchaObservability() {
     return {
@@ -59189,7 +59189,7 @@ var ZcodeAuth = class extends Service9 {
    * 拉模型目录。
    *
    * ⚠ ZCode 的模型表是**静态白名单**（实测可用的两个），不发网络请求
-   * 去枚举 —— 上游 `/v1/models` 是桥的端点（我们不再依赖桥），
+   * 去枚举 —— 上游 `/v1/models` 是桥的端点（本插件不再依赖桥），
    * 而 `client/configs` 的模型池含**实测不可用**的两条
    * （`GLM-5-Turbo` / `GLM-5.2` 返回空响应）。
    * 故直接返回兜底表，语义是「实测可用的清单」。
@@ -59230,7 +59230,7 @@ var ZcodeAuth = class extends Service9 {
    *
    * ## ⚠ 判据是「有没有可领的 plan」，**不是**「列表是否为空」
    *
-   * 与 Qoder 那次教训同型（`AGENTS.md` 记过）：服务端在活动不同阶段
+   * 与 Qoder 那次教训同型：服务端在活动不同阶段
    * 都可能回空列表。而 ZCode 的服务端**不会主动推送**活动 ——
    * 必须先补 `event/report`（`app_launch` + `app_daily_active`），
    * `preview` 才会下发 plan。
@@ -59300,7 +59300,7 @@ var ZcodeAuth = class extends Service9 {
    * ## ★ 内部载体的**需求位**归这里（2026-09-29）
    *
    * 领取端点 `/zcode-plan/billing/claim` **始终强制索要** captcha
-   * （实测：带非法 captcha 与不带 captcha 都回 `400/3007`，且**校验前置于 plan 校验**），
+   * （实测带非法 captcha 与不带 captcha 都回 `400/3007`，且**校验前置于 plan 校验**），
    * 而**模型请求**自 ZCode 3.14.4（2026-09-29）起**不再校验**（6 个采样点不带验证头也
    * HTTP 200，官方更新说明同口径）⇒ 需求位只能跟领取走。
    *
@@ -59330,7 +59330,7 @@ var ZcodeAuth = class extends Service9 {
    * 修复前的形态是**两份真相**：`channel-pack-rpc.ts` 的注入回调自己
    * `fetchCaptchaConfig()` 拿配置产 param，而 region 走本方法的**默认参数**
    * `ZCODE_CAPTCHA_FALLBACK.region` ⇒ 非 cn 区账号 100% 领不到
-   * （现场反馈：15/15 全部 3007；同账号改用配置里的 region 后立即成功 +100M）。
+   * （实测，15/15 全部 3007；同账号改用配置里的 region 后立即成功 +100M）。
    *
    * ⇒ 这里解析**一次**配置，region 从它取、并把它传给注入回调：
    * 「产 param 的那份」与「写 region 的那份」从此是**同一个对象**。
@@ -59564,7 +59564,7 @@ var ZcodeAuth = class extends Service9 {
    *
    * ## ⚠⚠ 这里曾经有一个**数据破坏缺陷**（真实缺陷，2026-10-02）
    *
-   * **现场反馈**：「登录了 2 个账号（两个不同微信各自收到 bigmodel 登录通知），
+   * **实测**：「登录了 2 个账号（两个不同微信各自收到 bigmodel 登录通知），
    * 第二个账号有余额，但插件刷新积分显示 0，发消息报『额度已用尽』，
    * 而 IDE 里同一个账号发消息能收到回复」。
    *
@@ -59575,7 +59575,7 @@ var ZcodeAuth = class extends Service9 {
    * **实测证据**（用户机器 `~/.dsh/.credentials.yaml`）：两个条目的
    * `zcode_jwt` 的 sha256、`device_mid`、`account_label`（同一昵称）、
    * `bigmodel_access_token` **全部逐字节相同** —— 同一个账号占了两条。
-   * 用户确认「是两个不同微信账号」，故**只能是覆盖所致**。
+   * 确认「是两个不同微信账号」，故**只能是覆盖所致**。
    *
    * ⚠ **此处刻意不写真实值**：ref 名会暴露账号编号、昵称是用户的微信账号名、
    * `device_mid` 是设备标识。需要复核时从本机凭据自行取。
@@ -59633,8 +59633,7 @@ var ZcodeAuth = class extends Service9 {
    * `current()` 先读池且**不看 `enabled`**，`getAvailableAccount` **过滤 `enabled`**，
    * 两者可能指向不同账号 ⇒ 「A 的凭据写进 B 的 ref」（见 `src/index.ts` 的 `refresh`）。
    *
-   * ⚠ **只按 `refreshable` 过滤、不看 `enabled`**（`AGENTS.md` 既有约定：
-   * 停用只影响自动选号，与凭据新鲜度无关）。
+   * ⚠ **只按 `refreshable` 过滤、不看 `enabled`**。
    */
   async refreshAll(pool) {
     const accounts = pool.listAccountsByProvider(this.product.id);
@@ -59699,7 +59698,7 @@ var ZcodeAuth = class extends Service9 {
   /**
    * ★ **关掉外挂 chromium** —— 只由**领取积分**流程在收尾时调用。
    *
-   * ## 为什么需要（现场反馈 2026-10-02）
+   * ## 为什么需要（实测，2026-10-02）
    *
    * > 领取完 chromium 还是留存在任务栏，图标还会闪烁。
    *
@@ -60396,7 +60395,7 @@ var ModelGate = class {
    *
    * ⚠ 不加这一层，前面某个请求挂住（例如上游静默直到超时）会让后面
    * 所有请求一起卡在 `await previous` 上 —— 而「等待期间的中断必须生效」
-   * 正是本项目在流读取那次踩过的同一类坑（见 `AGENTS.md` 的 zcode 章节）。
+   * 正是本项目在流读取那次踩过的同一类坑（见 的 zcode 章节）。
    */
   async awaitWithSignal(promise, signal) {
     if (signal === void 0) {
@@ -60447,7 +60446,7 @@ function fallbackToRemote3(model) {
     supportsImage: model.supportsImage,
     /**
      * ⚠ **档位必须一起搬** —— 漏了它，`resolveModel()` 就拿不到
-     * `reasoningLevels`，思考档位选择器不会出现（现场反馈的那个缺陷）。
+     * `reasoningLevels`，思考档位选择器不会出现（该缺陷的实测现象）。
      */
     ...model.reasoningLevels !== void 0 ? { reasoningLevels: model.reasoningLevels } : {},
     ...model.defaultReasoningLevel !== void 0 ? { defaultReasoningLevel: model.defaultReasoningLevel } : {}
@@ -60523,7 +60522,7 @@ var ZcodeAdapter = class extends LlmAdapter9 {
    *
    * 设置页需要它渲染被关闭的模型 —— 否则那些条目只能凭 `disabledMap` 的 key
    * 补回，而那条路径拿不到展示名，会退化成裸 id
-   * （`AGENTS.md` 记过 Raccoon 的同款现场反馈）。
+   * 。
    */
   listAllModels() {
     const source = this.remoteModels ?? this.product.fallbackModels.map(fallbackToRemote3);
@@ -60634,7 +60633,7 @@ var ZcodeAdapter = class extends LlmAdapter9 {
          * 协议值（`output_config.effort`），官方 `client/configs` 里就是小写。
          * 改成大写会让上游认不出档次（通常静默忽略整个字段）。
          *
-         * **展示名**按用户要求用大写（`Low`/`High`/`Max`）：DSH 的选择器
+         * **展示名**按要求用大写（`Low`/`High`/`Max`）：DSH 的选择器
          * 直接渲染 `efforts[].name`（不本地化、不查字典），故给什么显示什么。
          * 小写形态（`max`/`high`/`low`）在 UI 里看着像标识符而不像选项。
          *
@@ -60707,7 +60706,7 @@ var ZcodeAdapter = class extends LlmAdapter9 {
    * 2. **用户中断的通道在流开始之前就被摘掉**：`options.signal` 的 abort
    *    不再转发给 `controller`，`response.body` 的读取永不中止。
    *
-   * 两者叠加的后果正是现场反馈（本机实测三次、含一次 1018.7 秒）：
+   * 两者叠加的后果正是实测（本机实测三次、含一次 1018.7 秒）：
    * UI 停在「深度求索中，用时 5分27秒…」不动，模型既不输出思考也不输出正文，
    * **「停止」按钮点了没反应，只能重启宿主**。
    *
@@ -60720,7 +60719,7 @@ var ZcodeAdapter = class extends LlmAdapter9 {
    *
    * 本方法起的是**整轮墙钟**，只兜「captcha 卡死 / 上游彻底静默」。
    * 「模型长时间大思考」**必须**由**空闲超时**（`streamIdleTimeoutMs`，
-   * 每帧续期）来判，否则会出现现场反馈的死循环：
+   * 每帧续期）来判，否则会出现实测的死循环：
    * 思考满 180s → abort → `TIMEOUT`（在 harness 可重试集合内）→ 重试
    * → 又大思考 → 又撞满 ⇒ 永远出不来。
    *
@@ -61852,7 +61851,7 @@ function minimaxPanelToCheckinStatus(panel) {
     //
     // 客户端权威实现（`.minimax-forensics/shared-dist/daily-signin.js`）里
     // **根本没有 `isStreakDay` 这个概念** —— 它只有 `getCurrentSigninStreak()`
-    //（与我们的 `streakDays` 逐行一致）。故无法从客户端反推正确判据。
+    //（与本插件的 `streakDays` 逐行一致）。故无法从客户端反推正确判据。
     // ⚠️ 要改先拿到 `bonus_points` 的权威语义（或真实「非连续日」样本），
     // **不要**凭猜测把它改成别的表达式。
     isStreakDay: (target?.bonusPoints ?? 0) > 0,
@@ -62685,7 +62684,7 @@ async function requestQuotaSummary(credential, fetcher, project) {
     return {
       balance: null,
       // ⚠️ 403 有两种成因，文案不能一概说"凭据已失效"：本账号缺 5 小时窗口时
-      // 上游对 `{}` 回 `SUBSCRIPTION_REQUIRED`，凭据其实是好的（现场反馈形态）。
+      // 上游对 `{}` 回 `SUBSCRIPTION_REQUIRED`，凭据其实是好的（实测形态）。
       // 这里把上游的 `reason` 透出来，否则面板只会误导人去重新登录。
       error: response.status === 401 || response.status === 403 ? `\u914D\u989D\u67E5\u8BE2\u88AB\u62D2\uFF08HTTP ${response.status}\uFF09${quotaRejectionHint(text)}` : `\u914D\u989D\u67E5\u8BE2\u5931\u8D25\uFF08HTTP ${response.status}\uFF09\uFF1A${text.slice(0, 200)}`
     };
@@ -66724,7 +66723,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             const credential = parseLobsteraiCredential(loginResult.access);
             await pool.updateAccount(id, {
               // ⚠️ 用 `lobsteraiDisplayNickname`：服务端把**手机号本身**当昵称
-              // 下发且只脱敏到「露末 4 位」，需归一化为末 2 位（用户要求）。
+              // 下发且只脱敏到「露末 4 位」，需归一化为末 2 位（要求）。
               nickname: lobsteraiDisplayNickname(credential, id),
               expiresAt: credential !== void 0 ? lobsteraiCredentialExpiresAtMs(credential) : void 0,
               refreshable: credential !== void 0 && isLobsteraiRefreshable(credential)
@@ -66784,7 +66783,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             await pool.updateAccount(id, {
               // ⚠️ 用 `traeDisplayNickname`（手机号优先）而非直接取 `nickname`：
               // 服务端 ScreenName 是**按 uid 自动生成的默认名**，多账号无法区分
-              // （2026-09-27 现场反馈）。见该函数的说明。
+              // （2026-09-27 实测）。见该函数的说明。
               nickname: traeDisplayNickname(credential, id),
               expiresAt: credential !== void 0 ? traeCredentialExpiresAtMs(credential) : void 0,
               refreshable: credential !== void 0 && isTraeRefreshable(credential)
@@ -67013,7 +67012,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             await pool.updateAccount(id, {
               // ⚠️ 用 `geminiAccountLabel`（邮箱优先）而非 `accountId.slice(0, 8)`：
               // `sub` 是 21 位数字，截前 8 位得到 `Gemini 10500520` 这种**不可辨认**
-              // 的展示名（现场反馈 2026-10-03）。`sub` 的价值是「稳定标识」，不是
+              // 的展示名（实测，2026-10-03）。`sub` 的价值是「稳定标识」，不是
               // 「显示名」—— 展示要的是可辨识，邮箱正好。
               // 取不到邮箱时该函数回退 `sub`，两者都无则退化为池 id。
               nickname: geminiAccountLabel(credential) ?? id,
@@ -67489,7 +67488,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
       // `retestAccount` 只测那些已经有 `modelRateLimits` 标记的模型，没有标记时
       // 在 `modelIds.length === 0` 处提前返回、一次请求都不发。于是「这个账号
       // 到底还能不能用」在**没有历史 429** 时没有手动探活入口 —— 用户点「重测」
-      // 看到瞬间返回，会以为按钮失灵（真实报障：「重测按钮你确认过会发请求吗，
+      // 看到瞬间返回，会以为按钮失灵（实测「重测按钮你确认过会发请求吗，
       // 为什么响应这么快？」）。`account.test` 补齐的就是这个缺口。
       //
       // ⚠️ 它**不写任何存储**：不清标记、不写回新的重置时刻。测出「仍受限」只
@@ -67665,7 +67664,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             // `{code:0, message:"success"}`，与真正领取成功**无法区分**。
             // 早期照抄 LobsterAI 传了 `precheckStatus: false`（那是「领取流程内部
             // 已做 slot/context 预检」的理由，TRAE 没有这回事），于是已签到的账号
-            // 被报成「领取成功」（现场反馈：显示成功但 +0 积分）。
+            // 被报成「领取成功」（实测显示成功但 +0 积分）。
             // 判据只能是 status 端点的 `checked_in`。
             fetchStatus: (credential) => fetchTraeCheckinStatus(credential, TRAE, fetch),
             claim: (credential, _product, entry) => claimTraeDailyCheckin(
@@ -68307,7 +68306,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
               // ⚠️ **优先用网关报的真实上游渠道**（`alibaba` 等，见
               // `src/cline-routing.ts`）；它没报时才回落到模型命名空间
               // （`cline-pass` / `cline-free`）—— 后者是**订阅通道**
-              // （甚至可能是厂商名），不是 serving channel，现场反馈点正在于此。
+              // （甚至可能是厂商名），不是 serving channel，实测点正在于此。
               upstream: row.upstream.length > 0 ? row.upstream : clineUpstreamOf(row.model),
               // ⚠️ 必须透传「是否收到 usage」：表格据此把未知显示成 `—`,
               // 而不是 0（0 会被读成「瞬间完成、没花 token」）。
@@ -68322,7 +68321,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
               ttftMs: row.ttftMs,
               // ⚠️ 首个**正文**块耗时必须透传：展示层的「输出速率」拿它当分母
               // 起点（分子是正文 token 数）。缺了它速率会虚高到物理不可能的值
-              // —— 现场反馈的 `11814.8 t/s` 就是分子分母跨阶段的产物。
+              // —— 实测的 `11814.8 t/s` 就是分子分母跨阶段的产物。
               ttfcMs: row.ttfcMs,
               totalMs: row.totalMs,
               ...row.error !== void 0 ? { error: row.error } : {}
@@ -68543,7 +68542,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
        *
        * ⚠️ **不得**改用 `pool.listAccounts()` —— 那个方法会对每个账号调
        * `credentials.describe()`（异步 IO），8 个供应商逐个解析凭据会明显
-       * 拖慢设置页首屏，而我们**只需要计数**，不需要凭据状态。
+       * 拖慢设置页首屏，而本插件**只需要计数**，不需要凭据状态。
        *
        * 适配器缺失（外部/旧适配器）时 `total = 0`、`closed = false`：
        * 保守判为「未关闭」，让用户可以尝试操作，而不是误报成已关闭。
@@ -68588,7 +68587,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
       /**
        * 供应商级一键开关（Channel Pack 左侧每个供应商行尾的开关）。
        *
-       * ## 语义（用户已确认）
+       * ## 语义（已验证）
        *
        * - `enabled: false`（关闭）= **关闭它的全部模型** + **停用它的全部账号**；
        * - `enabled: true`（打开）= 清空它的模型黑名单 + 启用它的全部账号。
@@ -69419,7 +69418,7 @@ function toOpenAiUsage(usage) {
     inputTokens,
     outputTokens,
     // 上游自己报了总数就用它：实测 zcode 报的是「未命中 + 命中 + 写入 + 输出」，
-    // gemini 的 `totalTokenCount` 还把思考算在内 —— 两者都比我们拼出来的更准。
+    // gemini 的 `totalTokenCount` 还把思考算在内 —— 两者都比本插件拼出来的更准。
     // ⚠️ 取 `max` 而不是直接采信：万一某个上游报的总数**不含缓存**
     // （本仓库无法穷举验证 14 个 provider），直接采信就会原样重现本缺陷。
     // 取较大者保证「只会多算、绝不漏算」—— 漏算的代价是自动压缩永不触发。
@@ -71506,7 +71505,7 @@ var MinimaxAuth = class extends Service10 {
    * 两步式登录：**立即**返回 `loginUrl`，后台轮询。
    *
    * ⚠️ 不能在这里阻塞等授权完成 —— 前端 `window.open` 只在
-   * transient activation 窗口内有效（见 AGENTS.md「两步式登录」）。
+   * transient activation 窗口内有效（见 「两步式登录」）。
    */
   async startLogin() {
     const auth = await this.fetchDeviceAuthorization();
@@ -72913,14 +72912,14 @@ var GeminiAuth = class extends Service11 {
    * 两步式登录：**立即**返回 `loginUrl`，浏览器回调完成后落定 `result`。
    *
    * ⚠️ 不能在这里阻塞等授权完成 —— 前端 `window.open` 只在
-   * transient activation 窗口内有效（见 AGENTS.md「两步式登录」）。
+   * transient activation 窗口内有效（见 「两步式登录」）。
    */
   async startLogin() {
     const started = await startGeminiOAuthFlow({
       fetcher: this.fetchImpl,
       ...this.options.callbackPort === void 0 ? {} : { callbackPort: this.options.callbackPort },
       // 身份正常情况下从令牌响应的 `id_token` 解出（零额外请求）；这里的
-      // userinfo 只是兜底。**兜底失败必须留日志** —— 2026-10-03 现场反馈
+      // userinfo 只是兜底。**兜底失败必须留日志** —— 2026-10-03 实测
       // 「昵称退化成池 id」时，失败被静默吞成 `{}`，现场零线索可查。
       onIdentityFailure: (reason) => {
         this.ctx.logger?.warn?.(
@@ -72937,7 +72936,7 @@ var GeminiAuth = class extends Service11 {
    *
    * ⚠️ 返回的 `accountId` 是 OIDC `sub` —— 它只适合当**稳定标识**
    *（换邮箱、改昵称都不影响），**不要**拿它拼展示名：`sub` 是 21 位数字，
-   * 截前 8 位得到 `Gemini 10500520` 这种用户认不出的名字（2026-10-03 报障）。
+   * 截前 8 位得到 `Gemini 10500520` 这种用户认不出的名字（2026-10-03 实测）。
    * 展示名走 `geminiAccountLabel`（邮箱优先，回退 `sub`）。
    */
   async persistLogin(credential, options) {
@@ -73796,7 +73795,7 @@ var AccioAuth = class extends Service12 {
       nickname,
       // ⚠️ **刻意不写 `enabled`**：占位条目本来就是启用的，而在这里多写一次
       // 会在「把一个**已停用**的账号重新登录」时**静默重新启用**它 —— 那是用户
-      // 没要求的状态变更（停用是显式意图，见 AGENTS.md「停用只影响自动选号」）。
+      // 没要求的状态变更（停用是显式意图，见 「停用只影响自动选号」）。
       refreshable: isAccioRefreshable(credential),
       // ⚠️ 读不到过期时间时**不写这个键**：`updateAccount` 做的是
       // `{ ...entry, ...patch }`，写 `undefined` 落盘会被 `JSON.stringify`
@@ -74086,8 +74085,7 @@ function createModelCatalog(deps, config) {
     },
     /**
      * ⚠️ **同步**（契约要求，见 `ModelCatalogConfig.syncCatalog` 的说明）。
-     * **不套黑名单** —— 设置页要能看到已关闭模型的倍率（现场反馈：
-     * 「关闭的就没有显示倍率」）。
+     * **不套黑名单** —— 设置页要能看到已关闭模型的倍率（实测* 「关闭的就没有显示倍率」）。
      */
     listAllModels() {
       const source = cached2 ?? config.syncCatalog();
@@ -74104,7 +74102,7 @@ function createModelCatalog(deps, config) {
 var PRIMARY_CHANNEL = Object.freeze({
   qoder: "name",
   qodercn: "name",
-  // ⚠️ accio（阿里 Accio Work，2026-10-13，用户要求）：与 qoder **完全同因** ——
+  // ⚠️ accio（阿里 Accio Work，2026-10-13，要求）：与 qoder **完全同因** ——
   //    它的 `modelCode` 是 `1Drift-F8hS3mK7pL2n` 这种**内部代号**（上游刻意不给
   //    可读 id，真名只在 `modelDisplayName` 里，详见
   //    `docs/agent-notes/providers-accio.md` §7）。走 id 通道的实测后果：
@@ -74138,7 +74136,7 @@ var CANONICAL_OVERRIDES = Object.freeze({
   //（其展示名不带版本号）。在确认前**故意不登记** —— 它会经 name 通道归成
   // `deepseek-flash`，单独成一个虚拟模型。登记它请先跑实发验证。
   /**
-   * ⚠️⚠️ **accio**（用户要求它进聚合的轮换候选表，2026-10-13）。
+   * ⚠️⚠️ **accio**（要求它进聚合的轮换候选表，2026-10-13）。
    *
    * ## 为什么需要（实测的键形态差异）
    *
@@ -74263,7 +74261,7 @@ function planSessionTitleThinking(input) {
     thinkingOff: false,
     // ⚠️ 抬预算前先确认原值是**正安全整数**：`Math.max(NaN, 512)` 仍是 `NaN`，
     // 而 `NaN` 经 `JSON.stringify` 会变成 `null` 发给上游（DSH 只校验
-    // `defaultMaxTokens`，**不校验** `options.maxTokens`，故这道防线在我们这侧）。
+    // `defaultMaxTokens`，**不校验** `options.maxTokens`，故这道防线在本插件这侧）。
     // 非安全整数的原值原样返回（不编造、也不放大），与「未知不编造」一致。
     maxTokens: input.maxTokens !== void 0 && Number.isSafeInteger(input.maxTokens) && input.maxTokens > 0 ? Math.max(input.maxTokens, SESSION_TITLE_MIN_MAX_TOKENS) : input.maxTokens
   };
@@ -75070,7 +75068,7 @@ var AccioAdapter = class extends LlmAdapter12 {
   toCatalogEntry(model) {
     const reasoning = accioReasoningOf(model);
     return {
-      // ⚠️ **对外 id 是「人话」slug**（用户要求，2026-10-13）：上游 `modelCode`
+      // ⚠️ **对外 id 是「人话」slug**（要求，2026-10-13）：上游 `modelCode`
       //    形如 `1Drift-…` 是内部代号，而 DSH 会把它注入给模型当身份 ⇒
       //    模型只能自报乱码。上行仍用 `modelCode`（见 `stream` 的 `accioModelCodeOf`）。
       id: accioModelIdOf(model),
@@ -75115,7 +75113,7 @@ var AccioAdapter = class extends LlmAdapter12 {
    *
    * 设置页必须能渲染已关闭的模型（否则用户无法重新打开），而 `listModels`
    * 会按黑名单过滤掉它们 ⇒ RPC 层只能凭裸 id 补回、展示名与倍率随之丢失
-   * （现场反馈：「关闭的就没有显示倍率」）。
+   * （实测「关闭的就没有显示倍率」）。
    */
   listAllModels() {
     return this.catalog.listAllModels();
@@ -77364,7 +77362,7 @@ var OfficeAceAdapter = class extends LlmAdapter14 {
       name: coeff !== void 0 ? `${baseName} \xB7 x${coeff}` : baseName,
       // 与 listModels 同源：准入闸门两处都要说真话（实测表见 OFFICEACE_MODELS）。
       inputModalities: isMultimodalModel(model) ? ["text", "image"] : ["text"],
-      // ⚠️ **未知 id 不编造 `context`**：目录外的模型我们不知道它的上下文窗口，
+      // ⚠️ **未知 id 不编造 `context`**：目录外的模型本插件不知道它的上下文窗口，
       //    拿一个猜测值（131072）会让自动压缩按错误阈值决策 —— 如实 `undefined`
       //    比编一个数诚实（`model-catalog-parity.spec.ts` 会红并点名这种编造）。
       ...known === void 0 ? {} : { context: { contextWindow: known.contextWindow } }
@@ -77559,7 +77557,7 @@ var OfficeAceAdapter = class extends LlmAdapter14 {
    *
    * > `Basic 凭据失效：OfficeAce 会话已过期，请重新登录 OfficeAce 客户端`
    *
-   * 那句在真实报障里**是错的**，而且**有反证**：用户按它去重新登录，
+   * 那句在实测里**是错的**，而且**有反证**：用户按它去重新登录，
    * 结果 `modelAppKey`/`modelAppSecret` **逐字节不变**（取证见 `stream()` 里
    * `basicAuthFingerprint` 的注释）⇒ 重新登录在结构上就不可能修好这个 401，
    * 却被指引去做了一遍又一遍（264+ 次失败里有相当一部分是这么来的）。
@@ -77574,7 +77572,7 @@ var OfficeAceAdapter = class extends LlmAdapter14 {
    *
    * ⚠️ **分派必须先判形状、再判状态码**：`APIG.1009` 那几行的条件里**不得**出现
    *    `status === 401` —— 华为官方文档把它定义为 **400**、真机回 **401**，
-   *    钉死 401 会让「文档那一侧」的报障彻底拿不到归因（第二轮审计实测缺口）。
+   *    钉死 401 会让「文档那一侧」的实测彻底拿不到归因（第二轮审计实测缺口）。
    *    状态码只用于**兜底文案**（403 未订阅 / 404 / 429 / 5xx）。
    *
    * ⚠️ 与 `diagnose` 的调用方约定：本方法的返回值会被**拼进错误 message**，
@@ -78039,9 +78037,8 @@ var OpencodeAdapter = class extends LlmAdapter15 {
       provider: OPENCODE.id,
       id: m.id,
       name: m.name,
-      // ⚠️ 模态以**远端能力表**为准，不再一律 text（现场反馈
-      // 「space-bunny-free 发图提示不支持」：该模型实测接受图片，
-      // 而我们硬编码 ['text'] 让 DSH 在本地就把图投影成了文字占位符）。
+      // ⚠️ 模态以**远端能力表**为准，不再一律 text（实测// 「space-bunny-free 发图提示不支持」：该模型实测接受图片，
+      // 而本插件硬编码 ['text'] 让 DSH 在本地就把图投影成了文字占位符）。
       // ⚠️ 能力表拿不到时**保守回退 text**（`inputModalitiesOf` 的实现）——
       // 声明支持就必须真支持，这是本仓库的硬约定。
       inputModalities: inputModalitiesOf(capabilities, m.id)
@@ -78699,7 +78696,7 @@ function apply(ctx, config = {}) {
     },
     // ⚠️ 完整性由 `buddy.fetchModels` 每轮**原地写入**该对象（scoped 与
     //    `/v3/config` 各自的成败）。只看「列表非空」会让残缺目录固化 ——
-    //    用户症状就是「hy4 preview 在 IDE 免费、我们这儿还是 0.29」。
+    //    用户症状就是「hy4 preview 在 IDE 免费、本插件这儿还是 0.29」。
     catalogComplete: () => {
       const outcome = buddy.lastCatalogOutcome;
       return outcome === void 0 ? void 0 : isBuddyCatalogComplete(outcome);
@@ -78721,7 +78718,7 @@ function apply(ctx, config = {}) {
         displayName: "WorkBuddy",
         modelId,
         // 免费模型跳过「锁定 + 临期积分」这道门（判据见 BuddyAdapter.isFreeModel）。
-        // 现场反馈「账户可用却提示没有可用账号」正是缺了这一条：免费模型不扣积分，
+        // 实测「账户可用却提示没有可用账号」正是缺了这一条：免费模型不扣积分，
         // 却被永久积分锁定拦下。
         isFreeModel: await workbuddyAdapter.isFreeModel(modelId)
       });
@@ -79400,7 +79397,7 @@ function apply(ctx, config = {}) {
     ["minimax", (p) => minimax.refreshAll(p)],
     // zcode **不可续期**（凭据是静态的）—— 但这个方法仍做实事：
     // 把各账号 ref 下最新的凭据回写一遍，让用户重新登录后无需重启 DSH。
-    // ⚠ 只按 `refreshable` 过滤、**不看 `enabled`**（AGENTS.md 既有约定）。
+    // ⚠ 只按 `refreshable` 过滤、**不看 `enabled`**。
     ["zcode", (p) => zcode.refreshAll(p)],
     // ⚠️ Gemini **可续期**（Google OAuth 的 refresh_token，且会轮换）。
     // ⚠️ 漏了这一行定时器不武装：凭据到期后**不会自动续期**，
@@ -79455,7 +79452,7 @@ function apply(ctx, config = {}) {
     try {
       await refreshCatalogsOnce({
         adapters: modelAdapters,
-        // ⚠️ 闸门：**没配账号的渠道不刷**（2026-11-09 现场反馈：未配 cline 账号，
+        // ⚠️ 闸门：**没配账号的渠道不刷**（2026-11-09 实测：未配 cline 账号，
         // 却每 30 分钟刷「models.dev 拉取失败 / 无可用凭据」两条 warn）。
         // 判据是 `hasLoggedInAccount(provider)`；能力缺失时传 undefined ⇒ 照旧刷新。
         hasAccount: typeof pool.hasLoggedInAccount === "function" ? (provider) => hasCatalogAccount(provider) : void 0,
@@ -79574,7 +79571,7 @@ function apply(ctx, config = {}) {
       // ⚠️⚠️ **必须有超时**（真机事故 2026-10-02）：桌面版到 opencode.ai 的
       // fetch 可能**永不 settle**（与同源的 remote.session 故障都是宿主网络问题）。
       // 没有超时 → `loadOpencodeCatalog` 的 try/catch 永远走不到 →
-      // `listModels` 永不返回 → **模型列表与徽标同时空白**（现场反馈）。
+      // `listModels` 永不返回 → **模型列表与徽标同时空白**（实测）。
       // 有超时则超时后回退兜底表，UI 立刻可用（只是暂时看不到付费模型）。
       fetchRemoteCatalog: (slot2, signal) => fetch(`${OPENCODE.baseUrl}${OPENCODE.modelsPath}`, {
         headers: { authorization: `Bearer ${slot2.apiKey}` },

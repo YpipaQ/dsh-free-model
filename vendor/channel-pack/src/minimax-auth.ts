@@ -5,7 +5,7 @@
  * 续期走 `refresh_token` grant。
  *
  * ⚠️ **`refreshAll` 只按 `refreshable` 过滤，不看 `enabled`**
- * （AGENTS.md「续期不得按 enabled 过滤」的真实缺陷教训）。
+ * 。
  */
 
 import { Service } from '@deepseek-ai/cordis'
@@ -145,7 +145,7 @@ export class MinimaxAuth extends Service {
    * 两步式登录：**立即**返回 `loginUrl`，后台轮询。
    *
    * ⚠️ 不能在这里阻塞等授权完成 —— 前端 `window.open` 只在
-   * transient activation 窗口内有效（见 AGENTS.md「两步式登录」）。
+   * transient activation 窗口内有效（见 「两步式登录」）。
    */
   async startLogin(): Promise<StartedMinimaxLoginFlow> {
     const auth = await this.fetchDeviceAuthorization()

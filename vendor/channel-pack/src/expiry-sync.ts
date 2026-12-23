@@ -24,7 +24,7 @@ import { persistCredentialSafely } from './credential-persist.js'
  *    在宿主关闭期间到期后，最长要等 30 分钟才第一次被处理。
  *
  * 本模块把 raccoon 已经验证过的写法抽成一份实现，让九个 provider 共用 ——
- * 与 AGENTS.md「差异收敛到产品配置、缺陷只修一遍」的一贯做法一致。
+ * 与 「差异收敛到产品配置、缺陷只修一遍」的一贯做法一致。
  */
 
 /** 池内条目的现值（用于「变了才写盘」的短路）。 */

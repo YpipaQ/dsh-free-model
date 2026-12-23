@@ -118,7 +118,7 @@ export interface LobsteraiCredential {
 /**
  * 把手机号（完整或已脱敏）统一掩码为**只露末 2 位**的形态。
  *
- * ## 为什么需要它（用户要求 2026-09-27）
+ * ## 为什么需要它（要求，2026-09-27）
  *
  * > lobsterai 的用户名字显示的手机号尾号漏出 4 位，现在也改为只漏出 2 位
  *
@@ -138,7 +138,7 @@ export interface LobsteraiCredential {
  *
  * 星号个数按**原串总长**推算（`总长 - 3 - 2`），故对非 11 位的号码也自洽。
  *
- * @param visibleTail 保留的末位位数；默认 **2**（用户要求的展示口径）
+ * @param visibleTail 保留的末位位数；默认 **2**（约定的展示口径）
  */
 export function maskLobsteraiPhoneTail(value: string, visibleTail = 2): string {
   const trimmed = value.trim()

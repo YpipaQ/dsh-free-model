@@ -33,7 +33,7 @@
  * | 文件 | 管什么 | 触发者 |
  * |---|---|---|
  * | `model-queue.ts` | **服务端指定的**排队时长（`10605` 的 `retryAfterSeconds`） | 上游把请求**判为排队** |
- * | 本文件 | **客户端自保**的发车节流（并发与间隔） | 我们自己，防患于未然 |
+ * | 本文件 | **客户端自保**的发车节流（并发与间隔） | 本插件自己，防患于未然 |
  *
  * 两者互补：闸门降低撞 429 的概率，排队逻辑处理「已经撞上」的情况。
  *
@@ -176,7 +176,7 @@ export class ModelGate {
    *
    * ⚠ 不加这一层，前面某个请求挂住（例如上游静默直到超时）会让后面
    * 所有请求一起卡在 `await previous` 上 —— 而「等待期间的中断必须生效」
-   * 正是本项目在流读取那次踩过的同一类坑（见 `AGENTS.md` 的 zcode 章节）。
+   * 正是本项目在流读取那次踩过的同一类坑（见 的 zcode 章节）。
    */
   private async awaitWithSignal(promise: Promise<void>, signal?: AbortSignal): Promise<void> {
     if (signal === undefined) {

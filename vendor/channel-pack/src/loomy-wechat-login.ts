@@ -25,7 +25,7 @@
  *
  * 微信校验域名白名单（实测换本地地址会得到「redirect_uri 参数错误」），
  * 故 `buildLoomyWechatAuthUrl` 里写死官方地址 —— 它只用于**取 uuid**，
- * 不参与回调（我们从长轮询拿 code）。
+ * 不参与回调（本插件从长轮询拿 code）。
  */
 
 import { createServer, type Server } from 'node:http'
@@ -55,7 +55,7 @@ import {
  *
  * 保留这个纯函数是为了让「平台分派」有**可离线单测**的落点 ——
  * 早期这里有个会真的 spawn 浏览器的 `defaultOpenBrowser`，单测一调它
- * 就弹出 `http://127.0.0.1:1/never`（真实缺陷，现场反馈）。
+ * 就弹出 `http://127.0.0.1:1/never`（真实缺陷，实测）。
  * 现在只测这个纯函数，**永不 spawn**。
  */
 export function resolveOpenCommand(

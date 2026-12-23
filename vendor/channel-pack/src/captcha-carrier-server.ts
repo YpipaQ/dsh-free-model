@@ -51,7 +51,7 @@ export const CARRIER_PAGE_ROUTE = '/carrier'
  * 候选端口的范围（随机取一个再验空闲）。
  *
  * ⚠ 与 DSH 自己的端口天然错开：宿主那个是 `DesktopHostProcess` 自己挑的动态端口
- *   （`hostUrl()`，见 asar `main.js`），我们这里固定在 1xxxx 段，两者撞上的概率极低；
+ *   （`hostUrl()`，见 asar `main.js`），本插件这里固定在 1xxxx 段，两者撞上的概率极低；
  *   真撞上也只是**这一轮候选**失败，`tryListen` 会换下一个（见文件头「端口怎么挑」）。
  */
 const PORT_RANGE_MIN = 19_100

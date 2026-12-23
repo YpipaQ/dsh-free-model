@@ -276,9 +276,9 @@ function macBrowserCandidates(home: string): string[] {
 /**
  * Linux 候选链。
  *
- * ## ⚠️ 签名里**刻意没有 `env`** —— 这是对报障人建议的一处**结构性**修正
+ * ## ⚠️ 签名里**刻意没有 `env`** —— 这是对反馈者建议的一处**结构性**修正
  *
- * Gitee issue IKJKNT 的报障人在评论里给了实现建议，其中写了
+ * Gitee issue IKJKNT 的反馈者在评论里给了实现建议，其中写了
  * `const env = process.env` —— 那会让函数**忽略注入的 `env`**，
  * linux 分支在 Windows CI 上就不可测、永远静默通过。
  * 那正是 {@link macBrowserCandidates} 存在的同一条理由（只是它用 `posix.join` 躲掉了）。
@@ -289,7 +289,7 @@ function macBrowserCandidates(home: string): string[] {
  *
  * ## ⚠️ flatpak 只能用 `exports/bin/`，**不是 `appstream/`**
  *
- * 报障人建议里写的是 `…/flatpak/appstream/org.chromium.Chromium` —— 那是
+ * 反馈者建议里写的是 `…/flatpak/appstream/org.chromium.Chromium` —— 那是
  * **AppStream 元数据目录**，不是可执行文件。而 {@link findBrowserExecutable}
  * 的判据只有 `existsSync`（**不做「能不能执行」**），列了它就会
  * 「探测成功 → spawn 时 EACCES」，**比不列更糟**。
@@ -321,7 +321,7 @@ function linuxBrowserCandidates(home: string): string[] {
  *
  * 候选链按平台分叉后，**macOS / Linux 分支在本仓库的 Windows CI 上一次都执行不到** ——
  * 直接写在 `findBrowserExecutable()` 里，这些路径会永远「静默通过」，
- * 直到现场反馈（IKJKNT 就是 macOS 的 macOS 那条的先例）。
+ * 直到实测（IKJKNT 就是 macOS 的 macOS 那条的先例）。
  * 抽出来后它们是纯字符串计算，可在任何平台断言。
  *
  * 三个入参都可注入，正是为了这个：`platform` 定分支、`env` 造 scoop /
@@ -628,10 +628,10 @@ export function buildMintExpression(config: ZcodeCaptchaConfig): string {
     /**
      * ★ **降级检测**（2026-10-01，对齐官方 \`mnn\` 的 interactive_displayed）。
      *
-     * 我们调的是无感验证（\`startTracelessVerification\`）。阿里云若把本设备
+     * 本插件调的是无感验证（\`startTracelessVerification\`）。阿里云若把本设备
      * 判为风险用户，会**静默弹出交互式验证**（滑块/拼图）—— 而官方文档明确说
      * 「该安全策略逻辑不支持自定义，不对外透出」（验证码 2.0 功能相关问题 Q9）。
-     * 也就是说**没有回调告诉我们被降级了**，只能自己看 DOM。
+     * 也就是说**没有回调告诉本插件被降级了**，只能自己看 DOM。
      *
      * ⇒ 轮询检测那些交互元素是否出现过，用一个标志记住「曾经出现过」。
      *
@@ -670,7 +670,7 @@ export function buildMintExpression(config: ZcodeCaptchaConfig): string {
             } else if (typeof instance.show === 'function') {
               /**
                * ⚠ 走 \`show()\` 说明 SDK 里**没有**无感验证能力 —— 那本身
-               * 就是一种降级形态（我们请求的是无感，拿到的是强制交互）。
+               * 就是一种降级形态（本插件请求的是无感，拿到的是强制交互）。
                */
               sawInteractive = true;
               instance.show();
@@ -759,7 +759,7 @@ export interface ZcodeCaptchaBrowserOptions {
    * 耗时 **2.6–3.5 秒**。
    *
    * ⇒ 结论：**「空闲必然失效」不成立**；那个阈值让每次空闲后都白付一次
-   * 建页成本（约 2.7 秒）。这正是现场反馈「一键签到里 ZCode 很久」的成因
+   * 建页成本（约 2.7 秒）。这正是实测「一键签到里 ZCode 很久」的成因
    * —— 而不是 captcha 本身慢（**失败时**的自愈能力仍然保留：`mint()` 里
    * `attempt > 1` 会 `forceFresh` 换页重试）。
    *
@@ -813,7 +813,7 @@ export interface ZcodeCaptchaBrowserOptions {
  * 挑一个**确实空闲**的调试端口。
  *
  * ⚠ 为什么不能随机取（见 `launch()` 里 `this.port` 处的完整缺陷链）：
- * 随机撞上「尚未退干净的旧实例」会让新实例启动失败、而我们连到旧实例上，
+ * 随机撞上「尚未退干净的旧实例」会让新实例启动失败、而本插件连到旧实例上，
  * 最终 `dispose()` 打空 ⇒ 旧实例整棵树泄漏。
  *
  * 做法：先用 `net.createServer` **真的占用**一下候选端口来验证可用性
@@ -851,7 +851,7 @@ function isPortFree(port: number): Promise<boolean> {
 /**
  * ★ 把 chromium 的窗口从**任务栏**移除（Windows）。
  *
- * ## 为什么需要（现场反馈 2026-09-29）
+ * ## 为什么需要（实测，2026-09-29）
  *
  * > captcha 打开的 chromium 虽然最小化在任务栏，但**每次刷新页面完成都会闪烁
  * > 提示**。任务栏设成自动隐藏时，它会不停**浮上来**显示那个闪烁提示，
@@ -1021,7 +1021,7 @@ function hideWindowLinux(pid: number): void {
    * ```
    * 0x0320000a  0 12345  hostname  Window Title
    * ```
-   * 第 1 列是窗口 id、**第 3 列是 pid** —— 据此筛出我们自己的窗口。
+   * 第 1 列是窗口 id、**第 3 列是 pid** —— 据此筛出本插件自己的窗口。
    *
    * 用 `-r <id> -b add,skip_taskbar` 逐个设置。
    * `-i` 表示按**窗口 id**（而不是标题）匹配（标题可能含特殊字符）。
@@ -1121,7 +1121,7 @@ export function buildMacosMiniaturizeArgs(pid: number): string[] {
  * 初版在 pid 匹配非零退出后，用 `first process whose name is "Google Chrome"`
  * 再试一次。**已删除**，两个原因：
  *
- * ① **会误伤用户真实浏览器**：`whose name is` 匹配**任意**同名进程，不是「我们
+ * ① **会误伤用户真实浏览器**：`whose name is` 匹配**任意**同名进程，不是「本插件
  *    那个」。用户在用 Chrome 时兜底一旦触发，其全部真实窗口被最小化。
  *    ⚠ 而触发条件比想象中宽：本函数以「osascript 非零退出」触发兜底，
  *    `stdio: 'ignore'` 又丢掉 stderr ⇒ **分不清「pid 落空」与「辅助功能未授权
@@ -1386,7 +1386,7 @@ export class ZcodeCaptchaBrowser {
      *
      * 1. 新 chromium 因端口被占而启动失败（自行退出）
      * 2. 但 `fetch('/json/version')` **成功** —— 应答的是**旧实例**！
-     * 3. 于是我们连上了旧浏览器，而 `this.child` 指向那个**已死**的新进程
+     * 3. 于是本插件连上了旧浏览器，而 `this.child` 指向那个**已死**的新进程
      * 4. `dispose()` 的 `taskkill` 打在一个死 pid 上 → **毫无效果**
      * 5. 真正在跑的旧实例从此无人回收 ⇒ **整棵树泄漏**（实测 10~14 个进程）
      *
@@ -1449,7 +1449,7 @@ export class ZcodeCaptchaBrowser {
      * 便弹出宿主级错误框。
      *
      * ⚠️ **触发条件是「起不来」而非「崩溃」**：`exit` 事件有监听器时不会抛，
-     * 所以浏览器**运行中崩溃**只会被静默吞掉（实测：父进程存活、exit code 0）。
+     * 所以浏览器**运行中崩溃**只会被静默吞掉（实测父进程存活、exit code 0）。
      * 真正致命的是 spawn 阶段的 `ENOENT` / `EACCES` / `EPERM` —— 也就是
      * 「候选链选中的那个 exe 存在但打不开」（权限、被占用、文件损坏、
      * Edge 正在自我更新等）。
@@ -1527,11 +1527,11 @@ export class ZcodeCaptchaBrowser {
         ?? new Error(`zcode: 浏览器调试端口未就绪（${timeoutMs}ms 超时）`)
     }
     /**
-     * ★ **确认应答的确实是我们启动的那个浏览器**（防「连到旧实例」）。
+     * ★ **确认应答的确实是本插件启动的那个浏览器**（防「连到旧实例」）。
      *
      * 端口已经挑空闲的了，这里是**第二道防线**：万一仍有竞态（别的进程
-     * 在我们探测之后抢占了端口），`/json/version` 的 `Browser` 值/`webSocketDebuggerUrl`
-     * 里的端口会暴露它。启动时 chromium 一定会占住我们给的端口，
+     * 在本插件探测之后抢占了端口），`/json/version` 的 `Browser` 值/`webSocketDebuggerUrl`
+     * 里的端口会暴露它。启动时 chromium 一定会占住本插件给的端口，
      * 故再校验一次 `debuggerUrl` 里的端口号是否等于 `this.port`。
      *
      * ⚠ 不等就**抛错**而不是继续用 —— 继续用会导致「dispose 打空 + 真实例泄漏」
@@ -1613,7 +1613,7 @@ export class ZcodeCaptchaBrowser {
    * ```
    *
    * ⚠ 原来的「预测式换页」让**每次空闲后都白付约 2.7 秒**建页成本 ——
-   * 这正是现场反馈「一键签到里 ZCode 很久」的成因（而不是 captcha 慢）。
+   * 这正是实测「一键签到里 ZCode 很久」的成因（而不是 captcha 慢）。
    * 改成失败兜底后：**常态省约 2.7 秒、不增加 captcha 调用次数**，
    * 真遇到 `F001` 时的自愈能力与原来一致（甚至更快：
    * 原来"先换页"是必然付费，现在只在真失败时才付）。
@@ -1630,7 +1630,7 @@ export class ZcodeCaptchaBrowser {
    * // pnn() 里维护 traceless_passed_count / captcha_displayed_count
    * ```
    *
-   * 那是它判断**设备信誉是否在恶化**的手段 —— 而此前我们没有任何这个数，
+   * 那是它判断**设备信誉是否在恶化**的手段 —— 而此前本插件没有任何这个数，
    * 排查「为什么突然 502 mint failed」时只能靠猜（这正是本次最缺的东西）。
    *
    * ⚠ 与 {@link mint} 的关系：那个是「只要 param」的既有签名（多处调用），
@@ -1696,7 +1696,7 @@ export class ZcodeCaptchaBrowser {
         lastError = error instanceof Error ? error : new Error(String(error))
         /**
          * ⚠ **失败的页面必须作废**：它已进入坏的 captcha 会话状态，
-         * 留在池里会让下一次也失败（实测：失败页面上再 mint 依然 `F001`）。
+         * 留在池里会让下一次也失败（实测失败页面上再 mint 依然 `F001`）。
          */
         this.discardPage(page)
         if (attempt < attempts) {
@@ -1751,7 +1751,7 @@ export class ZcodeCaptchaBrowser {
      *
      * ⇒ **`F001` 与"空闲时长"无关**，真正的变量是「DOM 被重置而 SDK 未重建」。
      * 这纠正了 2026-09-29 的误判 —— 当时据此加了「空闲 8 秒就换页」的
-     * 预测式重建，让**每次空闲后白付约 2.7 秒**（现场反馈「签到很久」的成因）。
+     * 预测式重建，让**每次空闲后白付约 2.7 秒**（实测「签到很久」的成因）。
      *
      * ## 修法
      *
@@ -1761,7 +1761,7 @@ export class ZcodeCaptchaBrowser {
      * ```
      *
      * ⚠ 为什么跳过是安全的：`mint` 成功**不会移除** `#captcha-element` /
-     * `#captcha-button`（实测：空闲前后 `el=true btn=true sdk=function`）。
+     * `#captcha-button`（实测空闲前后 `el=true btn=true sdk=function`）。
      * 既然元素与实例都还在，重置 DOM 反而是**破坏**它们。
      *
      * ⚠ 若页面状态不明（`prepared` 未标记），仍走完整准备 —— 保守优先。
@@ -1805,7 +1805,7 @@ export class ZcodeCaptchaBrowser {
       throw new Error(`zcode: captcha param 不可用（${verdict.reason ?? '未知'}）`)
     }
     /**
-     * ⚠ `interactive` 缺失时取 `false`（保守）：我们**只在明确观察到弹窗时**
+     * ⚠ `interactive` 缺失时取 `false`（保守）：本插件**只在明确观察到弹窗时**
      * 才认定被降级。宁可不报（少一次误导性告警），也不要把正常无感通过
      * 错报成降级 —— 那会让用户以为信誉出了问题而去做无谓处置。
      */
@@ -1863,7 +1863,7 @@ export class ZcodeCaptchaBrowser {
      * 见 `ZcodeCaptchaBrowserOptions.idleReuseMs` 的完整说明：
      * 原默认 8 秒基于「空闲 15 秒必然 F001」这条推论，而它在 2026-10-01 的
      * 严格复测中**无法复现** —— 空闲 20 秒后直接复用仍 3/3 成功（约 0.47 秒），
-     * 而每次换页要付约 2.7 秒。现场反馈的「签到很久」正源于此。
+     * 而每次换页要付约 2.7 秒。实测的「签到很久」正源于此。
      *
      * 失败时 `mint()` 的 `attempt > 1` 会传 `forceFresh = true` 换页重试，
      * 故**自愈能力不变**。

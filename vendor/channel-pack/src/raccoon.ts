@@ -108,7 +108,7 @@ export interface RaccoonCredential {
 /**
  * 解码 JWT payload 的 `exp`，换算成**毫秒**时间戳。
  *
- * ⚠️ 只解码、**不验签** —— 我们只需要知道什么时候该续期，签名由服务端校验。
+ * ⚠️ 只解码、**不验签** —— 本插件只需要知道什么时候该续期，签名由服务端校验。
  * ⚠️ 任何解析失败都返回 `undefined` 而**不抛错**：凭据可能被手工改坏，
  * 那时应当降级成「无过期信息」（宁可试一次），而不是让整个 provider 崩。
  */
@@ -136,7 +136,7 @@ export function decodeJwtExpMs(token: string): number | undefined {
  * ⚠️ **回退到 JWT 是必需的，不是锦上添花**：`expires_at` 是可选字段，
  * 老凭据或手工导入的凭据可能没有它。只读 `expires_at` 会让过期判定
  * **恒为 false**，于是 `refreshAll` 永远跳过这些账号 —— 表现为
- * 「凭据悄悄过期、续期从不触发」，与 AGENTS.md 里「续期按 enabled 过滤」
+ * 「凭据悄悄过期、续期从不触发」，与 项目约定 里「续期按 enabled 过滤」
  * 那次缺陷是同一类（静默失效，无任何报错）。
  */
 export function raccoonCredentialExpiresAtMs(credential: RaccoonCredential): number | undefined {
@@ -153,7 +153,7 @@ export function raccoonCredentialExpiresAtMs(credential: RaccoonCredential): num
  * 凭据是否已过期。
  *
  * 无任何过期信息（既无 `expires_at` 也不是 JWT）时视为**不过期**：
- * 宁可用一个可能过期的凭据去试（服务端会回 401，我们能识别并续期），
+ * 宁可用一个可能过期的凭据去试（服务端会回 401，本插件能识别并续期），
  * 也不要凭猜测阻止用户使用。
  */
 export function isRaccoonExpired(credential: RaccoonCredential): boolean {
@@ -227,12 +227,12 @@ function formatMultiplier(value: number): string {
  * `GLM-5-3-Flash · x0.2→x0.1` / `Kimi-K3 · x1`。
  *
  * ⚠️ 倍率必须拼进 `name`（**不是** `description`）：composer 的模型切换菜单
- * 只渲染 `name`，`description` 仅用于 `/model` 弹窗。这是被现场反馈纠正过的结论。
+ * 只渲染 `name`，`description` 仅用于 `/model` 弹窗。这是被实测纠正过的结论。
  *
- * ⚠️ **1 倍也要显示**（真实缺陷，现场反馈：「为什么 Kimi-K3 没有倍率，
+ * ⚠️ **1 倍也要显示**（真实缺陷，实测：「为什么 Kimi-K3 没有倍率，
  * ide 是 1 倍，1 倍也要显示倍率」）。早期按「1 倍是默认，显示属噪声」省略它，
  * 结果该模型在列表里**看起来没有计费信息** —— 用户无法区分
- * 「它就是 1 倍」与「我们没取到它的倍率」。IDE 的模型选择器同样显示「1 倍」，故对齐。
+ * 「它就是 1 倍」与「本插件没取到它的倍率」。IDE 的模型选择器同样显示「1 倍」，故对齐。
  *
  * 三条展示规则：
  * - 生效价为 **0** → 显示「免费」（**不是** `x0`）；

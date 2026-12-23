@@ -105,7 +105,7 @@ export function buildMinimaxMessagesPayload(options: {
       input_schema: tool.parameters,
     }))
   }
-  // ⚠️ 思考形态，决策表（依据真机实测，见 AGENTS.md 8.1）：
+  // ⚠️ 思考形态，决策表（依据真机实测，见 8.1）：
   //
   // | 情形 | 请求体 | 实测行为 |
   // |---|---|---|
@@ -200,7 +200,7 @@ export function serializeMinimaxMessages(
   // 判据是**形状**（`message.role === 'tool'`）而非版本号（`message-shape.ts`
   // 开头即写明「探测用形状而非版本号」）—— 升级 dsh 不会让这个归一化失效。
   //
-  // 漏掉这一步的真实后果（2026-10-01 会话 `session-871fdf61` 报障）：
+  // 漏掉这一步的真实后果（2026-10-01 会话 `session-871fdf61` 实测）：
   // `400 invalid_request_error ... tool call result does not follow tool call (2013)`。
   // ⚠️ 旧形状输入是**零成本透传**（连数组身份都不变），故既有行为逐字节不变。
   //
@@ -313,7 +313,7 @@ export function serializeMinimaxMessages(
       if (text === '') continue
       if (message.role === 'assistant' && block.type === 'reasoning') {
         // ⚠️ 历史里的 reasoning **不回传**：Anthropic 要求 thinking 块带签名
-        //（`signature`），而我们不持久化签名 ⇒ 回传无签名 thinking 会被拒。
+        //（`signature`），而本插件不持久化签名 ⇒ 回传无签名 thinking 会被拒。
         // 丢弃思考历史是安全的（它不影响正确答案），且与官方客户端行为一致
         //（客户端只在同一轮内回传带签名的 thinking）。
         continue

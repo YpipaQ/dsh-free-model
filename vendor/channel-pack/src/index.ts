@@ -226,7 +226,7 @@ function lazyOpencodeUserAgent(): () => string {
  *
  * ⚠️ 桌面版实测：到 `opencode.ai` 的 fetch 可能**永不 settle**（宿主网络
  * 异常），而 `loadOpencodeCatalog` 的兜底分支只有在内层 Promise **结束**
- * 后才可能执行。挂死时模型列表与用量徽标会同时空白（现场反馈 2026-10-02）。
+ * 后才可能执行。挂死时模型列表与用量徽标会同时空白（实测，2026-10-02）。
  * 8 秒足够覆盖正常路径（实测首字节 720ms 量级），又不会让 UI 干等太久。
  */
 const OPENCODE_CATALOG_TIMEOUT_MS = 8_000
@@ -426,7 +426,7 @@ export function refreshCatalogsOnce(deps: {
     for (const [tag, adapter] of Object.entries(deps.adapters)) {
       const refresh = (adapter as { refreshCatalog?: () => Promise<void> }).refreshCatalog
       if (typeof refresh !== 'function') continue
-      // ⚠️ **没配账号的渠道不刷**（见 `refreshAllCatalogs` 的报障说明）
+      // ⚠️ **没配账号的渠道不刷**（见 `refreshAllCatalogs` 的实测说明）
       if (deps.hasAccount !== undefined) {
         let has = false
         try {
@@ -673,7 +673,7 @@ export function apply(ctx: Context, config: { disableOpencode?: boolean; outlet?
 
     // 免费模型（消耗 0 积分）不受「锁定永久积分」约束：锁定要保护的是
     // 「别把永久积分烧掉」，而免费模型既不扣临时积分也不扣永久积分，
-    // 却被那道门一并拦下，报出「账号有余额却没有可用账号」的矛盾错误（真实报障）。
+    // 却被那道门一并拦下，报出「账号有余额却没有可用账号」的矛盾错误（实测）。
     //
     // 这里**只按候选顺序取凭据**，不做余额分档 —— 免费模型没有「该烧哪个包」
     // 的选择问题，余额查询因此完全不必要（也顺带省掉一次网络请求）。
@@ -725,7 +725,7 @@ export function apply(ctx: Context, config: { disableOpencode?: boolean; outlet?
    *
    * ## 它修的是什么（真实缺陷，2026-10-03）
    *
-   * 现场反馈：`/compact` 连续四次报
+   * 实测：`/compact` 连续四次报
    * 「Compaction could not produce a useful summary」，会话日志里 `compaction/end`
    * 携带的真实错误却是 `buddy: no usable credential; log in from the Channel Pack
    * panel first` —— 而当时 Channel Pack 里 buddy 账号**已登录、已启用**，只是它被
@@ -823,7 +823,7 @@ export function apply(ctx: Context, config: { disableOpencode?: boolean; outlet?
     onCatalogLoaded: () => { broadcastCatalogChanged(ctx) },
     // ⚠️ 完整性由 `buddy.fetchModels` 每轮**原地写入**该对象（scoped 与
     //    `/v3/config` 各自的成败）。只看「列表非空」会让残缺目录固化 ——
-    //    用户症状就是「hy4 preview 在 IDE 免费、我们这儿还是 0.29」。
+    //    用户症状就是「hy4 preview 在 IDE 免费、本插件这儿还是 0.29」。
     catalogComplete: () => {
       const outcome = buddy.lastCatalogOutcome
       return outcome === undefined ? undefined : isBuddyCatalogComplete(outcome)
@@ -855,7 +855,7 @@ export function apply(ctx: Context, config: { disableOpencode?: boolean; outlet?
         displayName: 'WorkBuddy',
         modelId,
         // 免费模型跳过「锁定 + 临期积分」这道门（判据见 BuddyAdapter.isFreeModel）。
-        // 现场反馈「账户可用却提示没有可用账号」正是缺了这一条：免费模型不扣积分，
+        // 实测「账户可用却提示没有可用账号」正是缺了这一条：免费模型不扣积分，
         // 却被永久积分锁定拦下。
         isFreeModel: await workbuddyAdapter.isFreeModel(modelId),
       })
@@ -1118,7 +1118,7 @@ export function apply(ctx: Context, config: { disableOpencode?: boolean; outlet?
       // ⚠️ `modelId` 必须透传：限流是**按模型**记的（`modelRateLimits[model]`），
       // 传空串会让 `getAvailableAccount` 的限流过滤整体短路
       //（`if (modelId.length === 0) return true`）→ 被标记限流的账号仍被选中，
-      // 换号形同虚设（现场反馈「没有切换」的根因之一）。
+      // 换号形同虚设（实测「没有切换」的根因之一）。
       const available = await pool.getAvailableAccount(TRAE.id, modelId ?? '')
       // Token 账本（第 2 期）：回报「本笔请求解析出的账号」。
       if (available) {
@@ -1166,7 +1166,7 @@ export function apply(ctx: Context, config: { disableOpencode?: boolean; outlet?
    * **实际返回的那个账号**，不能事后自己再查一次池 —— 池的选号是即时决策，
    * 与适配器本次拿到的凭据可能已经不是一个账号。
    *
-   * ⚠️ 真实缺陷（现场反馈「请求记录中数据空白」）：此处曾**完全没有**这个通道，
+   * ⚠️ 真实缺陷（实测「请求记录中数据空白」）：此处曾**完全没有**这个通道，
    * 适配器只好退回记凭据里的 `account_id`（`usr-…`），而面板按池 id
    * （`cline-bb211a53`）过滤 → 两个 id 空间不一致 → 表格永远空白。
    */
@@ -1186,7 +1186,7 @@ export function apply(ctx: Context, config: { disableOpencode?: boolean; outlet?
       // Token 账本（第 2 期）：回报「本笔请求解析出的账号」（空串不回报）。
       if (activeClineAccountId.length > 0) reportLedgerAccount(CLINE.id, activeClineAccountId)
       if (available) return available.credential as ClineCredential
-      // ⚠️ 与 buddy / workbuddy 同因（真实缺陷，2026-10-03 现场反馈）：
+      // ⚠️ 与 buddy / workbuddy 同因（真实缺陷，2026-10-03 实测）：
       // 唯一的 cline 账号被**模型级限流**标记挡住时，候选会筛成空集，最终降级成
       // `cline: no usable credential; log in first` —— 凭据明明在、账号也登录着，
       // 用户却被指去重新登录，方向完全错。故必须在退到单凭据 ref **之前**
@@ -1256,7 +1256,7 @@ export function apply(ctx: Context, config: { disableOpencode?: boolean; outlet?
    * ⚠️ **为什么需要它**（真实缺陷）：实测 Loomy 的今日赠送额度（每天 5000）
    * 耗尽后，服务端**继续扣永久积分且不报错** —— 「耗尽」是**静默降级**而非错误。
    * 而本插件既有的「限流 → 换号」只在服务端返回限流错误时触发，
-   * 故对 Loomy **完全无效**：会一直烧同一个号（现场反馈）。
+   * 故对 Loomy **完全无效**：会一直烧同一个号（实测）。
    *
    * 策略：优先有今日额度的号 → 其次有永久积分的号 → 都无/查不到排最后。
    * 档内保持手动拖拽顺序（详见 `loomy-balance-rank.ts`）。
@@ -1297,7 +1297,7 @@ export function apply(ctx: Context, config: { disableOpencode?: boolean; outlet?
         })
         .map(a => ({ id: a.id, credentialRef: a.credentialRef }))
 
-      // 「锁定永久积分」：只允许消耗今日赠送额度（用户要求，且持久化）。
+      // 「锁定永久积分」：只允许消耗今日赠送额度（要求且持久化）。
       // 开关按 provider 存（CodeBuddy / WorkBuddy 各有一份，互不影响）。
       const allowPermanent = !pool.permanentLocked(LOOMY.id)
 
@@ -1312,9 +1312,9 @@ export function apply(ctx: Context, config: { disableOpencode?: boolean; outlet?
           }
         } else if (!allowPermanent) {
           // ⚠️ **锁定时绝不可落到下面的单凭据兜底** —— 那会绕过锁定、
-          // 照样消耗永久积分，锁定形同虚设。这里直接抛明确错误（用户要求）。
+          // 照样消耗永久积分，锁定形同虚设。这里直接抛明确错误（要求）。
           //
-          // ⚠️ **必须区分「真的用尽」与「查不到」**（真实缺陷，现场反馈
+          // ⚠️ **必须区分「真的用尽」与「查不到」**（真实缺陷，实测
           // 2026-09-29）：曾把两者混成一句「今日额度都已用尽」，于是
           // **一次网络抖动**就让用户被告知"钱花完了"（实测当时 4 个号里
           // 3 个还有 4965/5000/5000）—— 用户会去解锁或白等一天，而号其实有钱。
@@ -1922,7 +1922,7 @@ const zcodeAdapter = registerZcodeLlm(ctx, {
 
   // 一次性修复**老 LobsterAI 账号**的展示名（同类，但成因不同）：
   // 服务端把**手机号本身**当 `user.nickname` 下发，且只脱敏到「露末 4 位」
-  // （`138****0000`）—— 按用户要求收敛为只露末 2 位（`138******00`）。
+  // （`138****0000`）—— 按要求收敛为只露末 2 位（`138******00`）。
   // 纯本地归一化（幂等），无需重新登录。
   //
   // ⚠️ 幂等 + 失败不阻塞启动（`repairAccountNicknames` 内部逐账号 catch）。
@@ -1981,7 +1981,7 @@ const zcodeAdapter = registerZcodeLlm(ctx, {
     ['minimax', (p) => minimax.refreshAll(p)],
     // zcode **不可续期**（凭据是静态的）—— 但这个方法仍做实事：
     // 把各账号 ref 下最新的凭据回写一遍，让用户重新登录后无需重启 DSH。
-    // ⚠ 只按 `refreshable` 过滤、**不看 `enabled`**（AGENTS.md 既有约定）。
+    // ⚠ 只按 `refreshable` 过滤、**不看 `enabled`**。
     ['zcode', (p) => zcode.refreshAll(p)],
     // ⚠️ Gemini **可续期**（Google OAuth 的 refresh_token，且会轮换）。
     // ⚠️ 漏了这一行定时器不武装：凭据到期后**不会自动续期**，
@@ -2003,7 +2003,7 @@ const zcodeAdapter = registerZcodeLlm(ctx, {
    *
    * `index.ts` 已有一个 30 分钟一轮的 `setInterval`（下方 `refreshTimer`），它自带
    * `ctx.effect` 释放清理、`timer.unref()`、启动先跑一轮 —— 目录刷新要的正是同一套。
-   * 上游那套独立的 `createCatalogRefresher` 是为「没有定时器」的架构补的，我们不需要。
+   * 上游那套独立的 `createCatalogRefresher` 是为「没有定时器」的架构补的，本插件不需要。
    *
    * ## 三条纪律
    *
@@ -2085,7 +2085,7 @@ const zcodeAdapter = registerZcodeLlm(ctx, {
       // Proxy —— 它对**其余成员原样透传并绑定 this** ⇒ 新方法自动透出。
       await refreshCatalogsOnce({
         adapters: modelAdapters,
-        // ⚠️ 闸门：**没配账号的渠道不刷**（2026-11-09 现场反馈：未配 cline 账号，
+        // ⚠️ 闸门：**没配账号的渠道不刷**（2026-11-09 实测：未配 cline 账号，
         // 却每 30 分钟刷「models.dev 拉取失败 / 无可用凭据」两条 warn）。
         // 判据是 `hasLoggedInAccount(provider)`；能力缺失时传 undefined ⇒ 照旧刷新。
         hasAccount: typeof (pool as { hasLoggedInAccount?: unknown }).hasLoggedInAccount === 'function'
@@ -2128,7 +2128,7 @@ const zcodeAdapter = registerZcodeLlm(ctx, {
   // 过滤（`loomy` 只探已过期的、其余看 `refreshableOf(credential)`），
   // 所以放宽这里的判据最多多一次本地遍历，不会白发请求。
   //
-  // ⚠️ 仍然**不看 `enabled`**（AGENTS.md 既有铁律）：停用只影响自动选号，
+  // ⚠️ 仍然**不看 `enabled`**：停用只影响自动选号，
   // 不该让凭据停止续期。早期写成 `a.refreshable && a.enabled`，于是
   // 「所有账号都被停用」时续期定时器根本不启动，凭据一路烂到 refresh_token 失效。
   //
@@ -2143,7 +2143,7 @@ const zcodeAdapter = registerZcodeLlm(ctx, {
     if (accounts.length === 0) return
     void refreshAllCredentials()
     const refreshTimer = setInterval(() => {
-      // ⚠️ **目录刷新已从这里移出**（2026-11-16，用户要求「跟着自动签到走」）。
+      // ⚠️ **目录刷新已从这里移出**（2026-11-16，要求「跟着自动签到走」）。
       //
       // 原实现让目录与续期共用 30 分钟周期，理由是「两者周期诉求相同」——
       // **那个前提是错的**：凭据续期必须保持 30 分钟（access_token 只有 2 小时），
@@ -2308,7 +2308,7 @@ const zcodeAdapter = registerZcodeLlm(ctx, {
       // ⚠️⚠️ **必须有超时**（真机事故 2026-10-02）：桌面版到 opencode.ai 的
       // fetch 可能**永不 settle**（与同源的 remote.session 故障都是宿主网络问题）。
       // 没有超时 → `loadOpencodeCatalog` 的 try/catch 永远走不到 →
-      // `listModels` 永不返回 → **模型列表与徽标同时空白**（现场反馈）。
+      // `listModels` 永不返回 → **模型列表与徽标同时空白**（实测）。
       // 有超时则超时后回退兜底表，UI 立刻可用（只是暂时看不到付费模型）。
       fetchRemoteCatalog: (slot, signal) => fetch(`${OPENCODE.baseUrl}${OPENCODE.modelsPath}`, {
         headers: { authorization: `Bearer ${slot.apiKey}` },
@@ -2356,7 +2356,7 @@ const zcodeAdapter = registerZcodeLlm(ctx, {
     // ⚠️⚠️ **两条硬约定**（真机事故 2026-10-02）：
     // 1. 渲染路径上**只读同步缓存**，永不 await 网络 —— 我最初在 `listModels`
     //    里 await 这个拉取，而它 5 MB / 慢则 1.4s、宿主网络异常时**永不返回**，
-    //    于是模型选择器一直空白（现场反馈「一直卡着」）。
+    //    于是模型选择器一直空白（实测「一直卡着」）。
     // 2. 拉取完成要**广播目录变更**：能力表是能力判定的来源，DSH 已经用
     //    「纯文本」渲染过一帧，不广播它不会重算（免费模型会一直显示不支持图片）。
     //
@@ -2633,7 +2633,7 @@ const zcodeAdapter = registerZcodeLlm(ctx, {
   }
 
   // 思考死循环被中止后的**自动续跑**：把此前必须由用户手打「继续」的那一步
-  // 自动化（真实报障 2026-10-04，见 `loop-recovery.ts` 模块头）。
+  // 自动化（实测 2026-10-04，见 `loop-recovery.ts` 模块头）。
   // ⚠️ 它依赖 `agents` 服务，故内部用 `ctx.inject(['agents'], …)` 挂载：
   // 该服务缺席的 profile 里本功能整体不生效，不会让插件永久 pending。
   installLoopResume(ctx)

@@ -28,7 +28,7 @@ export interface ClineCredential {
   /**
    * 访问令牌。
    *
-   * ⚠️ **必须保留服务端下发的 `workos:` 前缀**（实测：剥掉即 401）。
+   * ⚠️ **必须保留服务端下发的 `workos:` 前缀**（实测剥掉即 401）。
    * 见 {@link clineBearerValue}。
    */
   access_token: string

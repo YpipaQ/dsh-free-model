@@ -119,7 +119,7 @@ export interface ZcodeTextBlock {
  * ⚠ 每个块都带 `cache_control: {type:'ephemeral'}`（官方如此，
  * 且利于上游缓存命中）。
  *
- * @param callerSystem 调用方的 system（DSH 的完整 prompt / AGENTS.md 规则）
+ * @param callerSystem 调用方的 system（DSH 的完整 prompt / 项目约定 规则）
  * @param options.cwd  工作目录。
  *        官方实现声明「cwd is never "unknown" in real traffic」，
  *        故调用方必须给真值。
@@ -181,12 +181,12 @@ export function buildZcodeSystemBlocks(
    *
    * ## 依据三：调用方 system 必须落在断点内（本项目特有）
    *
-   * `callerSystem` 是 DSH 的完整规范（本仓库的 `AGENTS.md` 就有数十 KB）。
+   * `callerSystem` 是 DSH 的完整规范（本仓库的 项目约定 就有数十 KB）。
    * 断点若不在它之后，这段**每步都要重算 prefill** —— 而它恰恰是最大的可缓存前缀。
    * 只给最后一块打点天然满足这一点（有 `callerSystem` 时最后一块就是它）。
    *
    * ⚠ 与官方「逐块打点」的形态有偏差，但**不影响准入**：3012 的判据是
-   * 身份块的**内容与结构**存在（`AGENTS.md` 与 `OFFICIAL_*` 注释都记过），
+   * 身份块的**内容与结构**存在，
    * `cache_control` 只是缓存提示，不参与风控判定。
    */
   const last = blocks[blocks.length - 1]

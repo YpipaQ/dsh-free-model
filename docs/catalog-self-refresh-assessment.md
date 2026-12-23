@@ -1,6 +1,6 @@
 # 模型上下架自适应评估（2026-11-02）
 
-> **结论前置**：**可以做，但方案比上游简单得多** —— 我们已有一个现成的 30 分钟定时器
+> **结论前置**：**可以做，但方案比上游简单得多** —— 本插件已有一个现成的 30 分钟定时器
 > （`REFRESH_INTERVAL_MS`，挂在 `ctx.effect` 上、带 `unref`），**目录刷新直接复用同一个
 > 轮次**即可，不需要上游那套独立的 `createCatalogRefresher`。
 >
@@ -24,8 +24,8 @@
 | 有现成定时器吗 | ✅ **有**：`index.ts` 的 `REFRESH_INTERVAL_MS = 30 分钟`，已挂 `ctx.effect` 清理、`timer.unref()` |
 | `pruned()` 会不会挡住新成员 | ✅ 不会：`withDeadModelPruning` 的 Proxy 只特殊处理 `listModels`，**其余成员原样透传并绑 this** |
 
-⇒ **最关键的一条**：我们**不需要**上游的 `createCatalogRefresher`（那是为了给「没有定时器」的架构补），
-我们的定时器已经在跑续期了，把目录刷新挂到同一轮即可 —— 且自带 `ctx.effect` 清理、`unref`、首轮立刻跑。
+⇒ **最关键的一条**：本插件**不需要**上游的 `createCatalogRefresher`（那是为了给「没有定时器」的架构补），
+本插件的定时器已经在跑续期了，把目录刷新挂到同一轮即可 —— 且自带 `ctx.effect` 清理、`unref`、首轮立刻跑。
 
 ## 二、方案（推荐）
 
@@ -63,7 +63,7 @@ private async ensureRemoteModels(): Promise<void> { /* 原样不动 */ }
 
 ⚠️ 还有一条：`listAllModels()` 是**同步**读 `remoteModels` 的缓存视图 ⇒ 刷新成功后
 它立刻看到新值（因为 `ensureRemoteModels` 已重新赋值）。这是本方案比上游简单的
-一个额外好处：上游要「刷新完补读一次 cached」，我们同字段天然满足。
+一个额外好处：上游要「刷新完补读一次 cached」，本插件同字段天然满足。
 
 **涉及文件**（10 个）：`llm-adapter`（codearts）、`buddy-adapter`（buddy + workbuddy 共用）、
 `cline-adapter`、`lobsterai-adapter`、`loomy-adapter`、`minimax-adapter`、
@@ -96,19 +96,19 @@ const refreshTimer = setInterval(() => {
 30 分钟一轮对**所有**渠道都重拉，会打出 10 家的网络请求（每轮约 10~20 个请求）。
 上游用 **20 分钟 TTL + 读驱动**（`isCatalogFresh`）缓解。
 
-我们的取舍更简单：**定时器已经是 30 分钟，直接把 `REFRESH_INTERVAL_MS` 当作 TTL**
+本插件的取舍更简单：**定时器已经是 30 分钟，直接把 `REFRESH_INTERVAL_MS` 当作 TTL**
 ⇒ 不需要额外 TTL 字段，一轮刷一次正好。但**要防重复**：
 若用户恰好在定时器刚跑完时手动触发登录，会连拉两次 ⇒ 加一个「距上次刷新 < 5 分钟则跳过」的判据。
 
 ## 三、为什么不照搬上游的 `createCatalogRefresher`
 
-| 上游 | 我们 |
+| 上游 | 本插件 |
 | --- | --- |
-| 需要给目录契约 `ModelCatalog` 加可选 `refresh()` | 我们的 `model-catalog.ts` 只有 **2 家**在用（accio + 自己），**11 家各有自己的缓存** |
+| 需要给目录契约 `ModelCatalog` 加可选 `refresh()` | 本插件的 `model-catalog.ts` 只有 **2 家**在用（accio + 自己），**11 家各有自己的缓存** |
 | 装配独立刷新器 + 9 家接线 | **已有 30 分钟定时器**，加一轮即可 |
 | 需要 `isCatalogFresh`（读驱动）+ TTL | 定时器周期本身就是 TTL |
 
-⇒ 照搬会引入一套**我们不需要的**抽象（还要改 `ModelCatalog` 接口），而后者的收益为零。
+⇒ 照搬会引入一套**本插件不需要的**抽象（还要改 `ModelCatalog` 接口），而后者的收益为零。
 
 ## 四、⚠️ 必须说清的一件事：这**不能**替代模型表校准
 
@@ -132,7 +132,7 @@ const refreshTimer = setInterval(() => {
 | --- | --- |
 | 失败冷却会不会堵住下一轮刷新 | ✅ **不会**：`REMOTE_CATALOG_COOLDOWN_MS = 30 秒`，远小于 30 分钟周期 |
 | `pruned()` Proxy 会不会挡住新方法 | ✅ **不会**：只特殊处理 `listModels`，其余成员原样透传并绑 `this` |
-| 刷新失败会不会毁掉旧目录 | ⚠️ **取决于我们怎么写**：`ensureRemoteModels` 本来就在失败时保留旧值，但若 `refreshCatalog` 里顺手清 `remoteModels` 就会毁掉 ⇒ 方案已改成**只清标记** |
+| 刷新失败会不会毁掉旧目录 | ⚠️ **取决于本插件怎么写**：`ensureRemoteModels` 本来就在失败时保留旧值，但若 `refreshCatalog` 里顺手清 `remoteModels` 就会毁掉 ⇒ 方案已改成**只清标记** |
 
 ## 五、工作量与风险
 
@@ -152,7 +152,7 @@ const refreshTimer = setInterval(() => {
 2. 这是**唯一**能让「上游上/下架模型后用户不用重启」的机制，收益直接可感；
 3. 风险可控：每条都能用「改目录 → 等一轮 → 列表变了」的行为用例锁住。
 
-**但分两步交付**：先做 **codearts + buddy 系**（我们的主力渠道，验证闭环），
+**但分两步交付**：先做 **codearts + buddy 系**（本插件的主力渠道，验证闭环），
 确认行为对后再铺其余 8 家 —— 避免一次改 10 家、出问题时难定位是哪家。
 
 

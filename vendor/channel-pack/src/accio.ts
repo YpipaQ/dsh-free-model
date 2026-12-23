@@ -9,7 +9,7 @@
  *   body   : Gemini 风格信封（键 snake_case）+ token（★ 必须在 body，放 Authorization 头恒 402）
  * ```
  *
- * ⚠️ **不需要 SecurityGuard 签名**（实测：不带 `pctb-x-*` 同样 200）。
+ * ⚠️ **不需要 SecurityGuard 签名**（实测不带 `pctb-x-*` 同样 200）。
  * 参考实现把它当必需，故背上了 `security_guard.node` 与一串阿里 DLL —— 本实现不需要。
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto'

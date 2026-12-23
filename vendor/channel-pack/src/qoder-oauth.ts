@@ -16,7 +16,7 @@
  * `window.location.href = loginUrl` 会把**整个设置页**导航走（真实缺陷）。
  * 故提供 {@link startQoderLoginFlow} 立即返回 URL，由前端先开窗再等结果。
  *
- * 协议依据：`docs/superpowers/specs/2026-09-19-qoder-provider-design.md` §2.3。
+ * 协议依据：设计文档 §2.3。
  */
 
 import {

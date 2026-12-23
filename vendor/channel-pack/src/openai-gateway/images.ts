@@ -14,7 +14,7 @@
  * DSH 侧 `ImageBlock` 是 `{ type: 'image', attachment: ImageAttachmentRef }`
  * —— **不是** OpenAI 的 data URL，这正是初版网关无法转发图片的原因。
  *
- * ## ⚠️ 客户端可能**根本不发**图片（ZCode 的会话级行为，真机报障 2026-10-02）
+ * ## ⚠️ 客户端可能**根本不发**图片（ZCode 的会话级行为，实测 2026-10-02）
  *
  * 现象：同一个 ZCode、同一张图，DSH Web 直连能识图、ZCode 走本网关却
  * 「读不出图像数据」，而 ZCode 走 anthropic 端点又能识图 —— 看似协议问题，

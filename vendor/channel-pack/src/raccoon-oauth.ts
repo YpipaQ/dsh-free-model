@@ -122,7 +122,7 @@ export function generateQrCode(): string {
  *
  * 依据客户端：`` `${base}/login/mp?code=${code}&appname=商汤小浣熊官网` ``。
  * 这是一个**公开页面**，扫码后在微信内完成授权，服务端据此把该 code 置为
- * `success`，我们轮询 `login_with_qrcode_code` 取回 token。
+ * `success`，本插件轮询 `login_with_qrcode_code` 取回 token。
  */
 export function buildQrImageUrl(product: RaccoonProduct, code: string): string {
   const params = new URLSearchParams({ code, appname: '商汤小浣熊官网' })

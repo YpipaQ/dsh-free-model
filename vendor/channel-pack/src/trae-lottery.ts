@@ -7,7 +7,7 @@
  * |---|---|
  * | 读活动 | `POST {host}/trae/api/v2/ug/activity/info`，body `{ version_code, req_source }` |
  * | **参与抽奖** | `POST {host}/trae/api/v2/ug/activity/action`，body `{ activity_id: 'checkin_1024', req_source }` |
- * | `req_source` | **数字**：IDE = `1`、Lite = `2`（客户端 `OGe(t,…)` 的 `t?2:1`）⇒ 我们恒 `1` |
+ * | `req_source` | **数字**：IDE = `1`、Lite = `2`（客户端 `OGe(t,…)` 的 `t?2:1`）⇒ 本插件恒 `1` |
  * | 活动 id | 客户端常量 `Y1 = 'checkin_1024'`（`common/checkinLottery.js`） |
  * | 重试 | 客户端对 `checkin_1024` **显式 `retry: 0`**（敏感写操作） |
  *
@@ -30,7 +30,7 @@
  * 把它嵌进签到主流程会让「只要签到成功就必然抽奖」成为**默认行为**，
  * 用户无法只签到不抽奖。⇒ 这里提供纯函数 + 独立入口，由调用方显式决定。
  * 客户端自己是在 `claimCheckinCredits` 成功后**直接 participate**（同一 Promise 链），
- * 我们**刻意不照抄**那一点：那条路一旦服务端拒绝，会把「签到成功」也拖进失败分支。
+ * 本插件**刻意不照抄**那一点：那条路一旦服务端拒绝，会把「签到成功」也拖进失败分支。
  */
 
 import {
@@ -57,7 +57,7 @@ export const TRAE_CHECKIN_LOTTERY_ACTIVITY_ID = 'checkin_1024'
  * `req_source` 取值：IDE = `1`、Lite/Trae Work = `2`。
  *
  * ⚠️ 它是**数字**而不是「来源字符串」（客户端 `OGe` 的 `t ? 2 : 1`）。
- *    我们按 IDE 侧行为恒发 `1`。
+ *    本插件按 IDE 侧行为恒发 `1`。
  */
 export const TRAE_UG_REQ_SOURCE_IDE = 1
 
@@ -275,7 +275,7 @@ export interface TraeLotteryParticipateResult {
  * ## ⚠️⚠️ 与签到**刻意解耦**
  *
  * 客户端是在 `claimCheckinCredits` 成功后**同一 Promise 链里直接 participate**。
- * 我们**不照抄**那一点：抽奖失败会把「签到成功」也拖进失败分支（本仓库对
+ * 本插件**不照抄**那一点：抽奖失败会把「签到成功」也拖进失败分支（本仓库对
  * 「登录成功却因记账失败被报成失败」已有两轮事故史）。⇒ 本函数**独立入口**，
  * 由调用方显式调用，失败只回报自己。
  *
@@ -284,7 +284,7 @@ export interface TraeLotteryParticipateResult {
  * 1. **先读活动状态**并跑 {@link decideTraeLottery}（`participate` 才继续）；
  * 2. **不重试**（客户端对 `checkin_1024` 显式 `retry: 0`）；
  * 3. 只发 `activity_id` + `req_source`，与客户端 body 逐字段一致
- *    （客户端还带了 `assertCheckinLotteryRequest` 的本地校验，我们没有那个上下文 ⇒ 不伪造）。
+ *    （客户端还带了 `assertCheckinLotteryRequest` 的本地校验，本插件没有那个上下文 ⇒ 不伪造）。
  *
  * ⚠️ **把「判定结果」与「服务端结果」分成两层**：跳过的原因与服务端拒绝的原因
  *    文案不同，混在一起用户无法判断「是我没资格」还是「抽奖失败了」。
@@ -368,7 +368,7 @@ export async function participateTraeLottery(
  * 从抽奖响应里读「本次获得多少积分」。
  *
  * ⚠️ **读不到就返回 `undefined`，绝不臆造 0** —— 本仓库已因「领取成功 +0 积分」
- *    报障三次（`trae-credits.ts:283`、`zcode-auth.ts:2053`、`provider-credits.ts:310`），
+ *    实测三次（`trae-credits.ts:283`、`zcode-auth.ts:2053`、`provider-credits.ts:310`），
  *    根因都是「拿不到实际所得却照样报一个数字」。`0` 会被读成「没抽到」，
  *    与「不知道」是两件事。
  */

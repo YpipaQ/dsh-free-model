@@ -647,7 +647,7 @@ export class DoubaoAdapter extends LlmAdapter {
          * 唯一上界是 undici 默认的 **300 秒**（实测确认）。上游卡住时用户会干等 5 分钟。
          *
          * ⚠️ 两个 signal 用 `AbortSignal.any` 合并，而不是二选一：
-         *    宿主的「停止」必须继续有效（`options.signal`），同时我们自己的超时也要在。
+         *    宿主的「停止」必须继续有效（`options.signal`），同时本插件自己的超时也要在。
          * ⚠️ 超时值比目录的大：这里是**整段对话**（本家还是读完才吐 chunk），
          *    目录那 15 秒显然不够。
          */
@@ -704,10 +704,10 @@ export class DoubaoAdapter extends LlmAdapter {
          * ## 码为什么用 `TIMEOUT`
          *
          * 语义精确（`SERVER` 会让人以为是 5xx）。⚠️ 但要说清：**`TIMEOUT` 同样在
-         * 宿主可重试集合里** ⇒ 这不能免掉宿主那次重试，只能免掉**我们自己**的
+         * 宿主可重试集合里** ⇒ 这不能免掉宿主那次重试，只能免掉**本插件自己**的
          * 逐账号翻倍。真正把总时长压下来的关键是「不 `continue`」。
          *
-         * ⚠️ 只在**我们自己的**超时（`AbortSignal.timeout` ⇒ `TimeoutError`）上这么判：
+         * ⚠️ 只在**本插件自己的**超时（`AbortSignal.timeout` ⇒ `TimeoutError`）上这么判：
          *    用户点「停止」抛的是 `AbortError`，已被上面的 `throwIfAborted()` 放行。
          */
         if (error instanceof Error && error.name === 'TimeoutError') {

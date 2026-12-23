@@ -8,7 +8,7 @@ const KEY_FILE = 'api-key'
  * 密钥的形态判据：`randomBytes(32).toString('base64url')` 的产物。
  *
  * 32 字节 → base64url 定长 43 位，字符集为 `[A-Za-z0-9_-]`。**定长**是关键：
- * 它让「文件里是我们写的东西」这件事可以被机械判定，从而把「损坏」与
+ * 它让「文件里是本插件写的东西」这件事可以被机械判定，从而把「损坏」与
  * 「用户自己换过」区分开（见 {@link loadOrCreateApiKey}）。
  */
 const KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/
@@ -40,7 +40,7 @@ export interface ApiKeySource {
  *
  * 因此这里区分三种情况：
  * - **文件不存在 / 内容为空** ⇒ 从未生成过，正常生成；
- * - **内容符合 {@link KEY_PATTERN}** ⇒ 是我们自己写的，采信；
+ * - **内容符合 {@link KEY_PATTERN}** ⇒ 是本插件自己写的，采信；
  * - **内容有值但不符合** ⇒ 明确报错，并给出恢复办法（删掉文件让它重建，
  *   或改用 `DSH_OPENAI_GATEWAY_API_KEY`）。
  */

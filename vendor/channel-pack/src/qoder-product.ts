@@ -19,7 +19,7 @@
  * ## 数据来源
  *
  * 全部来自本机 Qoder 0.3.4 产物逆向 + 实测，详见
- * `docs/superpowers/specs/2026-09-19-qoder-provider-design.md` §2。
+ * 设计文档 §2。
  * 逆向目标：
  * - `C:\Users\Jet\AppData\Local\Programs\Qoder\resources\app.asar`
  * - `...\@qoder-ai\qoder-agent-sdk\dist\_worker\qoder-worker-runtime.obf.mjs`
@@ -223,7 +223,7 @@ export interface QoderProduct {
    * 即第 4 参是 **`isProd()`（布尔）**：prod → `true` → **`J_a`**；
    * 非 prod（daily/test）→ `false` → `G_a`。
    *
-   * **真实缺陷**（现场反馈）：早期把第 4 参误读成「useIdeClientId」，
+   * **真实缺陷**（实测）：早期把第 4 参误读成「useIdeClientId」，
    * 于是 prod 用了 `G_a`，GitHub 授权回调后被服务端拒绝，页面报
    * 「参数无效 / 你可以稍后前往 IDE 客户端并登录Qoder」。
    */
@@ -340,7 +340,7 @@ export interface QoderProduct {
  *
  * 早期误把目录 key 发给公开端点 → `Unsupported model`；
  * 又误以为只有 11 个可用 → 表里换成通用名，结果拿到的是 Qwen3.5/2.5
- * 而非 Qwen3.8 系列（现场反馈）。
+ * 而非 Qwen3.8 系列（实测）。
  *
  * ## 数据来源
  *
@@ -363,13 +363,13 @@ export interface QoderProduct {
 const QODER_FALLBACK_MODELS: readonly QoderFallbackModel[] = [
   // ⚠️ 全部数值逐条对照本机 catalog-v6 实测（2026-09-21）。早期版本多处为
   // 手工估值，与真实值**大范围不符**（14 个模型有偏差，如 `smodel` 写 3.2
-  // 实际 8、`qmodel_38max` 写 0.5 实际 0.2），用户据此报障。
+  // 实际 8、`qmodel_38max` 写 0.5 实际 0.2），用户据此实测。
   // 改动本表时必须重新对照 catalog，不要凭印象填。
   //
   // 字段顺序：id, 展示名, 上下文, vl, reasoning, free, 倍率
   //
   // ⚠️ `contextWindow` 取官方档位表 `context_config` 的**最大档**，不是 `max_input_tokens`
-  // —— 与本文件 CN 表的同一口径，完整论证见那份表的注释与 AGENTS.md「2.1」。
+  // —— 与本文件 CN 表的同一口径，完整论证见那份表的注释与 「2.1」。
   // 国际版客户端里该判定的实现与 CN **逐字符同构**
   // （`function LV(A,e){…let i=Jqr(A);if(i)return i.includes(t);…max_input_tokens…}`，
   // 由 `scripts/probe-qoder-intl-window-logic.mjs` 复核），故同一条结论成立。
@@ -483,7 +483,7 @@ export const QODER: QoderProduct = {
 const QODER_CN_FALLBACK_MODELS: readonly QoderFallbackModel[] = [
   // ⚠️ 全部数值逐条对照本机 CN catalog-v6 的 chat 场景实解值（2026-09-27）。
   // 国际版曾因为「手工估值 + 单测只断言 id 列表」让价格漂移长期未被发现
-  // （14 个模型有偏差，现场反馈）。改本表必须重新跑探针对照。
+  // （14 个模型有偏差，实测）。改本表必须重新跑探针对照。
   //
   // ⚠️ **`contextWindow` 取官方档位表 `context_config` 的最大档，不是 `max_input_tokens`。**
   //

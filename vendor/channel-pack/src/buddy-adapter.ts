@@ -620,7 +620,7 @@ function isContentRejection(body: string): boolean {
  *
  * ## 为什么取 30 分钟
  *
- * - 太短（如 1 分钟）挡不住一个 agent 轮次里的连续重发 —— 那正是现场反馈的
+ * - 太短（如 1 分钟）挡不住一个 agent 轮次里的连续重发 —— 那正是实测的
  *   「每次都拿最先选中的坏账号去撞」；
  * - 太长则把「其实已恢复」的账号白白锁死（服务端策略可能随时间/额度状态解除）；
  * - 30 分钟也限制了误伤窗口：标记**只随时间到期失效**（`getAvailableAccount`
@@ -1024,8 +1024,8 @@ export class BuddyAdapter extends LlmAdapter {
    *
    * ⚠️ 短路判据必须是它、而**不是** `remoteModels !== undefined`：两个端点里
    * 只有一个成功时 `remoteModels` 也已赋值，旧判据会让**残缺目录永久固化**，
-   * 只能重启 DSH 才能恢复。用户可见症状正是报障原话「hy4 preview 现在 ide 是
-   * 免费我们还是 0.29」—— 促销倍率只由**失败的那个端点**下发。
+   * 只能重启 DSH 才能恢复。用户可见症状正是实测原文「hy4 preview 现在 ide 是
+   * 免费本插件还是 0.29」—— 促销倍率只由**失败的那个端点**下发。
    */
   private remoteComplete = false
   /** 远端下发的模型元数据（id → 能力），listModels/resolveModel/stream 共用。 */
@@ -1069,7 +1069,7 @@ export class BuddyAdapter extends LlmAdapter {
    * 从不问「这个模型要不要钱」。于是免费模型也会被「锁定永久积分 + 无临期积分」
    * 这道门拦下，报出「没有可用账号……已锁定永久积分，而所有账号的『N 天内到期』
    * 积分都已用尽」，而它**一分积分都不需要** —— 用户看到的是
-   * 「账号明明有余额却失败」的矛盾错误（真实报障）。
+   * 「账号明明有余额却失败」的矛盾错误（实测）。
    *
    * 免费模型既不消耗临时积分也不消耗永久积分，故它与「锁定」要保护的
    * 目标（别把永久积分烧掉）无关，不该受该门约束。
@@ -1220,7 +1220,7 @@ export class BuddyAdapter extends LlmAdapter {
    * —— 新用户限时免费变体 —— **只由 `/v3/config` 下发**，且被
    * `craft`/`ask`/`plan` 三个 agent 引用（即服务端声明「对话里可选」），
    * 但**不在兜底表**里。白名单重建会把它丢掉，于是用户看不到那个免费变体，
-   * 而 IDE 里能看到（现场反馈「hy4 preview 现在 ide 是免费我们还是 0.29」）。
+   * 而 IDE 里能看到（实测「hy4 preview 现在 ide 是免费本插件还是 0.29」）。
    *
    * 判据用 `agentReferenced`（服务端自己的「可选」信号）而非猜测 id 后缀 ——
    * 后缀规则不统一（`-f` / `-x` / `-sg` / `-ioa` 含义各异），猜错会放进
@@ -1346,7 +1346,7 @@ export class BuddyAdapter extends LlmAdapter {
    * 设置页（Channel Pack「显示列表」）必须把**被关闭的**模型也渲染出来，否则用户
    * 无法重新打开；而 `listModels` 会按黑名单过滤掉它们，RPC 层只能凭黑名单的
    * key（裸 id）补回 —— 那条路径拿不到展示名，只能退化成裸 id，**倍率随之丢失**
-   * （现场反馈：「关闭的就没有显示倍率」）。
+   * （实测「关闭的就没有显示倍率」）。
    *
    * ⚠️ 同名消歧必须基于**未过滤**的全量集合：`displayNameFor(model, source)`
    * 而非 `listed`。用过滤后的集合会让「关掉其中一个同名模型」改变另一个的
@@ -1494,7 +1494,7 @@ export class BuddyAdapter extends LlmAdapter {
     if (credential === undefined || credential.access_token.length === 0) {
       throw new LlmError(
         // ⚠️ 文案里**不能**再提 `/buddy-login` —— 该斜杠命令已随单凭据模式一并移除
-        // （AGENTS.md「不注册任何斜杠命令」），入口在 Channel Pack 设置页。
+        // ，入口在 Channel Pack 设置页。
         `${this.product.id}: no usable credential; log in from the Channel Pack panel first`,
         'MISSING_CREDENTIAL',
       )
@@ -1631,7 +1631,7 @@ export class BuddyAdapter extends LlmAdapter {
         ?? this.productFallbackMeta.get(options.model)?.maxOutputTokens,
     )
     if (maxTokens !== undefined) bodyObj.max_tokens = maxTokens
-    // DeepSeek 思维链开关（逆向官方 codebuddy.js，对齐 workbuddy2api-panel
+    // DeepSeek 推理链开关（逆向官方 codebuddy.js，对齐 workbuddy2api-panel
     // thinking.go）。**实测关键结论（2026-09，直连三站点对照）**：
     //   - 裸请求（无 reasoning_effort、无 thinking）→ reasoning_content 恒为 0；
     //   - 仅带 reasoning_effort:high → 返回思考（148~250 字符）；
@@ -1689,7 +1689,7 @@ export class BuddyAdapter extends LlmAdapter {
           this.options.accountPool, this.product.id, currentAccountId, options.model,
         )
       }
-      // ⚠️ 真实缺陷（2026-09-26，现场反馈「账号池里明明有 3~4 个账号没被限流，
+      // ⚠️ 真实缺陷（2026-09-26，实测「账号池里明明有 3~4 个账号没被限流，
       // 却报『未配置凭据，请先登录』」）。早期实现在这里刷新一次就 `return`：
       //
       // ① **不换号** —— 池首账号被服务端拒绝（401/403）时，池里其余可用账号
@@ -1860,7 +1860,7 @@ export class BuddyAdapter extends LlmAdapter {
       // **1 小时**限流标记（报文里没有「将在…重置」，故取 `RATE_LIMIT_FALLBACK_MS`
       // 兜底），把**整池**锁死。
       //
-      // 现场反馈正是这个：第一次用 `buddy/space-bunny` 就报
+      // 实测正是这个：第一次用 `buddy/space-bunny` 就报
       // 「模型 space-bunny 所有账号均受限」。
       //
       // 实测四条证据（`scripts/probe-buddy-*.mjs`，2026-10-05）：
@@ -1920,7 +1920,7 @@ export class BuddyAdapter extends LlmAdapter {
       // ⚠️ 入口判据带 `channelRejected`（上游 eeda381）：渠道校验（11128）回 **HTTP 400**，
       // 不满足 `isRateLimited` ⇒ 少了这一腿，整段换号被跳过、直接落到下面的「按原错误
       // 分类抛出」—— 用户看到「整条渠道全灭」，而池里其余完全可用的账号一个都没试到
-      //（实测：被拒账号恰是池首，每轮都撞它）。
+      //（实测被拒账号恰是池首，每轮都撞它）。
       const channelRejected = isChannelVerificationRejection(errorText, response.status)
       /**
        * ⚠️ **11140 也可能回 HTTP 400**（上游 89f53be2，2026-10-16 实测的后端行为变更）：
@@ -1942,7 +1942,7 @@ export class BuddyAdapter extends LlmAdapter {
         // ⚠️ 限流换号途中同样会撞上安全策略拦截（11140，HTTP 403）—— 它按账号
         // 生效、与限流无关，但**必须继续换号**而不是中断。
         //
-        // 真实缺陷（现场反馈 2026-09-28「本轮运行失败 · API 密钥无效」）：早期
+        // 真实缺陷（实测，2026-09-28「本轮运行失败 · API 密钥无效」）：早期
         // 实现在这里遇到非限流错误就**直接抛**。而池里 7 个 workbuddy 账号中
         // 前 4 个恰是被 11140 拦截的坏账号、后 3 个可用，于是换号在第 1 个坏
         // 账号处就中断，后面 3 个可用账号**永远试不到**（实测复刻：中断于
@@ -2205,14 +2205,14 @@ export class BuddyAdapter extends LlmAdapter {
      * 思考死循环检测（见 `createReasoningLoopDetector`）。命中后丢弃后续
      * reasoning 增量，收尾时发截断后的 block，并让 finish 报 max-tokens。
      *
-     * 本路径正是用户实际报障的那条（`workbuddy/deepseek-v4.1-flash` 报
+     * 本路径正是用户实测的那条（`workbuddy/deepseek-v4.1-flash` 报
      * 「已达到输出 token 上限」）：`reasoning_tokens` 计入 `completion_tokens`，
      * 思考陷入病态重复就把 128000 额度烧光、正文零产出。
      */
     const loopGuard = isReasoningLoopGuardEnabled() ? createReasoningLoopDetector() : undefined
     let loopDetected = false
     /**
-     * **正文**死循环检测（**独立实例**）。本路径正是用户实际报障的那条
+     * **正文**死循环检测（**独立实例**）。本路径正是用户实测的那条
      * （`lilishop-go` 会话 / `workbuddy/hy4-preview-f`）：该模型把思考写进
      * `content` 通道，正文出现真循环（去重率 0.0412），而旧实现只在
      * reasoning 分支调 `observe` → 正文循环**完全看不见**。
@@ -2238,7 +2238,7 @@ export class BuddyAdapter extends LlmAdapter {
      *
      * 为什么必须延后建块：`BlockAssembler` 在**没有 `block-end`** 时同样会用
      * `partial.text` 组装出块，故只在出口过滤挡不住空 Think 块 —— 必须从一开始
-     * 就不发任何 chunk。本路径正是用户实际报障的那条
+     * 就不发任何 chunk。本路径正是用户实测的那条
      * （`workbuddy/deepseek-v4.1-flash` 偶发只输出一个空格当思考，
      * 实测 2233 次、`usage.reasoningTokens = 1`）。
      */
@@ -2596,7 +2596,7 @@ export class BuddyAdapter extends LlmAdapter {
       // ── 残留标签**兜底剥离**（见 `stripBareThinkCloseTag`）──
       //
       // ⚠️ **默认关闭**（`DSH_THINK_LEAK_STRIP=1` 才启用）。用户决定（2026-09-27）：
-      // > 暂时不需要泄露过滤……**加了过滤可能有思考解析失败但是被过滤我们发现不了。**
+      // > 暂时不需要泄露过滤……**加了过滤可能有思考解析失败但是被过滤本插件发现不了。**
       // 即兜底会**掩盖解析层的失败**；当前要让泄漏如实呈现以便观测。
       //
       // ⚠️ **必须在切分之后**：切分负责「解析」，本行只兜底纯标签块。
@@ -2668,7 +2668,7 @@ export class BuddyAdapter extends LlmAdapter {
      * 是否丢弃过**名称不可用**的 tool-call 块（见上方 tool_calls 分支）。
      *
      * 丢弃是对的（无名调用无法执行、留着会污染会话），但不能让它**静默地以
-     * `stop` 结束** —— 那正是 AGENTS.md 记录的「没有任何报错就中断」：
+     * `stop` 结束** —— 那正是 项目约定 记录的「没有任何报错就中断」：
      * 模型本意要调工具，harness 却认为它「正常答完了」。故报 max-tokens
      * （不完整、可重试）。同批若还有可用调用，则照常报 tool-calls。
      */
@@ -2677,7 +2677,7 @@ export class BuddyAdapter extends LlmAdapter {
      * 正文是否被**上游停止串**掐断（见 `isProseTruncatedByStopString`）。
      *
      * 上游把 `</think>` 当停止串：模型在正文里写它（哪怕包在反引号里）就会被
-     * 掐断，但仍报 `finish_reason:"stop"` —— 我们据此判「正常答完」会让本轮
+     * 掐断，但仍报 `finish_reason:"stop"` —— 本插件据此判「正常答完」会让本轮
      * **没有任何报错就停住**。判据三条同时成立：上游报 `stop`、本步无可用工具
      * 调用、正文止于未闭合的行内代码。
      */
@@ -2687,7 +2687,7 @@ export class BuddyAdapter extends LlmAdapter {
     /**
      * 思考死循环是否**是唯一的产出**（无正文、无工具调用）。
      *
-     * ⚠️ 这层门禁**不可省** —— 用户要求（Gitee !IKIZNK）：「**如果只是**陷入
+     * ⚠️ 这层门禁**不可省** —— 要求（Gitee !IKIZNK）：「**如果只是**陷入
      * 思考循环的出错，就要给出有分辨力的错误提示」。只有该步没有任何可见产出时
      * 才报 `error`：`error` 路径**不落 `assistant/message`**（实测 219 会话里
      * 222 例），有正文/工具调用时报它会把用户可见内容整块丢掉。
@@ -2745,7 +2745,7 @@ function isCredentialExpired(credential: BuddyCredential): boolean {
  *
  * ⚠️ **必须写进 `name` 而不是 `description`**：composer 的模型切换菜单只渲染
  * `name`（见 ModelSelect 的 `children: model.name`），`description` 仅用于
- * `/model` 弹窗。现场反馈「消耗倍率没有显示在切换模型列表的后面」正是因为
+ * `/model` 弹窗。实测「消耗倍率没有显示在切换模型列表的后面」正是因为
  * 早期版本放在了 `description`。
  *
  * 安全性：`name` **纯属展示** —— DSH 的选择与持久化只用 `id`

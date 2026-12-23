@@ -90,7 +90,7 @@ export interface LoomyProduct {
 const LOOMY_EFFORTS: readonly string[] = ['none', 'low', 'medium', 'high', 'xhigh']
 
 /**
- * 本插件选用的默认档位（**用户要求 `high`**）。
+ * 本插件选用的默认档位（**要求 `high`**）。
  *
  * ⚠️ 远端 `default_reasoning_effort` 声明的是 **`low`**，这里**有意不沿用** ——
  * DSH 的「用户没选时发哪个档」完全取适配器声明的 `defaultEffort`
@@ -111,7 +111,7 @@ const LOOMY_DEFAULT_EFFORT = 'high'
  *
  * ### 硬证据（2026-10-08 复核）
  *
- * 1. **上游墙位**：报障会话 4 次失败的 prompt 总量**逐 token 相同** ——
+ * 1. **上游墙位**：实测会话 4 次失败的 prompt 总量**逐 token 相同** ——
  *    `261,818 + 320`、`58 + 262,080`（×2）、`252,346 + 9,792`，
  *    全部 = **262,138 = 262,144 − 6**；而同一晚直连（非 auto）的 zcode 473K /
  *    workbuddy 518K / codearts 644K 全部正常 ⇒ 墙**只属于**这一个模型。

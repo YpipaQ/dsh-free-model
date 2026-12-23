@@ -25,7 +25,7 @@
  * 二进制字符串窗口）、`probe-cline-models.mjs`、`probe-cline-recommended.mjs`、
  * `probe-cline-balance.mjs`、`probe-cline-chat.mjs`。
  *
- * 详细取证见 `docs/superpowers/specs/2026-09-25-cline-provider-design.md` §2。
+ * 详细取证见 设计文档 §2。
  */
 
 /**
@@ -156,7 +156,7 @@ export interface ClineProduct {
  *
  * **别照抄旧版本的表把它们加回来**（旧版本里 `gemini-3.8-flash` 带着
  * `maxTokens: 65_536` 那条实测值，那是为解决当时的 400 而填的，见
- * AGENTS.md「Gemini 系模型的两个 400」）。
+ * 「Gemini 系模型的两个 400」）。
  *
  * ⚠️ 与 `mergeClineModels` 的分工：本表**只在远端不可用时**整表兜底；远端可用时
  * 那条路径会丢弃「远端已不认识」的条目（见 `cline-models.ts` 第 2 步注释），

@@ -23,7 +23,7 @@ import { existsSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
-// 把 `./x.js` 解析到同目录的 `x.ts`（esbuild 平时替我们做的事）。
+// 把 `./x.js` 解析到同目录的 `x.ts`（esbuild 平时替本插件做的事）。
 const srcDir = new URL('../vendor/channel-pack/src/', import.meta.url)
 const srcPath = srcDir.pathname
 registerHooks({

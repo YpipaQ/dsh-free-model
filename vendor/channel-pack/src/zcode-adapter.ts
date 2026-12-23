@@ -41,13 +41,13 @@
  * 现行路径是**先探后取**：默认不带验证头发一次，被 `3007` 拒了才产出 param，
  * 并按「账号 × 模型」记 2 分钟（策略与 TTL 见 `src/captcha-requirement.ts`，
  * 行为由 `tests/unit/zcode-captcha-lazy.spec.ts` 的行为段锁死；设计文档
- * `docs/superpowers/specs/2026-10-01-zcode-captcha-lazy-mint-design.md`
+ * 设计文档
  * 是**本地**文件、不入库）。不索要时**零成本**，索要时一次产出稳态约 0.4–0.5 秒
  * （中位 426ms / 平均 546ms；含 chromium 冷启动的首发实测 4.2 秒，非常态）。
  *
  * param 本身仍是**一次性**：在索要验证的窗口里，复用同一个会再得 `3007` ——
  * 故「需要验证」的每一轮都重新产出。⚠ 依据是外部仓库 `dsh-free-glm` 记过的
- * 「第二轮修正」坑（见 `AGENTS.md` 的 ZCode 上游节流三件套第三节），
+ * 「第二轮修正」坑（见 的 ZCode 上游节流三件套第三节），
  * **不是**「同一页面重复 mint 必 `F001`」—— 那条是页面 origin 问题（`about:blank`）
  * 的旧结论，已被 `zcode-captcha.ts` 的 `CAPTCHA_PAGE_ORIGIN` 修正推翻，两者无关。
  */
@@ -128,7 +128,7 @@ export type ZcodeRemoteModel = ZcodeRemoteModelLike
  * 两者混用会让上游认不出档次，是本仓库 qoder 那边记过的同型风险。
  *
  * 上游没提供档位的 i18n 名（`app.asar` 里搜不到，官方 IDE 也直接显示
- * `low`/`high`/`max`），故按用户要求用**首字母大写**：
+ * `low`/`high`/`max`），故按要求用**首字母大写**：
  * 小写形态在 DSH 的选择器里看着像标识符而不像可选项。
  *
  * 未知档位原样返回（上游加了新档位时不至于显示成空白）。
@@ -148,7 +148,7 @@ function fallbackToRemote(model: ZcodeFallbackModel): ZcodeRemoteModel {
     supportsImage: model.supportsImage,
     /**
      * ⚠ **档位必须一起搬** —— 漏了它，`resolveModel()` 就拿不到
-     * `reasoningLevels`，思考档位选择器不会出现（现场反馈的那个缺陷）。
+     * `reasoningLevels`，思考档位选择器不会出现（该缺陷的实测现象）。
      */
     ...model.reasoningLevels !== undefined ? { reasoningLevels: model.reasoningLevels } : {},
     ...model.defaultReasoningLevel !== undefined
@@ -267,7 +267,7 @@ export interface ZcodeAdapterOptions {
    *
    * ⚠ **图片链路的必需依赖**：DSH 的图片块只带 `attachment:{attachmentId}`，
    * 真正拿字节要经附件服务。缺了它图片会在序列化层变成
-   * `[image unavailable]` 占位符（实测：模型回「没有收到任何图片」）。
+   * `[image unavailable]` 占位符（实测模型回「没有收到任何图片」）。
    */
   readImage?: (attachment: unknown) => Promise<{ data: Uint8Array; mediaType: string } | undefined>
   /**
@@ -396,7 +396,7 @@ export class ZcodeAdapter extends LlmAdapter {
    *
    * 设置页需要它渲染被关闭的模型 —— 否则那些条目只能凭 `disabledMap` 的 key
    * 补回，而那条路径拿不到展示名，会退化成裸 id
-   * （`AGENTS.md` 记过 Raccoon 的同款现场反馈）。
+   * 。
    */
   listAllModels(): readonly { id: string; name: string }[] {
     const source = this.remoteModels ?? this.product.fallbackModels.map(fallbackToRemote)
@@ -520,7 +520,7 @@ export class ZcodeAdapter extends LlmAdapter {
     /**
      * ★ **思考档位必须在这里声明** —— 否则 DSH 的选择器根本不出现。
      *
-     * ⚠ **真实缺陷**（现场反馈）：「使用 zcode 的 glm-5.3-flash 没法选中思考档位，
+     * ⚠ **真实缺陷**（实测）：「使用 zcode 的 glm-5.3-flash 没法选中思考档位，
      * 而 ZCode 自己可以设置」。根因与本仓库 qoder 那次**完全同型**：
      * DSH 的档位选择器**只**从 `resolveModel().reasoning` 渲染
      * （`dsh-client-ui-model-selection`：`reasoning === undefined ? [] : …efforts`），
@@ -543,7 +543,7 @@ export class ZcodeAdapter extends LlmAdapter {
          * 协议值（`output_config.effort`），官方 `client/configs` 里就是小写。
          * 改成大写会让上游认不出档次（通常静默忽略整个字段）。
          *
-         * **展示名**按用户要求用大写（`Low`/`High`/`Max`）：DSH 的选择器
+         * **展示名**按要求用大写（`Low`/`High`/`Max`）：DSH 的选择器
          * 直接渲染 `efforts[].name`（不本地化、不查字典），故给什么显示什么。
          * 小写形态（`max`/`high`/`low`）在 UI 里看着像标识符而不像选项。
          *
@@ -634,7 +634,7 @@ export class ZcodeAdapter extends LlmAdapter {
    * 2. **用户中断的通道在流开始之前就被摘掉**：`options.signal` 的 abort
    *    不再转发给 `controller`，`response.body` 的读取永不中止。
    *
-   * 两者叠加的后果正是现场反馈（本机实测三次、含一次 1018.7 秒）：
+   * 两者叠加的后果正是实测（本机实测三次、含一次 1018.7 秒）：
    * UI 停在「深度求索中，用时 5分27秒…」不动，模型既不输出思考也不输出正文，
    * **「停止」按钮点了没反应，只能重启宿主**。
    *
@@ -647,7 +647,7 @@ export class ZcodeAdapter extends LlmAdapter {
    *
    * 本方法起的是**整轮墙钟**，只兜「captcha 卡死 / 上游彻底静默」。
    * 「模型长时间大思考」**必须**由**空闲超时**（`streamIdleTimeoutMs`，
-   * 每帧续期）来判，否则会出现现场反馈的死循环：
+   * 每帧续期）来判，否则会出现实测的死循环：
    * 思考满 180s → abort → `TIMEOUT`（在 harness 可重试集合内）→ 重试
    * → 又大思考 → 又撞满 ⇒ 永远出不来。
    *
@@ -700,9 +700,9 @@ export class ZcodeAdapter extends LlmAdapter {
      *
      * ```
      * DSH 的图片块 = { type:'image', attachment:{ attachmentId } }
-     *   ├─ collectImages()  收集 attachmentId → ref        ← 我们没做
-     *   ├─ readImage(ref)   读原始字节 → data URL          ← 我们没做
-     *   └─ imageUrls.set(id, url) 交给 serializeMessages   ← 我们没做
+     *   ├─ collectImages()  收集 attachmentId → ref        ← 本插件没做
+     *   ├─ readImage(ref)   读原始字节 → data URL          ← 本插件没做
+     *   └─ imageUrls.set(id, url) 交给 serializeMessages   ← 本插件没做
      * ```
      * 缺了它们，`serializeMessages` 拿到的是**空映射**，
      * 于是只产出 `[image unavailable]` 占位符 —— 图片在序列化层就丢了。
@@ -857,7 +857,7 @@ export class ZcodeAdapter extends LlmAdapter {
      *
      * ⚠ 只在**模型确实声明了该档位**时才写：未知档位直接下发可能被上游拒，
      * 而请求体一旦被拒整个推理就失败了（档位只是锦上添花）。
-     * 也不发默认值 —— 上游有自己的 `defaultLevel`，我们别去覆盖它。
+     * 也不发默认值 —— 上游有自己的 `defaultLevel`，本插件别去覆盖它。
      */
     const effort = options.reasoningEffort
     if (effort !== undefined && effort.length > 0) {
@@ -1199,7 +1199,7 @@ export class ZcodeAdapter extends LlmAdapter {
         // ③ ★ captcha 被拒（3007）→ **在适配器内部**补产并重发。
         //    绝不能让它走到下面的 throw：`httpErrorCodeForZcode` 把它归
         //    `RATE_LIMIT`（在 harness 可重试集合里），抛出去等于让用户
-        //    先看到一次**我们预期到**的失败，再白付一轮退避。
+        //    先看到一次**本插件预期到**的失败，再白付一轮退避。
         //
         // ⚠⚠ **这条分支是防御性的，不许因为「3.14.4 起推理不校验了」就删掉**。
         //   现状（2026-09-29 实测）：ZCode 3.14.4 起**模型请求**不再校验 captcha
@@ -1279,7 +1279,7 @@ export class ZcodeAdapter extends LlmAdapter {
          *
          * ## 为什么必须在这里也修（原先是个缺口）
          *
-         * 「额度用尽」在 wire 上有**两种**表现，我们此前只处理了一种：
+         * 「额度用尽」在 wire 上有**两种**表现，本插件此前只处理了一种：
          *
          * | 形态 | 走到哪条分支 | 原行为 |
          * |---|---|---|
@@ -1444,7 +1444,7 @@ export class ZcodeAdapter extends LlmAdapter {
       /**
        * ⚠ 用户中断（无论是等待闸门还是 fetch 本身）**必须原样上抛** ——
        * 让 harness 归为 aborted；把它翻译成 TIMEOUT/TRANSPORT 会让
-       * 「用户主动取消」变成「一次可重试的失败」（AGENTS.md 记过这条）。
+       * 「用户主动取消」变成「一次可重试的失败」。
        */
       if (error instanceof GateAbortedError) throw error
       if (userSignal?.aborted === true) throw error
@@ -1582,12 +1582,12 @@ export function isFastEntitlementMiss(error: unknown, elapsedMs: number): boolea
  *
  * ## 为什么必须有这一段（真实缺陷，2026-10-01）
  *
- * **现场反馈**：zcode 赠送额度用完之后，界面显示的是
+ * **实测**：zcode 赠送额度用完之后，界面显示的是
  *
  * > 本轮运行失败　zcode: 模型返回了空响应（无任何 text / thinking / tool 内容）
  * > `EMPTY_RESPONSE`
  *
- * —— 这是 SSE 消费器的**通用**文案，它描述的只是「我们没收到内容」这个现象，
+ * —— 这是 SSE 消费器的**通用**文案，它描述的只是「本插件没收到内容」这个现象，
  * **完全没说出真实原因**（额度用尽），用户无从判断该等额度、换模型还是加账号。
  *
  * ## 判据本来就是现成的（这才是最可惜的地方）
@@ -1606,16 +1606,16 @@ export function isFastEntitlementMiss(error: unknown, elapsedMs: number): boolea
  * 现在抛 `QUOTA_EXCEEDED`（**不在**该集合里）→ 立即失败并给出真实原因。
  *
  * ⚠ 与 `qoder` 那次「110 额度错误落在 `SERVER`」是**同型缺陷**：
- * 用错误码的默认归类代替了对业务语义的判断（`AGENTS.md` 记过该教训）。
+ * 用错误码的默认归类代替了对业务语义的判断。
  *
  * ## ⚠ 措辞必须诚实：不断言是「额度用尽」还是「无权益」
  *
- * 这两种成因在 wire 上**表现完全相同**（都是秒回空），我们**无法区分**：
+ * 这两种成因在 wire 上**表现完全相同**（都是秒回空），本插件**无法区分**：
  * - 赠送额度用尽（`billing/balance` 的桶为 0）
  * - 该账号对这个模型没有权益（对照那边实测的 `GLM-5.3` 从未拿到鉴权材料）
  *
  * 故文案写「额度已用尽或该模型无可用权益」，并给出**两种都能解决**的建议 ——
- * 不编造一个我们其实没验证过的结论。
+ * 不编造一个本插件其实没验证过的结论。
  *
  * @param model - 请求的模型 id（用户据此决定换哪个）。
  * @param attemptedAccounts - 本次已尝试过的账号数（>1 时才提，否则误导）。
@@ -1718,7 +1718,7 @@ export function isZcodeQuotaExhausted(status: number, body: string): boolean {
  * ## 为什么单独抽出来（2026-10-01）
  * 它是「先探后取」的**触发条件**：不带验证头的请求被判 `3007` 时，适配器要在
  * **内部**补产并重发（见 `stream()` 的分支 ③），而不是把它抛给 harness ——
- * 后者会让用户先看到一次可见失败，而这次失败是我们**预期到**的探测代价。
+ * 后者会让用户先看到一次可见失败，而这次失败是本插件**预期到**的探测代价。
  *
  * ⚠ **不判 HTTP 状态码**：`httpErrorCodeForZcode()` 现在就是按正文里的 `3007`
  * 归类的（`RATE_LIMIT`），与 `isZcodeConcurrencyLimited` 允许「非 429 包裹」同理 ——
@@ -1762,7 +1762,7 @@ export function zcodeConcurrencyRetryDelayMs(attempt: number, baseMs: number): n
  * ```
  * **24 个工具、19492 字节，一个断点都没有** —— 每步请求全量重算这段 prefill。
  *
- * 本仓库同样缺（`toAnthropicTools` 从不产出 `cache_control`），且我们还有个
+ * 本仓库同样缺（`toAnthropicTools` 从不产出 `cache_control`），且本插件还有个
  * 放大器：`system` 里含调用方（DSH）的完整规范。⇒ 这条对**每一步**都有效，
  * 是端到端耗时的主要可优化项之一。
  *
@@ -1824,7 +1824,7 @@ export function describeUpstreamError(
 
   /**
    * ⚠ 两个**限流/额度**码要单独说清，因为用户该做的事完全不同：
-   * - `3009` 并发限流：**等一下再试**（我们已经退避重试过，仍失败说明窗口更长）
+   * - `3009` 并发限流：**等一下再试**（本插件已经退避重试过，仍失败说明窗口更长）
    * - `1005` 额度用尽：等额度重置或**换账号**（重试无意义）
    */
   if (code === 3009 || trimmed.includes('3009')) {

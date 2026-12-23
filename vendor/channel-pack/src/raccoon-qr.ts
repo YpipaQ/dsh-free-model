@@ -5,7 +5,7 @@
  *
  * 仓库**没有任何 QR 依赖**（已核实 `node_modules` 与 DSH 的 `node_modules`）。
  * 客户端用的是 `qrcode.react`（内部 `qrcode-generator`），但那不能直接复用：
- * 我们的登录页是宿主侧渲染的 HTML，而 `qrcode.react` 是 React 组件。
+ * 本插件的登录页是宿主侧渲染的 HTML，而 `qrcode.react` 是 React 组件。
  *
  * ## 为什么放在宿主侧而不是浏览器端
  *

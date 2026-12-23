@@ -336,7 +336,7 @@ const WORKBUDDY_FALLBACK_MODELS: readonly BuddyFallbackModel[] = [
     // ⚠️ 若将来 scoped 端点（/console/enterprises/personal/models）恢复并为这两个
     // 模型下发列表，`mergeRemoteModels` 会以 scoped 为准（只比 id、不逐字段补齐），
     // 本表才真正退居「远端缺失时补位」—— 但仍应保持这 5 档：它是「远端没表态时
-    // 我们对外的承诺」。
+    // 本插件对外的承诺」。
     id: 'deepseek-v4.1-flash', name: 'Deepseek-V4.1-Flash', contextWindow: 1_000_000, supportsImages: true,
     reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultReasoningEffort: 'high', maxOutputTokens: 128_000,
   },

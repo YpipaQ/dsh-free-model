@@ -185,7 +185,7 @@ export function credentialExpiresAtMs(credential: LoomyCredential): number | und
  * 凭据是否已过期。
  *
  * 无 `expires_at` 时视为**不过期**：宁可用一个可能过期的凭据去试
- * （服务端会回 `100002`，我们能识别），也不要凭猜测阻止用户使用。
+ * （服务端会回 `100002`，本插件能识别），也不要凭猜测阻止用户使用。
  */
 export function isLoomyExpired(credential: LoomyCredential): boolean {
   const expiresAt = credentialExpiresAtMs(credential)
@@ -195,7 +195,7 @@ export function isLoomyExpired(credential: LoomyCredential): boolean {
 /**
  * 凭据是否可静默续期。
  *
- * ⚠️ **恒返回 `false`** —— Loomy 没有任何 refresh 端点（实测：登录请求里的
+ * ⚠️ **恒返回 `false`** —— Loomy 没有任何 refresh 端点（实测登录请求里的
  * `expire: 1209600` 只是向服务端声明有效期，凭据里没有 refresh_token）。
  * 这是**诚实标记**：账号卡片会据此显示「凭证过期，请重新登录」，
  * 而不是假装能续期却永远失败。

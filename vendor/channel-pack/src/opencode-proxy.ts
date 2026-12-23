@@ -24,7 +24,7 @@
  * 里，而它既不在本仓库依赖中、也无法从 Node 内部路径 require 到
  * （`node:undici` 不存在、`globalThis.ProxyAgent` 未定义、
  * `--use-env-proxy` 是**进程全局**的，给不了「每账号不同出口」）。
- * 用户已确认接受这一处破例。
+ * 已验证接受这一处破例。
  */
 
 import { Agent, Pool, ProxyAgent } from 'undici'
@@ -133,7 +133,7 @@ async function openSocks5Tunnel(proxy: NormalizedProxy, host: string, port: numb
    *
    * ## ⚠️ 为什么必须跨调用保存余量（真实 bug，由 `opencode-proxy-live.spec.ts` 抓到）
    *
-   * TCP **不保证**按我们的读请求切包：SOCKS5 服务端常把整个 10 字节 REPLY
+   * TCP **不保证**按本插件的读请求切包：SOCKS5 服务端常把整个 10 字节 REPLY
    * 一次写完，而握手要分三次读（2 字节方法应答、4 字节前缀、6 字节地址端口）。
    * 若每次 `read(n)` 只取走 n 字节、**丢弃同 chunk 里的其余字节**，
    * 第二次 `read(6)` 就会永远等不到数据 —— 表现为握手卡死直到 undici 超时。
@@ -233,7 +233,7 @@ async function openSocks5Tunnel(proxy: NormalizedProxy, host: string, port: numb
 
     // ⚠️ **不要**在交出前 pause：undici 接管后不会 resume 一个已暂停的
     // socket（它假定 connector 交回的是流动的），实测会让请求挂到超时。
-    // 握手期间的字节也不会丢 —— 我们的 `data` 监听在每次 read 结束时已摘除，
+    // 握手期间的字节也不会丢 —— 本插件的 `data` 监听在每次 read 结束时已摘除，
     // 剩余数据留在 Node 的流缓冲里，undici 挂上 reader 后照常读出。
     return socket
   } catch (error) {

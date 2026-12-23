@@ -1,7 +1,7 @@
 /**
  * 思考死循环被中止后的**自动续跑**（auto-resume）。
  *
- * ## 真实报障（用户要求，2026-10-04）
+ * ## 实测（要求，2026-10-04）
  *
  * > 能不能让模型在病态重复后，让会话自己恢复？现在病态重复后要我打个「继续」
  * > 才继续运行，加个自动中断病态重复和自动继续会话的功能吧。
@@ -42,7 +42,7 @@
  *    消息会**烂在收件箱里**。故像目标驱动器一样等 `agent/status === 'idle'`。
  * 2. **连续次数上限**（默认 2，见 `LOOP_RESUME_DEFAULT_MAX`）。这是**连续**
  *    计数：任何**别人**投进收件箱的消息（用户手打的、目标驱动器的、子代理的）
- *    都把它清零 —— 语义与「用户自己补一句『继续』之后我们又有预算」一致。
+ *    都把它清零 —— 语义与「用户自己补一句『继续』之后本插件又有预算」一致。
  * 3. **只在循环中止时续跑**。`REASONING_LOOP` 只在「该步没有任何可见产出」时
  *    才报（见各适配器的 `reasoningLoopIsSoleOutput` 门禁），故续跑不会重复
  *    已经给用户看过的东西；其它错误码（TRANSPORT / QUOTA / AUTH …）一律不碰。
@@ -190,7 +190,7 @@ export interface LoopResumeController {
   observeFailure(agent: LoopResumeAgent, error: unknown): void
   /** 记录一次 `agent/status`；返回是否真的投了一次续跑。 */
   observeIdle(agent: LoopResumeAgent): boolean
-  /** 记录一条进入收件箱的消息（用于区分「我们投的」与「别人投的」）。 */
+  /** 记录一条进入收件箱的消息（用于区分「本插件投的」与「别人投的」）。 */
   observeInput(agent: LoopResumeAgent, message: { readonly id: string }): void
   /** 丢弃某个 agent 的状态（`agent/disposed`）。 */
   forget(agent: LoopResumeAgent): void
@@ -261,11 +261,11 @@ export function createLoopResumeController(
       // 在该事件与本次调用之间被别的监听器改回 running。
       if (agent.status !== 'idle') return false
       // 已经有人排了活（用户手打了、目标驱动器排了下一轮）→ 让它跑，
-      // 我们插一脚只会多烧一轮。
+      // 本插件插一脚只会多烧一轮。
       if (agent.inbox.hasPending) return false
 
       // ⚠️ 构造 + 投递整体兜住：本函数跑在宿主的 `agent/status` 派发里，让异常
-      // 冒到派发方会污染宿主的事件链，而我们只是「额外帮忙」，失败必须是降级。
+      // 冒到派发方会污染宿主的事件链，而本插件只是「额外帮忙」，失败必须是降级。
       let injectedId: string | undefined
       try {
         const message = createUserMessage({
@@ -292,7 +292,7 @@ export function createLoopResumeController(
     observeInput(agent, message) {
       const state = states.get(agent.id)
       if (state === undefined) return
-      // 我们自己投的那条：既不算「别人介入」，也不该占着标记不放。
+      // 本插件自己投的那条：既不算「别人介入」，也不该占着标记不放。
       if (state.injected.delete(message.id)) return
       // 别人（用户 / 目标驱动器 / 子代理）投了消息 → 预算清零。
       state.attempts = 0

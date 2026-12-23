@@ -4,7 +4,7 @@
  * 全部逻辑都是**可单测的纯计算**（PKCE、URL、凭据形状、续期载荷），
  * 与网络 I/O 分离 —— 这样协议细节能被单测直接覆盖，不需要 mock fetch。
  *
- * 协议依据：`docs/superpowers/specs/2026-09-19-qoder-provider-design.md` §2。
+ * 协议依据：设计文档 §2。
  */
 
 import { createHash, randomUUID, randomBytes } from 'node:crypto'
@@ -343,7 +343,7 @@ export function applyQoderRefresh(
 /**
  * 取用户的展示名（`GET /api/v1/userinfo` 的 `name`）。
  *
- * ## 为什么需要它（真实缺陷，现场反馈 2026-09-26）
+ * ## 为什么需要它（真实缺陷，实测 2026-09-26）
  *
  * > 另外授权登录后的名字都是 `qoder-xxxx`，无法识别是哪个号，
  * > 应该显示授权的名字

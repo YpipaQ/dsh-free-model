@@ -1,7 +1,7 @@
 /**
  * Cline 模型的 **models.dev 目录来源**：补「名字 / 上下文窗口 / 图片能力」。
  *
- * ## 为什么需要（两处真实缺陷，现场反馈 2026-09-30）
+ * ## 为什么需要（两处真实缺陷，实测 2026-09-30）
  *
  * ### ① 「支持图片的模型发送不了图片」
  *
@@ -38,7 +38,7 @@
  * （其 `MODELS_DEV_URL`）：它把这当作「官方扫描」并在面板里
  * 「adopt newly published models」——注释原文：*"Without it a model newer
  * than this release resolves to the `text` fallback and the harness refuses
- * every image for it, silently."* 与本仓库两处报障同型。
+ * every image for it, silently."* 与本仓库两处实测同型。
  *
  * ## 四条口径（与参考实现一致，别自作聪明）
  *
@@ -48,7 +48,7 @@
  *    本模块只补它覆盖不到的模型（见 `applyModelsDevCatalog`）。
  * 3. **不取 `limit.output`（maxTokens）**：那是「单次输出上限」，一旦下发就是
  *    真的写进请求体的 `max_tokens`；本仓库有过「据印象填大值 → vertex/google
- *    400」的真实缺陷（见 AGENTS.md 的 Gemini-400 段），故这里**只补展示名与
+ *    400」的真实缺陷（见 的 Gemini-400 段），故这里**只补展示名与
  *    上下文窗口**，不碰输出上限。
  * 4. **失败绝不抛到调用方**：拿不到就保持「未知」（退回本地兜底表），
  *    绝不能让一次目录抖动把**所有**模型的图片能力打回原形。
@@ -241,7 +241,7 @@ export function applyModelsDevCatalog(
       // 原写法 `...entry.supportsImage ? { supportsImage: true } : {}` 在 models.dev
       // **明确说 false** 时让字段**缺席**，被读成「未知」而非「确认不支持」。
       //
-      // ⚠️ 如实说明：**本 fork 当前无害** —— 我们的 `inputModalitiesFor` 是两态
+      // ⚠️ 如实说明：**本 fork 当前无害** —— 本插件的 `inputModalitiesFor` 是两态
       //（`=== true ? ['text','image'] : ['text']`），`undefined` 与 `false` 外部行为一致；
       // 上游那套「未知 vs 不支持」的三态改造（`c770cf8`）**不在本 fork**。
       // 之所以仍然修：①它与本文件另一处（`fallbackCatalog`，本来就原样带 `false`）

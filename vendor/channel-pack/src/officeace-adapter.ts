@@ -268,7 +268,7 @@ export class OfficeAceAdapter extends LlmAdapter {
       name: coeff !== undefined ? `${baseName} · x${coeff}` : baseName,
       // 与 listModels 同源：准入闸门两处都要说真话（实测表见 OFFICEACE_MODELS）。
       inputModalities: isMultimodalModel(model) ? (['text', 'image'] as const) : (['text'] as const),
-      // ⚠️ **未知 id 不编造 `context`**：目录外的模型我们不知道它的上下文窗口，
+      // ⚠️ **未知 id 不编造 `context`**：目录外的模型本插件不知道它的上下文窗口，
       //    拿一个猜测值（131072）会让自动压缩按错误阈值决策 —— 如实 `undefined`
       //    比编一个数诚实（`model-catalog-parity.spec.ts` 会红并点名这种编造）。
       ...(known === undefined ? {} : { context: { contextWindow: known.contextWindow } }),
@@ -388,7 +388,7 @@ export class OfficeAceAdapter extends LlmAdapter {
     }
 
     // ⚠️⚠️ **`imageUrls` 必须交给共享 `serializeMessages`**（Issue IKLSB8，
-    // 2026-10-14 真机报障）。此前这里**只传了 1 个实参**，而共享实现的第二参
+    // 2026-10-14 实测）。此前这里**只传了 1 个实参**，而共享实现的第二参
     // 是图片字节映射；缺了它有两道后果**同时**发生：
     //
     // 1. 工具结果内层的图片（= **Claude Code / Claude Desktop 唯一的图片形状**，
@@ -542,7 +542,7 @@ export class OfficeAceAdapter extends LlmAdapter {
         //
         //    那句 `renewed !== credential` **恒为真**：`resolveCredential()` 每次都
         //    `JSON.parse` 出一份**新对象**，对象身份永远不同 ⇒ 这个守卫一个都拦不住，
-        //    401 恒被重发一次。于是真实报障里的每一轮都是「白撞一次 + 重新登录一次」
+        //    401 恒被重发一次。于是实测里的每一轮都是「白撞一次 + 重新登录一次」
         //    —— 而取证证明重新登录**换掉了账号与 credentialRef
         //    （`OFFICEACE_ACCOUNT_651558E5` → `F1557964`）、换掉了整条 STS 三元组，
         //    却让 `modelAppKey`/`modelAppSecret` 逐字节不变**（`ffff8ba7…c476` /
@@ -654,7 +654,7 @@ export class OfficeAceAdapter extends LlmAdapter {
    *
    * > `Basic 凭据失效：OfficeAce 会话已过期，请重新登录 OfficeAce 客户端`
    *
-   * 那句在真实报障里**是错的**，而且**有反证**：用户按它去重新登录，
+   * 那句在实测里**是错的**，而且**有反证**：用户按它去重新登录，
    * 结果 `modelAppKey`/`modelAppSecret` **逐字节不变**（取证见 `stream()` 里
    * `basicAuthFingerprint` 的注释）⇒ 重新登录在结构上就不可能修好这个 401，
    * 却被指引去做了一遍又一遍（264+ 次失败里有相当一部分是这么来的）。
@@ -669,7 +669,7 @@ export class OfficeAceAdapter extends LlmAdapter {
    *
    * ⚠️ **分派必须先判形状、再判状态码**：`APIG.1009` 那几行的条件里**不得**出现
    *    `status === 401` —— 华为官方文档把它定义为 **400**、真机回 **401**，
-   *    钉死 401 会让「文档那一侧」的报障彻底拿不到归因（第二轮审计实测缺口）。
+   *    钉死 401 会让「文档那一侧」的实测彻底拿不到归因（第二轮审计实测缺口）。
    *    状态码只用于**兜底文案**（403 未订阅 / 404 / 429 / 5xx）。
    *
    * ⚠️ 与 `diagnose` 的调用方约定：本方法的返回值会被**拼进错误 message**，

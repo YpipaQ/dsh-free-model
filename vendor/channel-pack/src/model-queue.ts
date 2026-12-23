@@ -38,7 +38,7 @@ export const QUEUE_BUSINESS_CODE = '10605'
 /**
  * Qoder 的**额度用尽**业务码（`Billing daily count exceeded`）。
  *
- * ## 为什么必须与排队**分开**处理（真实缺陷，2026-09-27 现场反馈）
+ * ## 为什么必须与排队**分开**处理（真实缺陷，2026-09-27 实测）
  *
  * 排队修好后，会话继续自动执行目标时出现：
  * ```
@@ -132,7 +132,7 @@ export function looksLikeBillingError(text: string): boolean {
 /**
  * 单次排队等待的**封顶**（毫秒）。
  *
- * 用户要求：服务端给的排队时间 **< 10 秒按它的值**，**≥ 10 秒按 10 秒** ——
+ * 要求：服务端给的排队时间 **< 10 秒按它的值**，**≥ 10 秒按 10 秒** ——
  * 避免一次阻塞 30 秒让 UI 长期停在「运行中」且无法区分「排队」与「卡死」。
  */
 export const QUEUE_MAX_DELAY_MS = 10_000
@@ -140,7 +140,7 @@ export const QUEUE_MAX_DELAY_MS = 10_000
 /** 排队重试的**次数上限**（与 CodeArts 适配器的既有惯例一致）。 */
 export const QUEUE_MAX_ATTEMPTS = 180
 
-/** 排队错误里我们关心的字段（客户端 `PJa()` 的裁剪版）。 */
+/** 排队错误里本插件关心的字段（客户端 `PJa()` 的裁剪版）。 */
 export interface QueueInfo {
   isQueued?: boolean
   modelKey?: string

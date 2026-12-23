@@ -69,7 +69,7 @@ check('canonicalReasoningEffortFor：doubao 数字 id 映射规范名，其它 p
     '规范名本身仍是规范名')
 })
 
-// ── 2. 翻译：用户说 low，命中数字 3 ──────────────────────────
+// ── 2. 翻译：示例 low，命中数字 3 ──────────────────────────
 check('translateReasoningEffort：doubao 下 low 命中数字 3', () => {
   const r = pack.translateReasoningEffort('low', ['3', '4', '5'], 'doubao')
   assert.equal(r.kind, 'mapped')

@@ -505,7 +505,7 @@ export function formatResetIn(resetAtMs: number, nowMs: number = Date.now()): st
  * **不能**复用 `parseRateLimitError`（它解析不到时间时退回「1 小时后」，
  * 对按日结算的额度会让标记过早失效，用户 1 小时后再撞一次同样的墙）。
  *
- * ⚠️ 措辞对「这是我们的推算」保持诚实：写「预计」，不谎称是服务端给的时间。
+ * ⚠️ 措辞对「这是本插件的推算」保持诚实：写「预计」，不谎称是服务端给的时间。
  *
  * @param model - 请求的模型 id（用户据此决定换哪个）。
  * @param resetAtMs - 推算出的解禁时刻。
@@ -608,8 +608,8 @@ export function isAuthError(status: number, body: string): boolean {
  * 后果是**界面完全无输出**：`stream()` 在排队期间刻意不产出任何内容块
  * （见下方排队循环的长注释），而它误以为自己"在排队"。实测真实适配器
  * 25 秒内发出 4 次 chat 请求 + 3 次排队探测、**产出 0 个 chunk**，最终由
- * 用户手动中止（会话记录里是 `turn/end aborted` + `stream: []`，**没有任何
- * error 事件** —— 因为错误根本没被抛出）。这正是现场反馈的「CodeArts Agent
+ * 用户手动中止（会话日志里是 `turn/end aborted` + `stream: []`，**没有任何
+ * error 事件** —— 因为错误根本没被抛出）。这正是实测的「CodeArts Agent
  * 没反应」。
  *
  * ⇒ 现在 `429` 用 `(^|[^0-9])429([^0-9]|$)` 锚定为独立数字：`…81111.429`（结尾）
@@ -638,7 +638,7 @@ export function isSseQueueErrorCode(code: string): boolean {
  * 显示积分余额仍有 8499.84）。
  *
  * 与「排队/限流」是**本质不同**的两件事，绝不可合并（同 `qoder` 的
- * `10605` 排队 vs `110` 额度那次教训，见 `AGENTS.md`）：
+ * `10605` 排队 vs `110` 额度那次教训，见 ）：
  *
  * | | 排队/TPM 限流 | 额度用尽 |
  * |---|---|---|
@@ -1184,7 +1184,7 @@ export class CodeArtsAdapter extends LlmAdapter {
    *
    * 设置页必须渲染被关闭的模型（否则用户无法重新打开），而 `listModels` 会按
    * 黑名单过滤掉它们 —— RPC 层只能凭裸 id 补回，展示名随之丢失
-   * （现场反馈：「关闭的就没有显示倍率」）。CodeArts 目录虽无倍率，但同样
+   * （实测「关闭的就没有显示倍率」）。CodeArts 目录虽无倍率，但同样
    * 需要正确的 `name`（否则关闭项显示 `deepseek-v4-flash` 这类裸 id）。
    */
   listAllModels(): readonly { id: string; name: string }[] {
@@ -1401,8 +1401,7 @@ export class CodeArtsAdapter extends LlmAdapter {
       // InferHub.002002009.404 "model is not registered"。
       //
       // 判定必须是**动态**的：早期只硬编码 glm-5.3-flash 一个模型，导致
-      // deepseek-v4.1-flash 等其它 benefit 模型调用失败（现场反馈：
-      // 发消息后报 Insufficient Balance / QUOTA —— 缺该头时后端按非 benefit
+      // deepseek-v4.1-flash 等其它 benefit 模型调用失败（实测// 发消息后报 Insufficient Balance / QUOTA —— 缺该头时后端按非 benefit
       // 通道处理该模型）。实证见 CODEARTS_BENEFIT_FALLBACK 注释。
       const extraSignedHeaders = isBenefitModel && !benefitHeaderDropped ? { maas_type: 'benefit' } : undefined
       const signed = await signRequestHuawei(
@@ -1474,7 +1473,7 @@ export class CodeArtsAdapter extends LlmAdapter {
             //
             // ⚠️ 这块**必须与排队分支分开**，且**不能** `continue` 去重试：
             // 额度是按自然日结算的确定性失败，重试 180 次（30 分钟）也还是同一个
-            // 结果，只会让 UI 长期停在「运行中」且零输出 —— 那正是本次报障。
+            // 结果，只会让 UI 长期停在「运行中」且零输出 —— 那正是本次实测。
             //
             // 标记时限按 **UTC+8 当日 24:00** 推算（报文里没有时间字段），
             // 与 qoder / zcode 的额度处理同款。标记写进 `modelRateLimits` 后，
@@ -1543,7 +1542,7 @@ export class CodeArtsAdapter extends LlmAdapter {
         // 若被限流判据先接走，就会被当成「重试可自愈」，而它其实是按自然日结算的
         // 确定性失败（同 `qoder` 的 `110` vs `10605` 那次教训）。
         // 实测该码主要走 SSE 通道（HTTP 200），但服务端同样可能以 4xx 下发 ——
-        // 两条通道都接，避免哪天改了形态就漏（`AGENTS.md` 的既有铁律）。
+        // 两条通道都接，避免哪天改了形态就漏。
         //
         // ⚠️ 判据用整个错误体（`errorDetail` 会拼出 `error_code` + `error_msg`）：
         // 4xx 的报文形态与 SSE 不同，不能指望顶层 `error_code` 字段名一致。
@@ -1722,7 +1721,7 @@ export class CodeArtsAdapter extends LlmAdapter {
     /**
      * **正文**死循环检测（**独立实例**，见 `createReasoningLoopDetector`）。
      *
-     * 真实缺陷（现场反馈，2026-09-25）：唯一活动 session 出现**正文**循环，
+     * 真实缺陷（实测，2026-09-25）：唯一活动 session 出现**正文**循环，
      * 而旧实现只在 reasoning 分支调 `observe` → 正文循环完全看不见。
      *
      * ⚠️ 两个实例不可合并：判据看尾部 3000 字符窗口的行去重率，两条通道
@@ -1934,7 +1933,7 @@ export class CodeArtsAdapter extends LlmAdapter {
             // ⚠️ 顺序不可颠倒：额度耗尽（InferHub.4291.200）必须**先**于排队判据
             // 检查。历史上它们混淆过一次 —— `4291` 被 `429` 的裸子串匹配吃掉，
             // 额度错误因此被当成「可重试的排队」，进入 30 分钟静默重试循环，
-            // 界面零输出（现场反馈「没反应」的直接原因）。
+            // 界面零输出（实测「没反应」的直接原因）。
             // 现在两个判据已互斥（裸 `429` 已锚定为独立数字），这里的先后仍保留：
             // 它把「额度优先」表达成代码结构，防止后续再有人放宽 `429` 判据。
             if (isSseQuotaExhaustedErrorCode(data.error_code, message)) {
@@ -1950,7 +1949,7 @@ export class CodeArtsAdapter extends LlmAdapter {
             /**
              * ⚠️⚠️ **`error_code` 必须带进文案**（上游 6defdf0c，本 fork 2026-11-23 移植）。
              *
-             * ## 真实报障
+             * ## 实测
              *
              * 用户在 `deepseek-v4.1-flash-1017` 上只看到：
              * ```
@@ -2423,7 +2422,7 @@ const RATE_LIMIT_BUSINESS_CODE = 6004
  * 为什么需要兜底：并非所有限流错误都带得上结构化 code —— SSE 流内错误、
  * 网关返回的裸文本、以及 CodeArts（华为云）的中文错误都只有文案可判。
  *
- * ⚠️ **中英文都必须列全**。历史缺陷（现场反馈，仅国际版暴露）：此处早期只有
+ * ⚠️ **中英文都必须列全**。历史缺陷（实测，仅国际版暴露）：此处早期只有
  * 中文词（频率限制 / 使用量已超出 / 频率超出 / 重置），而国际版 WorkBuddy
  * （www.workbuddy.ai）返回的是英文
  * `usage exceeds frequency limit ... your usage will reset at <时间> UTC+8`。
@@ -2439,7 +2438,7 @@ const RATE_LIMIT_PATTERN =
 /**
  * 腾讯网关「**模型饱和**」业务码（HTTP 429）。
  *
- * ## 它必须与额度限流（6004）分开（真实报障，2026-10-05）
+ * ## 它必须与额度限流（6004）分开（实测，2026-10-05）
  *
  * 用户第一次用 `buddy/space-bunny` 就报「模型 space-bunny 所有账号均受限」。
  * 直连实测（`scripts/probe-buddy-error-catalog.mjs`）逼出了服务端原话：
@@ -2500,7 +2499,7 @@ const MODEL_SATURATION_PATTERN = /模型繁忙|请求量饱和|model\s+busy|curr
  * | 建议 | 等解禁 / 换账号 | **换模型** / 稍后重试 |
  *
  * 实测 `actions` 字段本身就写着 `SWITCH_MODEL` 而**没有**换号选项 ——
- * 服务端与我们的结论一致。
+ * 服务端与本插件的结论一致。
  *
  * ⚠️ **必须先于 `status === 429` 的无条件判定**：14003 恰恰是 429，
  * 若先判状态码就永远走不到这里（这正是缺陷的成因，见常量注释）。

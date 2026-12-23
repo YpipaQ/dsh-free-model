@@ -56,7 +56,7 @@ check('病理重复工具名必须归一化，正常名逐字节不变', () => {
   const f = pack.collapseRepeatedToolName
   assert.equal(typeof f, 'function', 'pack.js 必须导出 collapseRepeatedToolName')
 
-  // 三张真实报障图里的畸形名（其中一条直接点名 codearts / glm-5.3-flash）
+  // 三张实测图里的畸形名（其中一条直接点名 codearts / glm-5.3-flash）
   assert.equal(f('GrepGrepGrep'), 'Grep')
   assert.equal(f('Grep'.repeat(15)), 'Grep')
   assert.equal(f('Skill'.repeat(5)), 'Skill')

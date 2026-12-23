@@ -289,7 +289,7 @@ export class LobsteraiAuth extends Service {
         id: flowOptions.accountId,
         provider: this.product.id,
         // ⚠️ 用 `lobsteraiDisplayNickname`：服务端把**手机号本身**当昵称下发，
-        // 且只脱敏到「露末 4 位」，需归一化为末 2 位（用户要求 2026-09-27）。
+        // 且只脱敏到「露末 4 位」，需归一化为末 2 位（要求，2026-09-27）。
         nickname: lobsteraiDisplayNickname(credential, flowOptions.accountId),
         enabled: true,
         credentialRef: flowOptions.refName ?? this.credentialRefName,
@@ -457,7 +457,7 @@ export class LobsteraiAuth extends Service {
   /**
    * 一次性修复**老账号**的展示名：把手机号掩码归一化为「只露末 2 位」。
    *
-   * ## 为什么需要它（用户要求 2026-09-27）
+   * ## 为什么需要它（要求，2026-09-27）
    *
    * > lobsterai 的用户名字显示的手机号尾号漏出 4 位，现在也改为只漏出 2 位
    *

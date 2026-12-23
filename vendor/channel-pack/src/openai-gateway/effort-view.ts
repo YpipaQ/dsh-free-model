@@ -55,7 +55,7 @@ function effortIdOf(raw: unknown): string | undefined {
  * ⚠️ 返回 `undefined` 而不是空对象：调用方据此决定**根本不发**这个字段，
  * 与各适配器「不声明即未知」的口径一致（`reasoning === undefined` 时 DSH 的
  * 选择器显示「当前模型未提供推理等级」）。发一个 `openai_efforts: []` 会让
- * 用户以为「这模型一个档位都没有」，而真相是「我们不知道」。
+ * 用户以为「这模型一个档位都没有」，而真相是「本插件不知道」。
  */
 export function effortView(
   efforts: readonly { id?: unknown; name?: unknown }[] | undefined,

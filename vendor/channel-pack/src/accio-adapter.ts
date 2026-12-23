@@ -162,7 +162,7 @@ export function displayNameOfAccioModel(model: { name: string; multiple?: number
  *
  * ## ⚠️ 核心判据：`efforts` 为空但 `defaultEffort` 有值时，也要**声明一档**
  *
- * 用户要求原文：「需要有档位**即使是只有一档也要显示**，使用远端真实下发的档位」。
+ * 要求：「需要有档位**即使是只有一档也要显示**，使用远端真实下发的档位」。
  *
  * 远端实测（38 条）：只有 7 条给了 `reasoningEfforts` 数组；而 **5 条只给了
  * `defaultReasoningEffort`、数组是 `null`**（GLM-5.3 `max` / GLM-5.2 `max` /
@@ -204,7 +204,7 @@ export function accioReasoningOf(
         : {},
     }
   }
-  // ── 格 2：只有 default（数组是 null）⇒ **单档**（用户要求的「只有一档也要显示」）──
+  // ── 格 2：只有 default（数组是 null）⇒ **单档**（要求「只有一档也要显示」）──
   if (fallback !== undefined) {
     return {
       efforts: [{ id: ReasoningEffortId(fallback), name: fallback }],
@@ -218,7 +218,7 @@ export function accioReasoningOf(
 /**
  * 一个 accio 模型条目的**对外 id**（DSH 目录里的 `id`，也是注入给模型的身份）。
  *
- * ## 为什么必须是「人话」（用户要求，2026-10-13）
+ * ## 为什么必须是「人话」（要求，2026-10-13）
  *
  * 用户追问（附模型自报截图）：「为什么现在还是回复中的模型不是标准模型 id」。
  *
@@ -634,7 +634,7 @@ function errorDetail(body: string): string {
  * 见文件头），而 `send()` 只把 `credential` 用于 `sgcookie` **请求头**。
  * 于是「401/403 后刷新凭据再重试」这条分支原先**重发的是刷新前的旧 token**
  * —— 结构上不可能成功，`refresh()` 白烧一次 `refresh_token`
- * （AGENTS.md 记着同型事故：反复消费 `refresh_token` ⇒ `invalid_grant` ⇒ 账号被标死）。
+ * 。
  *
  * ⚠️ 更糟的是 harness 兜不住：`AUTH` **不在** `DEFAULT_RETRYABLE_CODES`
  * （`EMPTY_RESPONSE` / `RATE_LIMIT` / `SERVER` / `TIMEOUT` / `TRANSPORT`）里，
@@ -812,7 +812,7 @@ function usageTotalOf(u: unknown): number {
  * ⚠️⚠️ **首份也必须收敛**（2026-10-13 对抗验证查出）：原先 `prev === undefined`
  * 时直接 `return { ...next }` **早退**，于是「首帧同时带两个 usage 键」时两个键
  * **都被保留** ⇒ 归一化层恒取 snake（`f.usage_metadata ?? f.usageMetadata`）⇒
- * **陈旧的小值胜出**（实测：首帧 snake total=10 / camel total=3100 ⇒ 得 10，
+ * **陈旧的小值胜出**（实测首帧 snake total=10 / camel total=3100 ⇒ 得 10，
  * 期望 3100）。⇒ 收敛逻辑必须**覆盖首份**，不能靠早退绕过。
  *
  * ⚠️ 收敛后**只留一个 usage 键**：两个键并存时另一个永远是死的（归一化层恒取
@@ -855,7 +855,7 @@ export function accioToolCallMergeTransform(): TransformStream<Uint8Array, Uint8
    * （`{content:{parts:[{function_call:{…,args_json}}]}, turn_complete:true,
    * usage_metadata:{…}, finish_reason:"STOP"}`）。吸收工具 part 时若不把
    * 这些字段暂存下来，flush 只吐工具 part ⇒ usage 恒归零、finish 恒兜底
-   * `stop` —— 正是现场反馈「思考一下就中断」的根因（工具帧其实到了，
+   * `stop` —— 正是实测「思考一下就中断」的根因（工具帧其实到了，
    * 但终帧元数据被合并缓冲吞掉）。
    */
   let pendingMeta: Record<string, unknown> | undefined
@@ -1006,7 +1006,7 @@ export function accioToolCallMergeTransform(): TransformStream<Uint8Array, Uint8
      * ⚠️ **`candidates` 已存在时绝不改写**：那种帧是**标准 Gemini 形状**，
      * 归一化层对它是「原样透传」（`normalizeAccioFrame` 的 `Array.isArray(f.candidates)`
      * 分支）。本层若照改写就会把 `candidates` 里的正文**整帧吞掉** ——
-     * 两层判据不一致（AGENTS.md 反复记的「一文件两套同义判据」）。
+     * 两层判据不一致。
      */
     let effectiveLine = line
     if (!hasPartsArray
@@ -1213,7 +1213,7 @@ export class AccioAdapter extends LlmAdapter {
   private toCatalogEntry(model: AccioFallbackModel): CatalogEntry {
     const reasoning = accioReasoningOf(model)
     return {
-      // ⚠️ **对外 id 是「人话」slug**（用户要求，2026-10-13）：上游 `modelCode`
+      // ⚠️ **对外 id 是「人话」slug**（要求，2026-10-13）：上游 `modelCode`
       //    形如 `1Drift-…` 是内部代号，而 DSH 会把它注入给模型当身份 ⇒
       //    模型只能自报乱码。上行仍用 `modelCode`（见 `stream` 的 `accioModelCodeOf`）。
       id: accioModelIdOf(model),
@@ -1270,7 +1270,7 @@ export class AccioAdapter extends LlmAdapter {
    *
    * 设置页必须能渲染已关闭的模型（否则用户无法重新打开），而 `listModels`
    * 会按黑名单过滤掉它们 ⇒ RPC 层只能凭裸 id 补回、展示名与倍率随之丢失
-   * （现场反馈：「关闭的就没有显示倍率」）。
+   * （实测「关闭的就没有显示倍率」）。
    */
   listAllModels(): readonly { id: string; name: string }[] {
     return this.catalog.listAllModels()

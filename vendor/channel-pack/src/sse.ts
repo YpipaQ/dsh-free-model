@@ -85,7 +85,7 @@ export function hasUsableToolName(name: unknown): boolean {
 /**
  * ★★★ **把「同一段重复 N 次」的工具名归一化成一次**（上游 GitHub #201）。
  *
- * ## 真实报障（跨 provider / 模型，同一个 bug）
+ * ## 实测（跨 provider / 模型，同一个 bug）
  *
  * | provider / 模型 | 宿主报错 |
  * |---|---|
@@ -97,7 +97,7 @@ export function hasUsableToolName(name: unknown): boolean {
  *
  * tool-call 组装的三条路径（`openai-compat.ts` / `buddy-adapter.ts` /
  * `llm-adapter.ts`）**全部是「只允许非空覆盖」**（`block.name = ...`，没有一处用
- * `+=` 拼接）⇒ 这个畸形名**是上游原样下发的**，我们只是照单全收转给宿主 ⇒
+ * `+=` 拼接）⇒ 这个畸形名**是上游原样下发的**，本插件只是照单全收转给宿主 ⇒
  * 宿主判「无此工具」⇒ 整轮工具调用失败、模型反复重试仍失败。
  *
  * ⇒ 修法：**不动「拼」的地方（本来就没拼），把明显畸形的重名还原**。
@@ -258,7 +258,7 @@ export function createBlankReasoningSuppressor(): {
  * 400 拒绝整个请求。工具执行失败时（参数非法、超时、工具不存在……）harness
  * 会把 assistant 的 tool_calls 持久化进会话历史，却写不回结果消息。
  *
- * ② **名称为空 / 缺失的 tool_call**（2026-09-23 定位，现场反馈）：
+ * ② **名称为空 / 缺失的 tool_call**（2026-09-23 定位，实测）：
  * 会话历史里出现 `{type:'tool-call', id:'call_…', name:'', arguments:'{}'}`
  * 时，workbuddy 以 **HTTP 400 `code 11133 model_param_invalid`** 拒绝整个请求
  * （错误文案只说"请求参数不符合当前模型要求"，**不指出是哪个字段**，极难排查）。
@@ -508,7 +508,7 @@ export const TOOL_ARGS_INVALID_CODE = 'TOOL_ARGS_INVALID'
  * ⚠️ `normalizeToolArguments` 会把标量/数组兜底成 `{}`，故 harness **不会**真的
  * 执行参数为 `123` 的调用；它拿到 `arguments:"{}"` ⇒ 报 missing required property
  * ⇒ 模型收到莫名参数错误后重试。**症状没消失，只是换了条出口**，
- * 且我们失去了「模型把参数写坏了」这个有分辨力的归因。
+ * 且本插件失去了「模型把参数写坏了」这个有分辨力的归因。
  */
 export function isUsableToolArguments(raw: string): boolean {
   if (raw.trim().length === 0) return true
@@ -592,7 +592,7 @@ export function toolArgsInvalidFailure(
  *
  * ## 为什么不复用 `max-tokens`（真实缺陷，Gitee !IKIZNK）
  *
- * 现场反馈：循环守卫中断后，UI 显示
+ * 实测：循环守卫中断后，UI 显示
  * 「**已达到输出 token 上限** / 回答被截断，已有输出保留在对话中。发送"继续"可让模型接着输出。」
  *
  * ⚠️ **这句话是错的，且误导方向**：DSH 客户端对 `max-tokens` 只有这一句**固定
@@ -611,7 +611,7 @@ export function toolArgsInvalidFailure(
  *
  * - **独立**：UI 的 `failureMessage()` 只对 `AUTH` / `QUOTA` / `ACCOUNT_QUOTA` /
  *   `ACCOUNT_SIGNED_OUT` / `ACCOUNT_SIGN_IN_REQUIRED` 做文案替换，
- *   **其余码一律原样显示我们给的 message**（`dsh-client-ui-chat/lib/client.js`
+ *   **其余码一律原样显示本插件给的 message**（`dsh-client-ui-chat/lib/client.js`
  *   的 `failureMessage`）——故自定义码是「把真实原因送到用户眼前」的**唯一**通道。
  * - **不可重试**：`REASONING_LOOP` **刻意不在** harness 的
  *   `DEFAULT_RETRYABLE_CODES`（`EMPTY_RESPONSE` / `RATE_LIMIT` / `SERVER` /
@@ -700,7 +700,7 @@ export function resolveSliceChars(raw: number | undefined): number {
 /**
  * 创建思考死循环检测器。
  *
- * ## 真实缺陷（现场反馈，2026-09-23）
+ * ## 真实缺陷（实测，2026-09-23）
  *
  * `workbuddy/deepseek-v4.1-flash` 报「已达到输出 token 上限，回答被截断」。
  * 排查确认**不是**参数沿用上一个模型（DSH 按当前模型解析 `maxTokens`；
@@ -854,7 +854,7 @@ export function createReasoningLoopDetector(
  *
  * ## 文案要回答用户三个问题
  *
- * 用户要求（Gitee !IKIZNK）：
+ * 要求（Gitee !IKIZNK）：
  * > 如果只是陷入思考循环的出错，就要给出**有分辨力**的错误提示，
  * > 现在用「达到输出 token 上限」是不对的
  * > 提示中要加上**当前窗口还有多少可用**，没有真的占满可以尝试继续任务
@@ -977,7 +977,7 @@ export interface ThinkTaggedSplit {
 /**
  * 按 **think 闭标签**把正文块拆成「思考 + 真正文」。
  *
- * ## 真实缺陷（现场反馈，2026-09-25 / 2026-09-27 两次）
+ * ## 真实缺陷（实测，2026-09-25 / 2026-09-27 两次）
  *
  * **第一次**：`workbuddy/hy4-preview-f` 把**思考**写进 `content`（正文）通道，
  * 只在思考段末尾留一个 `</think:6124c78e>` 闭标签。实测该会话 93 步里只有 9 步
@@ -986,7 +986,7 @@ export interface ThinkTaggedSplit {
  * → 正文出现真循环（去重率 0.0412，实测 seq 34752/34768/34823，最长 34406 字符）；
  * ② 用户看到「模型把内心独白当正文输出」。
  *
- * **第二次**（现场反馈，同一函数）：qoder/qfmodel 吐**裸** `</think>`（无 hex）。
+ * **第二次**（实测，同一函数）：qoder/qfmodel 吐**裸** `</think>`（无 hex）。
  * 旧判据只认 `</think:hex>` → 解析失败 → 标签原样落盘。
  *
  * ## 覆盖率（41 会话全量普查，`scripts/probe-think-forms.mjs`）
@@ -1107,7 +1107,7 @@ const ASCII_LETTER_RE = /[A-Za-z]/
 /**
  * 清洗**行首**的 `course` / `课` 泄漏 token。
  *
- * ## 真实缺陷（现场反馈，2026-09-23）
+ * ## 真实缺陷（实测，2026-09-23）
  *
  * 用户观察：`deepseek-v4.1-flash` 的输出与思考中，**经常一行开头带一个中文「课」
  * 或英文「course」**，会污染提示词。
@@ -1118,7 +1118,7 @@ const ASCII_LETTER_RE = /[A-Za-z]/
  * |---|---|
  * | `course` 片段长度 | **1381/1381 全部恰好 6 字符**，全文即 `"course"` |
  * | `课` 片段长度 | **3362/3366 恰好 1 字符**，全文即 `"课"` |
- * | 位置分布 | 行首 **2347**、行中 28（后者全是我们分析此现象的会话文字） |
+ * | 位置分布 | 行首 **2347**、行中 28（后者全是本插件分析此现象的会话文字） |
  * | 前接上下文 | 只有 `\n\n`(2395) / 块首(261) / `\n`(69) 三种，**无例外** |
  *
  * 100% 规整 → **不是**模型生成的自然语言，而是某个「段落起始」类**特殊 token
@@ -1156,7 +1156,7 @@ const ASCII_LETTER_RE = /[A-Za-z]/
  * 该实测**是错的**：在 lilishop-go 的 `session-d0ec32df` 里实测出 75 处行首
  * `course`，后接字符为 `注`(14) `关`(14) `这`(7) `核`(5) `，`(4) `先`(3) …，
  * **75/75 全部后接中文、无一处后接空白**，故初版判据命中率 **0%**（全部漏放）。
- * 现场反馈「偶尔还是有泄露」即此 —— 且构建之后仍在复现（实测 10 处），
+ * 实测「偶尔还是有泄露」即此 —— 且构建之后仍在复现（实测 10 处），
  * 不是旧产物问题。
  *
  * 根因：`course` 泄漏在中文语境里**后面直接接中文**（无空格），而初版按
@@ -1262,7 +1262,7 @@ export function stripCourseLeakIfEnabled(text: string): string {
  *
  * `block-end` 清洗只管**本次新生成**的文本。但泄漏早在本次修复之前就已
  * **持久化进会话历史**（实测全库 2771 行），此后每轮请求都会把这段脏历史
- * 原样重放给模型 —— 正是现场反馈的「污染提示词」。
+ * 原样重放给模型 —— 正是实测的「污染提示词」。
  *
  * 故必须在**发给模型之前**再清一道，让**存量坏会话自愈**、无需用户重开会话。
  * 这与「名称为空的 tool_call」那次的思路一致（消费侧修源头 + 序列化侧治存量）。
@@ -1308,8 +1308,8 @@ export function stripCourseLeakFromHistoryContent(
  *
  * ## 为什么默认关（用户决定，2026-09-27）
  *
- * > 我们现在暂时不需要泄露过滤，代码可以保留，文档和注释记明白，后续再实际
- * > 使用中看是否还有泄露问题。**加了过滤可能有思考解析失败但是被过滤我们
+ * > 本插件现在暂时不需要泄露过滤，代码可以保留，文档和注释记明白，后续再实际
+ * > 使用中看是否还有泄露问题。**加了过滤可能有思考解析失败但是被过滤本插件
  * > 发现不了。**
  *
  * 即：过滤是**兜底**，而兜底会**掩盖解析层的失败**。当前阶段的首要目标是
@@ -1386,12 +1386,12 @@ export function stripBareThinkCloseTag(text: string): string {
 /**
  * 判定正文是否被**上游停止串**截断 —— 即「正文引用 `</think>` 导致对话中断」。
  *
- * ## 真实缺陷（现场反馈，2026-09-27，本会话实时复现）
+ * ## 真实缺陷（实测，2026-09-27，本会话实时复现）
  *
  * 上游（Qwen 系，实测 `qoder/qfmodel`）把 **`</think>` 当停止串**。当模型在
  * **正文里引用**这个标签（例如讨论它、写 `` `</think>` ``）时，服务端在
  * `</think>` 处**掐断生成**，随后仍报 `finish_reason:"stop"` ——
- * 我们据此判成「模型正常答完」，harness 认为本轮已完成 → **静默中断**。
+ * 本插件据此判成「模型正常答完」，harness 认为本轮已完成 → **静默中断**。
  *
  * 三条实测证据（同一会话，`outputTokens` 极小 + 正文止于半句）：
  *
@@ -1404,7 +1404,7 @@ export function stripBareThinkCloseTag(text: string): string {
  * ## 判据（为什么是「反引号奇数 + 以反引号收尾」）
  *
  * 模型写 `` `</think>` `` 时会**先输出开引号**，服务端在标签处掐断，
- * 于是我们收到的正文**恰好止于一个未闭合的开引号**。两步判定：
+ * 于是本插件收到的正文**恰好止于一个未闭合的开引号**。两步判定：
  *
  * 1. **反引号总数为奇数** → 存在未闭合的行内代码；
  * 2. **以反引号收尾** → 该未闭合的正是**最后一个**开引号。

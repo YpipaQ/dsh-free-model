@@ -170,7 +170,7 @@ export class TraeAuth extends Service {
    * 于是**下一次** `listModels` / `resolveModel` 会再拉一次。
    *
    * 「未登录 TRAE」恰好就是恒空的情形：用户每打开一次模型选择器、每次
-   * 解析模型都发起一次真实 HTTP 请求。现场反馈的日志刷屏
+   * 解析模型都发起一次真实 HTTP 请求。实测的日志刷屏
    * （同一行 `fetchModels: calling …` 重复数十次）正是这么来的。
    *
    * 故这里**连同空结果一起缓存**，并给一个短 TTL（登录后 30s 内即可自愈，
@@ -254,7 +254,7 @@ export class TraeAuth extends Service {
         provider: this.product.id,
         // ⚠️ 用 `traeDisplayNickname`（手机号优先）而非直接取 `nickname`：
         // 服务端的 ScreenName 是**按 uid 自动生成的默认名**，多账号无法区分。
-        // 见该函数的说明（2026-09-27 现场反馈）。
+        // 见该函数的说明（2026-09-27 实测）。
         nickname: traeDisplayNickname(credential, flowOptions.accountId),
         enabled: true,
         credentialRef: flowOptions.refName ?? this.credentialRefName,
@@ -490,7 +490,7 @@ export class TraeAuth extends Service {
   /**
    * 一次性修复**老账号**的展示名：补 `GetUserInfo` 拿脱敏手机号并重算昵称。
    *
-   * ## 为什么需要它（真实缺陷，2026-09-27 现场反馈）
+   * ## 为什么需要它（真实缺陷，2026-09-27 实测）
    *
    * > 用 trae provider 登录后用户名字显示无法区分各个用户，有其他名字昵称或者
    * > 手机尾号之类的信息可以区分吗？
@@ -634,10 +634,10 @@ export class TraeAuth extends Service {
    * **成功路径一律不打印**。早期这里用 `console.warn` 打了「calling / got N
    * models」，而本方法在冷启动阶段会被调用多次（每次 `listModels` /
    * `resolveModel` 都可能触发，见 `TraeAdapter.ensureRemoteModels`），
-   * 于是整个日志被同一行刷屏 —— 现场反馈「fetch 的 log 似乎太多了」。
+   * 于是整个日志被同一行刷屏 —— 实测「fetch 的 log 似乎太多了」。
    *
    * **「没有凭据」不是异常**：未登录 TRAE 的用户每次列模型都会走到这条分支，
-   * 打日志只会制造噪声（现场反馈「没有账号不需要显示 no credential
+   * 打日志只会制造噪声（实测「没有账号不需要显示 no credential
    * resolved from store」）。真正需要关注的失败（HTTP 非 2xx、网络异常）
    * 才记录。
    */
@@ -687,7 +687,7 @@ export class TraeAuth extends Service {
       // 真实 CN IDE（Trae CN.exe 3.3.94）传的是全部 22 个 function，
       // 而不是只传几个聊天通道。只传聊天通道会让非聊天通道的条目
       // 在响应里出现位置错乱，甚至被解析器跳过。
-      // 对齐真实 IDE 的做法：全部传，解析时只消费我们关心的那几条通道。
+      // 对齐真实 IDE 的做法：全部传，解析时只消费本插件关心的那几条通道。
       const bodyObj = {
         functions: [
           'ui_builder_v2', 'solo_coder', 'chat_v3', 'solo_builder',

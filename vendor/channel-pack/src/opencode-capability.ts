@@ -21,7 +21,7 @@
  *
  * 我最初在 `listModels` / `resolveModel` 里**直接 await** 这个拉取，于是
  * DSH 的模型选择器必须等 1.4s+ 才能拿到列表 → **点开是一片空白**，
- * 现场反馈「选择模型还是点击没弹出列表」。
+ * 实测「选择模型还是点击没弹出列表」。
  *
  * ⇒ 三条硬约定（改动前先读）：
  * 1. **渲染路径上只能读同步缓存**，永不 await 网络；
@@ -88,7 +88,7 @@ export interface OpencodeModelCapability {
 /**
  * 实测校准表：**只**覆盖与 models.dev 不一致的视觉能力。
  *
- * ## 范围（用户定调 2026-10-02：只验证免费模型）
+ * ## 范围（定调 2026-10-02：只验证免费模型）
  *
  * 校准**只针对免费模型**。付费模型走账号通道，能力以远端 models.dev 为准即可，
  * 不做逐个实测 —— 那需要真实付费调用，且余额/价格变动时结论也易过期。
@@ -143,7 +143,7 @@ const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Num
 /**
  * 档位 id → 官方中文展示名。
  *
- * ⚠️ 沿用 Qoder 那份**官方 i18n**（`settings.efforts`，见 AGENTS.md §2.2），
+ * ⚠️ 沿用 Qoder 那份**官方 i18n**（`settings.efforts`，见 §2.2），
  * 因为 DSH 客户端**直接渲染** `efforts[].name`（不本地化、不查字典），
  * 给英文就显示英文。
  * ⚠️ `minimal` / `xhigh` 在那份表里没有 —— models.dev 确实会下发这两个值，
@@ -209,7 +209,7 @@ function normalizeEntry(id: string, raw: unknown): OpencodeModelCapability | nul
     ? entry.modalities.input.filter((m): m is string => typeof m === 'string')
     : []
   // ⚠️ **video / audio / pdf 一律降级为 text**：DSH 的 `inputModalities` 只认
-  // 这两个值，声明不存在的模态会让 DSH 投影出我们并不发送的内容。
+  // 这两个值，声明不存在的模态会让 DSH 投影出本插件并不发送的内容。
   let modalities: ('text' | 'image')[] = ['text']
   if (declared.includes('image')) modalities = ['text', 'image']
   const override = MEASURED_IMAGE_OVERRIDES[id]
@@ -266,7 +266,7 @@ async function ensureDiskLoaded(): Promise<void> {
 /**
  * **同步**读磁盘缓存（模块加载时执行一次）。
  *
- * ## ⚠️⚠️ 为什么必须有这一步（真机报障 2026-10-02，根因）
+ * ## ⚠️⚠️ 为什么必须有这一步（实测 2026-10-02，根因）
  *
  * DSH 内核在 `prompt` 准入阶段校验图片：
  * ```js
@@ -317,7 +317,7 @@ async function writeDiskCache(entries: readonly OpencodeModelCapability[]): Prom
 /** 单次拉取的超时（毫秒）。
  *
  * ⚠️ **必须有**：`fetch` 在某些宿主网络环境（代理未起、TUN 未连通）下
- * 会**永不 settle**（现场反馈「模型选择一直卡着」，实测非慢而是挂死）。
+ * 会**永不 settle**（实测「模型选择一直卡着」，实测非慢而是挂死）。
  * 没有超时 = 后台任务永久悬挂，且它还占着 `refreshing` 去重位，
  * 导致后续所有刷新请求都被跳过。
  */

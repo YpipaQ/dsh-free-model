@@ -326,7 +326,7 @@ export function parseTraeCallbackDetailed(rawUrl: string): TraeCallbackParseResu
   // ── 判定 ──
   if (info.refreshToken.length === 0 && info.accessToken.length === 0) {
     if (authCode.length > 0) {
-      // ⚠️ 关键：这是**合法回调**，只是走了我们尚未支持的 PKCE 分支。
+      // ⚠️ 关键：这是**合法回调**，只是走了本插件尚未支持的 PKCE 分支。
       // 不能判为「无效」，否则用户看到的错误会指向完全错误的方向。
       return {
         ok: false,
@@ -517,9 +517,9 @@ function listenOrReject(
  *
  * ## 为什么要回退（而非直接报错）
  *
- * TRAE 的 `redirect_uri` 是**由我们构造并随登录 URL 一起发给服务端**的，
+ * TRAE 的 `redirect_uri` 是**由本插件构造并随登录 URL 一起发给服务端**的，
  * 服务端会原样回跳 —— 因此端口不固定也能工作（`buildTraeLoginURL` 用实际
- * 监听到的端口重算 URL）。而固定的 18080 极易被别的程序占用（现场反馈即是
+ * 监听到的端口重算 URL）。而固定的 18080 极易被别的程序占用（实测即是
  * 此因），直接失败会让「新建账号」功能在那种机器上完全不可用。
  *
  * 与 CodeArts 的 `listenOnCallbackPort` 同思路：能拿到首选端口就用它

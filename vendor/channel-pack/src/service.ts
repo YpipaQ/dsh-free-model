@@ -425,7 +425,7 @@ export class CodeArtsAuth extends Service {
    * refresh_token、DPoP 校验没过被误判成终态……）都会让该账号在此后
    * **永远不进这条循环** —— 定时续期跳过它、启动首轮也跳过它，于是
    * 「自动续期没工作、重启也还是 401」，而凭据本体可能完全健康
-   * （实测：refresh_token 还有 18 天寿命、`code_verifier` 与 DPoP 私钥都在）。
+   * （实测refresh_token 还有 18 天寿命、`code_verifier` 与 DPoP 私钥都在）。
    *
    * 现在的口径：`refreshable` 只是**凭据材料的镜像**，由本方法每轮对账得出，
    * 不是「曾被服务端拒绝过」的案底。凭据有材料就照常尝试续期，缺材料才写 false；

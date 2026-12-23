@@ -16,7 +16,7 @@
  * 1. **`tools` 必须下发到请求体顶层** —— Qoder 与 TRAE 都因漏发而让模型
  *    在正文里臆造 XML 工具调用、harness 认不出 → 任务终止。
  * 2. **`listAllModels()` 必须实现** —— 设置页要显示被关闭的模型及其倍率；
- *    缺了它会退化为裸 id（AGENTS.md 记录的真实缺陷）。
+ *    缺了它会退化为裸 id。
  */
 
 import type { Context } from '@deepseek-ai/cordis'

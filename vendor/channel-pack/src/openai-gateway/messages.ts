@@ -103,7 +103,7 @@ export function normalizeMaxTokens(value: number | undefined, provider: string, 
  *
  * ## 「未声明」与「不支持」必须区别对待
  *
- * 实机报障：ZCode 经网关调 `lobsterai/MiniMax-M3.1-Flash-Preview` 报
+ * 实机实测：ZCode 经网关调 `lobsterai/MiniMax-M3.1-Flash-Preview` 报
  * `provider "lobsterai" model "..." does not support reasoning effort "high"`。
  * 该模型没有 `thinkingConfig` ⇒ 适配器不声明 reasoning ⇒ `supported` 为空。
  * 初版在这里**原样透传**了 `high`，于是 DSH 侧校验拒绝，整轮请求失败。
@@ -142,7 +142,7 @@ export function normalizeMaxTokens(value: number | undefined, provider: string, 
  * ⚠️ `null` 与 `undefined` 必须分开：`toGenerateOptions` 以 `!== undefined`
  * 判定「调用方是否给了值」。若这里用 `undefined` 表示「不下发」，它会被当成
  * 「没给」而回退读 `body.reasoning_effort` —— 归一化的结论被原样抵消，
- * 于是报障原句又回来了。**这是本缺陷第二轮的复发形态**（首轮是原样透传，
+ * 于是实测原句又回来了。**这是本缺陷第二轮的复发形态**（首轮是原样透传，
  * 二轮是「修好了却被下游回退吃掉」）。
  */
 export function normalizeReasoningEffort(
@@ -351,7 +351,7 @@ async function convertMessage(
     if (typeof value.tool_call_id !== 'string' || value.tool_call_id.length === 0) {
       throw new OpenAiGatewayError('tool messages require tool_call_id')
     }
-    // ⚠️ 工具结果的 content **同样支持图片**（2026-10-04 修，真实报障）。
+    // ⚠️ 工具结果的 content **同样支持图片**（2026-10-04 修，实测）。
     // 早先这里走 `textFromContent`，而它对 `image_url` 一律抛错 ⇒
     // 「读图类工具」（Codex 的 `view_image`、DSH 的 `read_image`）的结果
     // 让整轮对话 400（用户看到「tool 消息的内容不能包含图片」）。

@@ -135,7 +135,7 @@ export interface ModelPromotionSchedule {
   /**
    * 上游**下发了** daily，但每一条都读不懂。
    *
-   * ⚠️ 这**不等于**「没有 daily」：没有 = 24 小时活动；读不懂 = 上游说了有时段而我们
+   * ⚠️ 这**不等于**「没有 daily」：没有 = 24 小时活动；读不懂 = 上游说了有时段而本插件
    * 不知道是几点。把后者当成「全天」会把一个夜间活动画成全天徽标 —— 那是本模块唯一
    * 会**夸大上游声明**的方向。带此标记的条目**永不**算生效。
    */
@@ -341,7 +341,7 @@ function parseDailyWindows(value: unknown): ModelPromotionWindow[] | undefined {
  * 缓存后同一时区只剩 formatToParts 本身的成本。
  *
  * ⚠️ **上限必须有**：zone 是**上游字符串**，无上限缓存等于让一个乱发的 feed
- * 把我们的内存当它的字典。超出上限就退回「现造一个不入缓存」—— 行为完全不变,
+ * 把本插件的内存当它的字典。超出上限就退回「现造一个不入缓存」—— 行为完全不变,
  * 只是不省时间；**绝不**因为缓存满而让判定失败（那会把性能优化变成新的失效方向）。
  */
 const MAX_ZONE_FORMATTERS = 16
@@ -874,7 +874,7 @@ export function qoderPromotionCandidate(
    * 不当成「上游说了一句空话」。也**不许**从 `discountFactor` 反推措辞
    * （那是替上游说话，本仓红线）。
    *
-   * ⚠️ 悬停里可能**同时**出现「上游原话」与「我们派生的时段」——这是**既有形态**，
+   * ⚠️ 悬停里可能**同时**出现「上游原话」与「本插件派生的时段」——这是**既有形态**，
    * 不是本次新增的缺陷：腾讯那条 `hover`（`Nov 16 – Dec 1: free daily usage.`）
    * 本来就与派生出来的 `活动至 12月1日` 说同一件事。`promotionTooltip` 的三段
    * 语义是「原话 · 期限 · 时段」，故意不互相消重（原话是自由散文，判据只能靠猜）。
@@ -1086,7 +1086,7 @@ export function traePromotionCandidate(
     if (start < 0 || end < 0 || end > 1440) continue
     // 空区间（含 start === end）与倒挂都不认。⚠️ 这比 `withinDailyWindows` **更严**：
     // core 那条判据支持跨零点，这里刻意不支持（真机的 `time_windows` 一律同日，
-    // 1440 就是终点；上游若给倒挂窗口，说明我们对它的编码理解错了，画出来只会说谎）。
+    // 1440 就是终点；上游若给倒挂窗口，说明本插件对它的编码理解错了，画出来只会说谎）。
     if (start >= end) continue
     const rawWeekdays = window.weekdays
     const days = rawWeekdays === undefined
@@ -1180,7 +1180,7 @@ export interface LobsteraiLimitedFreeInput {
  * ## 判据逐字来自官方客户端 asar
  *
  * - 文案：i18n `modelLimitedFreeBadge` = **「限时免费」/「Limited-time free」**
- *   （@48491027 中文表、@48724162 英文表）—— 不是我们编的措辞。
+ *   （@48491027 中文表、@48724162 英文表）—— 不是本插件编的措辞。
  * - 何时画：客户端条件是 `!model.presetId && model.limitedFreeActive`（@32509033）。
  *   本仓**只采纳后半个条件**：载荷里从未观测到 `presetId` 字段（`LobsteraiRemoteModel`
  *   也没有它），凭空加一条「`presetId` 非空就不画」的闸门等于**替上游发明判据**
@@ -1228,7 +1228,7 @@ export function lobsteraiLimitedFreeCandidate(
   const windowed = hasFrom && hasUntil
   // 单边窗口（只给一端）：**不认窗口、退回快照**，并留一条痕。
   // 为什么不并进下面的 `unusable`（那样会连快照一起屏蔽）：`limitedFreeActive` 是
-  // 上游对**此刻**的直接断言（服务端生成这份目录那一刻算出来的），比我们用半条窗口
+  // 上游对**此刻**的直接断言（服务端生成这份目录那一刻算出来的），比本插件用半条窗口
   // 推算更权威；单边窗口推不出「此刻」，只能信它。而并进 `unusable` 会把「上游说
   // 现在免费」也一起吞掉 —— 那是**少报**，与既有「limitedFree 声明 ≠ limitedFreeActive
   // 生效」的分层也冲突。红线方向是「不许夸大」，退回快照不会夸大（active 由服务端算）。
@@ -1319,7 +1319,7 @@ export interface RaccoonPromotionInput {
    *
    * ⚠️ `normalizeRemoteModel` 会把未知状态**收成 `normal`**（`raccoon.ts` 的
    * `RaccoonModelMeta['status']` 只有三态），对展示名无害；但对 chip 就是
-   * 「上游说在打折、我们画不出来、**全仓零日志**」—— 与 qoder 那次「黑名单 ⊃ 收缩目录」
+   * 「上游说在打折、本插件画不出来、**全仓零日志**」—— 与 qoder 那次「黑名单 ⊃ 收缩目录」
    * 同形。故把原文留在这里，由构造函数播一条**诊断**（chip 仍不画：读不懂的东西不画）。
    */
   readonly statusUnknown?: string | undefined
@@ -1335,7 +1335,7 @@ export interface RaccoonPromotionInput {
    * `billing_discounts` 键**存在但读不懂**（不是数组）。
    *
    * ⚠️ 与「空数组」必须分开（同 `daily: []` 那条判据）：空数组是「上游没办活动」，
-   * 类型漂移是「上游说了什么而我们读不出来」。
+   * 类型漂移是「上游说了什么而本插件读不出来」。
    */
   readonly discountsUnreadable?: true | undefined
 }
@@ -1439,7 +1439,7 @@ function pickRaccoonDiscount(
  *
  * ## 与「不替上游说话」的关系
  *
- * 文案**不是我们编的**：chip 两句与悬停两句都逐字取自官方 i18n 表，数字来自上游字段，
+ * 文案**不是本插件编的**：chip 两句与悬停两句都逐字取自官方 i18n 表，数字来自上游字段，
  * `{{original}}`/`{{effective}}` 的填充只是把上游自己的倍率塞进上游自己的句子。
  *
  * ## 时间：什么时候必须消失

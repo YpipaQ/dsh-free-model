@@ -33,7 +33,7 @@
  *
  * ⚠️ **数值是估值**（采信实测主流值 `contextWindow=200000`），远端可用时
  * **完全采信远端**的 `context_window_tokens` 与 `max_tokens`。旧的 `131072` /
- * `maxOutputTokens: 128000` 是 2026-08 的估值，已被实测推翻（见 `AGENTS.md`）。
+ * `maxOutputTokens: 128000` 是 2026-08 的估值，已被实测推翻（见 ）。
  */
 export interface TraeFallbackModel {
   id: string
@@ -142,7 +142,7 @@ export interface TraeProduct {
   /**
    * 是否启用 **Max 模式**（1M 上下文）。**默认开启**，显式设 `DSH_TRAE_MAX_MODE=0` 关闭。
    *
-   * 默认开的原因（用户要求）：上下文应当用**最大的那一档**。开启后只有远端
+   * 默认开的原因（要求）：上下文应当用**最大的那一档**。开启后只有远端
    * `display_config.max_mode === true` 的模型才会走 1M —— 未标记的模型即便
    * 开关为开也仍走常规 `dev`(200K)，见 `TraeAdapter.maxModeFor`，所以开启
    * 不会让任何模型失败。
@@ -151,7 +151,7 @@ export interface TraeProduct {
    * （远端按 `strategy=max` 单独计价）。需要省额度时设 `DSH_TRAE_MAX_MODE=0`。
    *
    * 与 `Trae2api-cn` 的 `TRAE_REMOTE_MAX_MODE` 同名（但那边默认 `0`，本插件
-   * 按用户要求改为默认开）。
+   * 按要求改为默认开）。
    */
   maxMode?: boolean
   /**
@@ -291,7 +291,7 @@ function isTruthyFlag(raw: string | undefined): boolean {
 }
 
 /**
- * 解析 `DSH_TRAE_MAX_MODE`；**默认开启**（用户要求「上下文用最大的那一档」）。
+ * 解析 `DSH_TRAE_MAX_MODE`；**默认开启**（要求「上下文用最大的那一档」）。
  *
  * 只有显式假值（`0` / `false` / `no` / `off`）才关闭 —— 与
  * `isTruthyFlag` 的「默认关」语义相反，故单列一个函数，不要混用。

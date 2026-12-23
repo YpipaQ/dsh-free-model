@@ -101,7 +101,7 @@ export const ZCODE_CLIENT_CONFIGS_URL = `${ZCODE_ORIGIN}/api/v1/client/configs`
  *
  * 插件原先发 `credential.app_version ?? 兜底值` —— 官方客户端 11-02 升级到 3.17.2
  * 后，**凭据里的 `app_version` 也变新** ⇒ 发「新版本 + 旧身份块」⇒ 跨代 ⇒
- * 报障者「从未成功过一次」。
+ * 实测者「从未成功过一次」。
  *
  * ⇒ 本值随身份块一起抬到 **`3.17.1`**（上游本机官方客户端实测 200）。
  *
@@ -124,7 +124,7 @@ export const ZCODE_INFERENCE_MIN_APP_VERSION = '3.17.1'
  *
  * 门槛**逐期漂移**：1024 期 `3.16.3`、1103 期 `3.17.1`、
  * **1120 期（ZCODE WEEKEND BUILD，5 亿 token）抬到 `3.18.2`**。
- * 报障「周末 5 亿又领不了」的根因就是常量停在上一期。
+ * 实测「周末 5 亿又领不了」的根因就是常量停在上一期。
  *
  * 上游用 4 个真实账号只读实测（仅 `GET` 预览、零领取零 captcha）：
  * `3.14.3…3.18.1` 全部 `deliveries` 空；**`3.18.2` 起**拿到
@@ -251,7 +251,7 @@ export interface ZcodeBalanceBucket {
   /**
    * ★ **计量单位** —— 上游明确下发，实测为 `"token"`。
    *
-   * ⚠ **真实缺陷**（现场反馈）：「智谱 plan 给的不是积分是 tokens，
+   * ⚠ **真实缺陷**（实测）：「智谱 plan 给的不是积分是 tokens，
    * 应该显示 `Token: xx.yyM` 这种格式」。
    *
    * 上游 `billing/balance` 的桶里有两个字段直接说明单位：
@@ -260,7 +260,7 @@ export interface ZcodeBalanceBucket {
    *   "total_units": 100000000, "used_units": 5460725,
    *   "remaining_units": 94539275 }
    * ```
-   * 此前我们把它当泛化的「积分」渲染，于是界面显示 `94539275`（无单位、
+   * 此前本插件把它当泛化的「积分」渲染，于是界面显示 `94539275`（无单位、
    * 且量级看起来像积分），而正确形态是 **`94.54M` tokens**。
    */
   unitType?: string
@@ -778,7 +778,7 @@ export async function fetchZcodeCaptchaConfig(
  *
  * ## ⚠ 为什么要真拉，不能照抄兜底表
  *
- * **真实缺陷**（现场反馈）：模型配置页里上下文窗口显示 **1,000,000**、
+ * **真实缺陷**（实测）：模型配置页里上下文窗口显示 **1,000,000**、
  * 最大输出 **128,000**，而思考档位选择器**根本没出现** —— 尽管 ZCode IDE
  * 里可以设置。
  *
@@ -801,7 +801,7 @@ export async function fetchZcodeCaptchaConfig(
  * ```
  *
  * ⚠ `reasoning.levels` 的**键序**就是官方展示顺序（实测 low → max → high
- * 的插入序，但客户端按 `low/high/max` 渲染 —— 故我们**显式排序**为
+ * 的插入序，但客户端按 `low/high/max` 渲染 —— 故本插件**显式排序**为
  * `low → high → max`，与 IDE 截图一致；未知档位排在后面保持原序）。
  *
  * 失败返回 `undefined`，由调用方回退兜底表（**不让目录拉取失败让 provider 不可用**）。

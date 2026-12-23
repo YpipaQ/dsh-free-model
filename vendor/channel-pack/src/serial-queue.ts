@@ -18,7 +18,7 @@
  *
  * 也就是说：**官方每请求产一个 captcha，但严格串行**——同一刻只有一个在产。
  *
- * ## 我们缺它的后果（实测证据）
+ * ## 本插件缺它的后果（实测证据）
  *
  * `session-eced01ed` 里额度耗尽后连续 12 次失败、每次重试都重新 mint 一个
  * captcha（6 请求 × 2 turn）。而 DSH 会并发发请求（主回复 + 标题生成 + 压缩），
@@ -62,7 +62,7 @@ export interface SerialQueueOptions {
  *
  * ⚠ **失败也必须放行下一个**：`run()` 的 `finally` 无条件释放尾巴。
  * 少了它，一个失败的任务会把整条队列**永久焊死** —— 这与本仓库
- * captcha 侧那次 `pageBusy` 死锁（`AGENTS.md` 记过）是同一类缺陷。
+ * captcha 侧那次 `pageBusy` 死锁是同一类缺陷。
  */
 export class SerialQueue {
   private readonly enabled: boolean

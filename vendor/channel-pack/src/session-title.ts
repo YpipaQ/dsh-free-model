@@ -195,7 +195,7 @@ export function planSessionTitleThinking(input: {
     thinkingOff: false,
     // ⚠️ 抬预算前先确认原值是**正安全整数**：`Math.max(NaN, 512)` 仍是 `NaN`，
     // 而 `NaN` 经 `JSON.stringify` 会变成 `null` 发给上游（DSH 只校验
-    // `defaultMaxTokens`，**不校验** `options.maxTokens`，故这道防线在我们这侧）。
+    // `defaultMaxTokens`，**不校验** `options.maxTokens`，故这道防线在本插件这侧）。
     // 非安全整数的原值原样返回（不编造、也不放大），与「未知不编造」一致。
     maxTokens: input.maxTokens !== undefined
       && Number.isSafeInteger(input.maxTokens)

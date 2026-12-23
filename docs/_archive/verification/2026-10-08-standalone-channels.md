@@ -64,7 +64,7 @@ EAC 覆盖原 GitHub prepare/poll/ACK、签名、独立用户 token、模型清�
 
 ## 登录失败反馈的定位与修正
 
-用户反馈 WorkBuddy 国内/国际版缺少 `state`、Cline 设备授权缺少字段、
+实测 WorkBuddy 国内/国际版缺少 `state`、Cline 设备授权缺少字段、
 MiniMax 设备码响应无法解析。核对 18888 的实际监听进程，确认仍为
 `.verify/channels-preview.mjs`。该进程装载测试 preload，将外部 HTTPS 请求
 全部重定向到本机替身；替身对这些授权路径返回通用对象，产生反馈中的字段错误。

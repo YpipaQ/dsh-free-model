@@ -12,7 +12,7 @@
 | --- | --- |
 | `index.js` | `722fd6569f9d010d27c09d3b2a0ce9a72a24685c7a48544dfe786a1d0447f307` |
 | `client.js` | `e74f1985665c6eed9c1ceeb730e4d00777d7d57dd1a5086b3e6d9d378c1922c2` |
-| `vendor/channel-pack/pack.js` | `1c79973969170280602d6ff42901fb3e046ad8100150e1da4a75bc65f87dd891` |
+| `vendor/channel-pack/pack.js` | `b7260b11c4989f59ad933ce0aba24c2f70b4674e89b81a673da50f5f81cfd34c` |
 
 ⚠️ `pack.js` 的指纹随每次「刷新模型数据 / 移植上游修复」而变（它是构建产物）。
 上面的值对应**3.2.0（2026-11-16：目录刷新改为每日一次 + 账号变更即时）之后**的版本；
@@ -45,7 +45,7 @@
 
 ## 二、仅有的外部（非厂商）调用
 
-| 主机 | 用途 | 是否带凭据 | 在我们这份里的状态 |
+| 主机 | 用途 | 是否带凭据 | 在本插件这份里的状态 |
 | --- | --- | --- | --- |
 | `https://models.dev/api.json` | Cline 车道取**模型能力元数据**（上下文/推理档位） | 否（只有 `Accept: application/json`） | 有效（Cline 在用） |
 | `http://ip-api.com/json/?fields=…` | **明文 HTTP**，查出口 IP，仅供 OpenCode 车道的「测试代理」按钮 | 否 | 车道已禁用（`disableOpencode`），不会触发 |
