@@ -44001,7 +44001,7 @@ function traeOAuthHeaders(product) {
   };
 }
 function parseTraeExchangeResponse(data) {
-  const result = data.Result ?? data.result;
+  const result = data.Result ?? data.result ?? data;
   if (typeof result !== "object" || result === null) return void 0;
   const r = result;
   const accessToken = readStringField3(r, "Token") || readStringField3(r, "token") || readStringField3(r, "accessToken");
@@ -44337,7 +44337,8 @@ function parseTraeConfigEntry(entry, channel) {
 function parseTraeBatchModelList(body, channelPriority = TRAE_CHANNELS) {
   if (typeof body !== "object" || body === null) return [];
   const record = body;
-  const groups = record.function_configs ?? record.FunctionConfigs;
+  const data = typeof record.data === "object" && record.data !== null && !Array.isArray(record.data) ? record.data : void 0;
+  const groups = record.function_configs ?? record.FunctionConfigs ?? data?.function_configs ?? data?.FunctionConfigs;
   if (!Array.isArray(groups)) return [];
   const rankOf = (channel) => channelPriority.indexOf(channel);
   const byId = /* @__PURE__ */ new Map();
@@ -45746,7 +45747,15 @@ var TraeAdapter = class extends LlmAdapter5 {
     }
     const body = JSON.stringify(bodyObj);
     let response = await this.send(credential, body, options, rawChannel);
-    if (!response.ok && (response.status === 401 || response.status === 403)) {
+    let firstErrorText;
+    if (!response.ok && response.status === 403) {
+      firstErrorText = await response.text().catch(() => "");
+    }
+    const firstKind = firstErrorText === void 0 ? void 0 : classifyTraeError(response.status, firstErrorText);
+    if (!response.ok && (response.status === 401 || response.status === 403 && firstKind !== "hard-plan" && firstKind !== "quota-exceeded" && firstKind !== "identity")) {
+      if (firstErrorText === void 0) await response.text().catch(() => {
+      });
+      firstErrorText = void 0;
       await this.options.refresh();
       const refreshed = await this.options.resolveCredential(options.model);
       if (refreshed === void 0 || refreshed.access_token.length === 0) {
@@ -45783,7 +45792,8 @@ var TraeAdapter = class extends LlmAdapter5 {
     const emptyRetried = /* @__PURE__ */ new Set();
     for (; ; ) {
       if (!response.ok) {
-        const text = await response.text().catch(() => "");
+        const text = firstErrorText ?? await response.text().catch(() => "");
+        firstErrorText = void 0;
         const status = response.status;
         let kind = classifyTraeError(status, text);
         if (isTraePlanLimitBody(text)) kind = "hard-plan";
@@ -46408,7 +46418,7 @@ function ownAccountPool(ctx) {
 var SERVICE_NAMESPACE = NAMESPACE;
 
 // vendor/channel-pack/src/trae-credits.ts
-function classifyTraeCheckinError(httpStatus, code) {
+function classifyTraeCheckinError(httpStatus, code, message2 = "") {
   if (httpStatus === 200 && code === 1005) {
     return { type: "PlanLimit", cooldownSecs: 43200 };
   }
@@ -46424,6 +46434,9 @@ function classifyTraeCheckinError(httpStatus, code) {
   if (httpStatus >= 500 && httpStatus < 600) {
     return { type: "Server", cooldownSecs: 600 };
   }
+  if (httpStatus >= 200 && (code === 1001 || message2.toLowerCase().includes(TRAE_CHECKIN_AUTH_MARKER))) {
+    return { type: "Identity", cooldownSecs: 60 };
+  }
   if (httpStatus >= 400 && httpStatus < 500) {
     return { type: "Client", cooldownSecs: 600 };
   }
@@ -46432,6 +46445,7 @@ function classifyTraeCheckinError(httpStatus, code) {
   }
   return { type: "Unknown", cooldownSecs: 0 };
 }
+var TRAE_CHECKIN_AUTH_MARKER = "not able to authenticate you";
 function readNumber(source, key) {
   const value = source[key];
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
@@ -46557,7 +46571,7 @@ async function claimTraeDailyCheckin(credential, product, fetcher = fetch, gener
       isStreakDay: false
     };
   }
-  const { type, cooldownSecs } = classifyTraeCheckinError(response.httpStatus, code);
+  const { type, cooldownSecs } = classifyTraeCheckinError(response.httpStatus, code, msg);
   return {
     kind: "failed",
     code,
@@ -79789,6 +79803,7 @@ export {
   buildZcodeSystemBlocks,
   canonicalReasoningEffortFor,
   channelProxyBypassed,
+  classifyTraeCheckinError,
   classifyTraeError,
   classifyTraeStreamCode,
   codeartsContextWindow,
@@ -79829,6 +79844,7 @@ export {
   parseCredentialJson,
   parseDoubaoCredential,
   parseTraeBatchModelList,
+  parseTraeExchangeResponse,
   parseTraeSSELine,
   parseWindowsProxy,
   persistCredentialSafely,

@@ -107,6 +107,9 @@ export { streamErrorCode, isTraePlanLimitBody, isStreamPayloadTooLargeError } fr
 // ⚠️ **仅供离线套件**：SOLO `token_usage` → DSH `TokenUsage` 的归一（含缓存互斥减法）。
 // 缺陷本体现在表现为 `cacheReadTokens` 恒缺席 ⇒ DSH 把它归一成 0 ⇒ 界面「命中 0%」。
 export { traeUsageFromTokenUsage } from './trae.js'
+// ⚠️ **仅供离线套件**：TRAE 续期响应解析（裸结果/信封兼容）。
+export { parseTraeExchangeResponse } from './trae.js'
+export { classifyTraeCheckinError } from './trae-credits.js'
 // ⚠️ **仅供离线套件**：TRAE 错误分类（配额文案判定）。
 export { classifyTraeError, shouldRotateTraeAccount } from './trae-errors.js'
 // ⚠️ **仅供离线套件**：思考档位翻译（含 doubao 数字 id → 规范名）。

@@ -1396,7 +1396,20 @@ export class TraeAdapter extends LlmAdapter {
 
     // 4. 发送请求（401/403 时刷新一次凭据后重试）
     let response = await this.send(credential, body, options, rawChannel)
-    if (!response.ok && (response.status === 401 || response.status === 403)) {
+    /**
+     * 403 不一定是「凭据过期」：它也可能是业务拒绝（`hard-plan` / `quota-exceeded`
+     * / `identity`）。先读响应体判类别 —— 这些类别刷新凭据没有意义（会白烧一次
+     * 续期），应交给下面的统一重试/换号循环处理。
+     */
+    let firstErrorText: string | undefined
+    if (!response.ok && response.status === 403) {
+      firstErrorText = await response.text().catch(() => '')
+    }
+    const firstKind = firstErrorText === undefined ? undefined : classifyTraeError(response.status, firstErrorText)
+    if (!response.ok && (response.status === 401 || (response.status === 403
+      && firstKind !== 'hard-plan' && firstKind !== 'quota-exceeded' && firstKind !== 'identity'))) {
+      if (firstErrorText === undefined) await response.text().catch(() => {})
+      firstErrorText = undefined
       await this.options.refresh()
       // 与主路径一致：按本模型选号（跳过正在限流的账号）。
       const refreshed = await this.options.resolveCredential(options.model)
@@ -1453,7 +1466,8 @@ export class TraeAdapter extends LlmAdapter {
     const emptyRetried = new Set<string>()
     for (;;) {
       if (!response.ok) {
-        const text = await response.text().catch(() => '')
+        const text = firstErrorText ?? await response.text().catch(() => '')
+        firstErrorText = undefined
         const status = response.status
         let kind = classifyTraeError(status, text)
         // HTTP 错误响应里的**结构化 1005** 直接识别为 hard-plan（见函数注释）。

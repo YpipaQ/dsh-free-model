@@ -55,7 +55,7 @@ import type { CheckinStatus, ClaimOutcome, CreditBalance, CreditPackage } from '
  * 签到错误分类，每类对应不同冷却策略。
  */
 export interface TraeCheckinError {
-  type: string     // PlanLimit | SoftRate | SessionDead | NotFound | Server | Client | BusinessError | Unknown
+  type: string     // PlanLimit | SoftRate | SessionDead | Identity | NotFound | Server | Client | BusinessError | Unknown
   cooldownSecs: number // -1=永久, 0=不冷却, >0=冷却秒数
 }
 
@@ -75,6 +75,7 @@ export interface TraeCheckinError {
 export function classifyTraeCheckinError(
   httpStatus: number,
   code: number | undefined,
+  message = '',
 ): TraeCheckinError {
   if (httpStatus === 200 && code === 1005) {
     return { type: 'PlanLimit', cooldownSecs: 43_200 }
@@ -91,6 +92,15 @@ export function classifyTraeCheckinError(
   if (httpStatus >= 500 && httpStatus < 600) {
     return { type: 'Server', cooldownSecs: 600 }
   }
+  /**
+   * 只对服务端响应分类。网络异常与显式 HTTP 限流/会话/服务故障各有恢复策略。
+   *
+   * 签到接口被上游**认证拒绝**（`code=1001` 或原文 `not able to authenticate you`）
+   * ⇒ `Identity`：账号没被拒绝到要重登，但该签到请求确实失败。
+   */
+  if (httpStatus >= 200 && (code === 1001 || message.toLowerCase().includes(TRAE_CHECKIN_AUTH_MARKER))) {
+    return { type: 'Identity', cooldownSecs: 60 }
+  }
   if (httpStatus >= 400 && httpStatus < 500) {
     return { type: 'Client', cooldownSecs: 600 }
   }
@@ -106,6 +116,8 @@ export function classifyTraeCheckinError(
  * 保留此常量作为公开引用（供测试与 RPC 使用）。
  */
 export const TRAE_CHECKIN_BUSY_CODE = 9074
+/** 账号在签到接口被上游认证拒绝时返回的原文（issue #1328）。 */
+const TRAE_CHECKIN_AUTH_MARKER = 'not able to authenticate you'
 
 // ── JSON 安全读取 ──
 
@@ -319,7 +331,7 @@ export async function claimTraeDailyCheckin(
     }
   }
 
-  const { type, cooldownSecs } = classifyTraeCheckinError(response.httpStatus, code)
+  const { type, cooldownSecs } = classifyTraeCheckinError(response.httpStatus, code, msg)
   return {
     kind: 'failed',
     code,

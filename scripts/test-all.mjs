@@ -145,6 +145,8 @@ const suites = [
   ['channel-trae-quota-classify', 'channel-trae-quota-classify-test.mjs', []],
   // TRAE 模型能力合并（Dev 窗口取大）+ 全号限流不误报 MISSING_CREDENTIAL。
   ['channel-trae-model-merge', 'channel-trae-model-merge-test.mjs', []],
+  // TRAE 兼容性（裸结果/data 信封）+ 签到认证拒绝 Identity + 403 业务拒绝不误刷新。
+  ['channel-trae-compat', 'channel-trae-compat-test.mjs', []],
   // ZCode：system 数组恒 3 块（第 4 块 ⇒ 405+3012），调用方 system 走 messages。
   ['channel-zcode-system-blocks', 'channel-zcode-system-blocks-test.mjs', []],
   // ZCode 405 恒不可重试（归 SERVER 会让 harness 白重试 5 轮并累积账号冷却惩罚）。
