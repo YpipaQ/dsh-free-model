@@ -90,6 +90,14 @@ export const TRAE_CALLBACK_PATH = '/authorize'
 
 /** 控制面请求超时（毫秒）；对话流式请求不适用。 */
 export const TRAE_REQUEST_TIMEOUT_MS = 30_000
+/**
+ * 签到/积分请求体的 `req_source`。
+ *
+ * 官方客户端按产品形态取 `2`（SOLO / Lite）或 `1`（IDE）。插件是 SOLO 身份
+ * （`clientId` 用 SOLO stable、`auth_from: 'solo'`、默认 `function: 'solo_work_lite'`），
+ * 因此取 `2` —— 与既有积分余额请求体的 `req_source: 2` 一致。
+ */
+export const TRAE_REQ_SOURCE = 2
 /** 登录流程总超时（毫秒，对齐 Go 端 login timeout）。 */
 export const TRAE_LOGIN_TIMEOUT_MS = 10 * 60 * 1000
 
@@ -392,33 +400,23 @@ export function traeCheckinHeaders(
   product: TraeProduct,
   userId: string,
 ): Record<string, string> {
-  const deviceId = deriveDeviceId15(userId)
-  const marketUserId = deriveMarketUserId(userId)
-  const sessionId = deriveSessionId(userId)
-  const traceId = `00-${randomHex(16)}-01`
-  const requestId = uuidV4()
+  /**
+   * 对齐官方 TRAE CN 客户端 `_requestCheckinCredits` 的请求头（issue #1342）：
+   * `Content-Type` + `Authorization` + 5 个设备头
+   * （`x-device-id` / `x-device-brand` / `x-device-type` / `x-os-version` / `x-app-version`）。
+   *
+   * ⚠️ 此前发的是约 21 个「完整客户端头」（`X-Market-Client-Id` /
+   * `X-Lscbd-Aid` / `X-Tt-Trace-Id` / `Vscode-Sessionid` …），其中多个在真实
+   * 客户端**不存在** —— 官方签到路径只带上面这几个。
+   */
   return {
     'Content-Type': 'application/json',
-    Accept: '*/*',
-    'Accept-Encoding': 'gzip, deflate',
-    'Accept-Language': 'zh-CN',
-    'User-Agent': 'VSCode 1.107.1 (TRAE SOLO CN)',
     Authorization: `Cloud-IDE-JWT ${credential.access_token}`,
-    'X-Market-Client-Id': 'VSCode 1.107.1',
-    'X-Market-User-Id': marketUserId,
-    'X-User-Region': 'CN',
-    'X-Device-Id': deviceId,
-    'X-Lgw-Req-Sdk-Type': '3',
-    'Package-Type': 'stable_cn',
-    'X-Lscbd-Aid': '787976',
-    'X-Lscbd-Platform': 'windows',
-    'App-Version': product.ideVersion,
-    'X-Tt-Trace-Id': traceId,
-    'Vscode-Sessionid': sessionId,
-    'X-Request-Id': requestId,
-    'Sec-Fetch-Dest': 'empty',
-    'Sec-Fetch-Mode': 'no-cors',
-    'Sec-Fetch-Site': 'none',
+    'X-Device-Id': deriveDeviceId15(userId),
+    'X-App-Version': product.ideVersion,
+    'X-Device-Brand': product.deviceBrand,
+    'X-Device-Type': product.deviceType,
+    'X-OS-Version': product.osVersion,
   }
 }
 

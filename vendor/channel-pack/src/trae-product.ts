@@ -78,6 +78,10 @@ export interface TraeProduct {
   deviceBrand: string
   /** 操作系统版本（请求头 X-OS-Version）。 */
   osVersion: string
+  /** CPU 厂商（请求头 X-Device-Cpu）；官方客户端取 CPU model 归一化值。 */
+  deviceCpu: string
+  /** 设备类型（请求头 X-Device-Type / 签到的 x-device-type）：windows / macos / linux。 */
+  deviceType: string
   /**
    * **默认**对话通道（`function`），模型未标明所属通道时使用。
    *
@@ -326,6 +330,8 @@ export const TRAE: TraeProduct = {
   ideVersionCode: '20260811',
   deviceBrand: 'Apple',
   osVersion: 'macOS 15.7.4',
+  deviceCpu: 'Apple',
+  deviceType: 'macos',
   function: 'solo_work_lite',
   channels: TRAE_CHANNELS,
   fallbackMaxOutputTokens: 32_000,

@@ -139,6 +139,8 @@ const suites = [
   ['channel-doubao-effort-name', 'channel-doubao-effort-name-test.mjs', []],
   // TRAE 1214 仅返回思考：不得当正常 stop（专属错误码 TRAE_REASONING_ONLY）。
   ['channel-trae-reasoning-only', 'channel-trae-reasoning-only-test.mjs', []],
+  // TRAE 签到头对齐官方客户端 + req_source（issue #1342）。
+  ['channel-trae-checkin-headers', 'channel-trae-checkin-headers-test.mjs', []],
   // ZCode：system 数组恒 3 块（第 4 块 ⇒ 405+3012），调用方 system 走 messages。
   ['channel-zcode-system-blocks', 'channel-zcode-system-blocks-test.mjs', []],
   // ZCode 405 恒不可重试（归 SERVER 会让 harness 白重试 5 轮并累积账号冷却惩罚）。

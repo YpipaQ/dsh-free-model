@@ -1103,7 +1103,7 @@ export function apply(ctx: Context, config: { disableOpencode?: boolean; outlet?
       try { return JSON.parse(resolved.value) as TraeCredential } catch { return undefined }
     },
     catalog: async (credential: TraeCredential) => trae.fetchAccountModels(credential),
-    payIdentity: async (credential: TraeCredential) => fetchTraePayIdentity(credential),
+    payIdentity: async (credential: TraeCredential) => fetchTraePayIdentity(credential, TRAE),
   })
   const traeAdapter = registerTraeLlm(ctx, {
     modelAccess: traeModelAccess,

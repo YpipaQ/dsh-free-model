@@ -43846,6 +43846,8 @@ var TRAE = {
   ideVersionCode: "20260811",
   deviceBrand: "Apple",
   osVersion: "macOS 15.7.4",
+  deviceCpu: "Apple",
+  deviceType: "macos",
   function: "solo_work_lite",
   channels: TRAE_CHANNELS,
   fallbackMaxOutputTokens: 32e3,
@@ -43872,6 +43874,7 @@ var TRAE_UG_ACTIVITY_INFO_PATH = "/trae/api/v2/ug/activity/info";
 var TRAE_UG_ACTIVITY_ACTION_PATH = "/trae/api/v2/ug/activity/action";
 var TRAE_ENT_USAGE_PATH = "/trae/api/v2/pay/ide_user_ent_usage";
 var TRAE_REQUEST_TIMEOUT_MS = 3e4;
+var TRAE_REQ_SOURCE = 2;
 var TRAE_LOGIN_TIMEOUT_MS = 10 * 60 * 1e3;
 function traeCredentialExpiresAtMs(credential) {
   const raw = credential.expires_at;
@@ -43952,48 +43955,18 @@ function traeRawChatHeaders(credential, product, channel, machineIdGeneration = 
   };
 }
 function traeCheckinHeaders(credential, product, userId) {
-  const deviceId = deriveDeviceId15(userId);
-  const marketUserId = deriveMarketUserId(userId);
-  const sessionId = deriveSessionId(userId);
-  const traceId = `00-${randomHex(16)}-01`;
-  const requestId = uuidV4();
   return {
     "Content-Type": "application/json",
-    Accept: "*/*",
-    "Accept-Encoding": "gzip, deflate",
-    "Accept-Language": "zh-CN",
-    "User-Agent": "VSCode 1.107.1 (TRAE SOLO CN)",
     Authorization: `Cloud-IDE-JWT ${credential.access_token}`,
-    "X-Market-Client-Id": "VSCode 1.107.1",
-    "X-Market-User-Id": marketUserId,
-    "X-User-Region": "CN",
-    "X-Device-Id": deviceId,
-    "X-Lgw-Req-Sdk-Type": "3",
-    "Package-Type": "stable_cn",
-    "X-Lscbd-Aid": "787976",
-    "X-Lscbd-Platform": "windows",
-    "App-Version": product.ideVersion,
-    "X-Tt-Trace-Id": traceId,
-    "Vscode-Sessionid": sessionId,
-    "X-Request-Id": requestId,
-    "Sec-Fetch-Dest": "empty",
-    "Sec-Fetch-Mode": "no-cors",
-    "Sec-Fetch-Site": "none"
+    "X-Device-Id": deriveDeviceId15(userId),
+    "X-App-Version": product.ideVersion,
+    "X-Device-Brand": product.deviceBrand,
+    "X-Device-Type": product.deviceType,
+    "X-OS-Version": product.osVersion
   };
 }
 function deriveDeviceId15(userId) {
   return seededDigits(15, userId, "devid");
-}
-function deriveMarketUserId(userId) {
-  const bs = seededStream(userId, "market", 16);
-  bs[6] = bs[6] & 15 | 64;
-  bs[8] = bs[8] & 63 | 128;
-  const hex = bs.map((b) => b.toString(16).padStart(2, "0")).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
-}
-function deriveSessionId(userId) {
-  const bytes = seededStream(userId, "sess", 32);
-  return bytes.map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 function seededStream(seed, salt, nbytes) {
   const prefix = `${salt}:${seed}`;
@@ -44019,17 +43992,6 @@ function seededStream(seed, salt, nbytes) {
 function seededDigits(n, seed, salt) {
   const bs = seededStream(seed, salt, n);
   return bs.map((b) => (b % 10).toString()).join("");
-}
-function uuidV4() {
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-    const r = Math.random() * 16 | 0;
-    return (c === "x" ? r : r & 3 | 8).toString(16);
-  });
-}
-function randomHex(n) {
-  const buf = new Uint8Array(Math.ceil(n / 2));
-  crypto.getRandomValues(buf);
-  return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("").slice(0, n);
 }
 function traeOAuthHeaders(product) {
   return {
@@ -46464,7 +46426,7 @@ function readClaimCode(body) {
   if (typeof raw === "string" && /^-?\d+$/.test(raw.trim())) return Number(raw.trim());
   return raw === void 0 ? 0 : -1;
 }
-async function postJson(path4, credential, body, fetcher, userId, timeoutMs = TRAE_REQUEST_TIMEOUT_MS) {
+async function postJson(path4, credential, product, body, fetcher, userId, timeoutMs = TRAE_REQUEST_TIMEOUT_MS) {
   const uid = userId ?? credential.uid;
   if (uid.length === 0) {
     return { ok: false, message: "\u7F3A\u5C11 user_id\uFF0C\u65E0\u6CD5\u6784\u9020\u8BBE\u5907\u8EAB\u4EFD", httpStatus: 0 };
@@ -46472,7 +46434,7 @@ async function postJson(path4, credential, body, fetcher, userId, timeoutMs = TR
   try {
     const response = await fetcher(`https://api.trae.cn${path4}`, {
       method: "POST",
-      headers: traeCheckinHeaders(credential, {}, uid),
+      headers: traeCheckinHeaders(credential, product, uid),
       body,
       signal: AbortSignal.timeout(timeoutMs)
     });
@@ -46496,8 +46458,15 @@ async function postJson(path4, credential, body, fetcher, userId, timeoutMs = TR
     return { ok: false, message: error instanceof Error ? error.message : String(error), httpStatus: 0 };
   }
 }
-async function fetchTraeCheckinStatus(credential, _product, fetcher = fetch) {
-  const result = await postJson(TRAE_CHECKIN_STATUS_PATH, credential, "{}", fetcher, credential.uid);
+async function fetchTraeCheckinStatus(credential, product, fetcher = fetch) {
+  const result = await postJson(
+    TRAE_CHECKIN_STATUS_PATH,
+    credential,
+    product,
+    JSON.stringify({ req_source: TRAE_REQ_SOURCE }),
+    fetcher,
+    credential.uid
+  );
   if (!result.ok) return null;
   const body = result.body;
   const code = readClaimCode(body);
@@ -46516,8 +46485,8 @@ async function fetchTraeCheckinStatus(credential, _product, fetcher = fetch) {
     endTime: ""
   };
 }
-async function fetchTraePayIdentity(credential, fetcher = fetch) {
-  const result = await postJson("/trae/api/v1/pay/ide_user_pay_status", credential, "{}", fetcher, credential.uid, 5e3);
+async function fetchTraePayIdentity(credential, product, fetcher = fetch) {
+  const result = await postJson("/trae/api/v1/pay/ide_user_pay_status", credential, product, "{}", fetcher, credential.uid, 5e3);
   if (!result.ok) return void 0;
   if (result.body.code !== void 0 && result.body.code !== 0) return void 0;
   const identity = result.body.user_pay_identity;
@@ -46528,7 +46497,7 @@ async function claimTraeDailyCheckin(credential, product, fetcher = fetch, gener
   const doClaim = async () => {
     let lastError = { ok: false, httpStatus: 0, message: "", code: 0 };
     for (let attempt = 0; attempt <= Math.max(0, retryCount); attempt++) {
-      const result = await postJson(TRAE_CHECKIN_CLAIM_PATH, credential, "{}", fetcher, uid);
+      const result = await postJson(TRAE_CHECKIN_CLAIM_PATH, credential, product, JSON.stringify({ req_source: TRAE_REQ_SOURCE }), fetcher, uid);
       if (result.ok) {
         const c = readClaimCode(result.body);
         return { ok: true, body: result.body, httpStatus: result.httpStatus, message: "", code: c };
@@ -46577,11 +46546,12 @@ async function claimTraeDailyCheckin(credential, product, fetcher = fetch, gener
     cooldownSecs
   };
 }
-async function fetchTraeCreditBalance(credential, _product, fetcher = fetch) {
+async function fetchTraeCreditBalance(credential, product, fetcher = fetch) {
   const result = await postJson(
     TRAE_ENT_USAGE_PATH,
     credential,
-    JSON.stringify({ require_usage: true, req_source: 2 }),
+    product,
+    JSON.stringify({ require_usage: true, req_source: TRAE_REQ_SOURCE }),
     fetcher,
     credential.uid
   );
@@ -65153,7 +65123,7 @@ function deriveProjectId(identity, generation) {
   const inner = createHash6("sha256").update(`${identity} ${generation}`).digest("hex");
   return createHash6("sha1").update(`git-remote:opencode/${inner}`).digest("hex");
 }
-function deriveSessionId2() {
+function deriveSessionId() {
   const time = Buffer.alloc(6);
   let now = BigInt(Date.now());
   for (let i = 0; i < 6; i++) {
@@ -78249,10 +78219,10 @@ function classifyOpencodeFailure(error) {
 var sessionIds = /* @__PURE__ */ new WeakMap();
 function sessionIdOf(options) {
   const key = options.messages;
-  if (typeof key !== "object" || key === null) return deriveSessionId2();
+  if (typeof key !== "object" || key === null) return deriveSessionId();
   const existing = sessionIds.get(key);
   if (existing !== void 0) return existing;
-  const created = deriveSessionId2();
+  const created = deriveSessionId();
   sessionIds.set(key, created);
   return created;
 }
@@ -78880,7 +78850,7 @@ function apply(ctx, config = {}) {
       }
     },
     catalog: async (credential) => trae.fetchAccountModels(credential),
-    payIdentity: async (credential) => fetchTraePayIdentity(credential)
+    payIdentity: async (credential) => fetchTraePayIdentity(credential, TRAE)
   });
   const traeAdapter = registerTraeLlm(ctx, {
     modelAccess: traeModelAccess,

@@ -40,6 +40,7 @@
 import {
   TRAE_CHECKIN_CLAIM_PATH,
   TRAE_CHECKIN_STATUS_PATH,
+  TRAE_REQ_SOURCE,
   TRAE_ENT_USAGE_PATH,
   TRAE_REQUEST_TIMEOUT_MS,
   traeCheckinHeaders,
@@ -142,6 +143,7 @@ function readClaimCode(body: Record<string, unknown>): number {
 async function postJson(
   path: string,
   credential: TraeCredential,
+  product: TraeProduct,
   body: string,
   fetcher: typeof fetch,
   userId: string | undefined,
@@ -154,7 +156,7 @@ async function postJson(
   try {
     const response = await fetcher(`https://api.trae.cn${path}`, {
       method: 'POST',
-      headers: traeCheckinHeaders(credential, {} as never, uid) as Record<string, string>,
+      headers: traeCheckinHeaders(credential, product, uid),
       body,
       signal: AbortSignal.timeout(timeoutMs),
     })
@@ -186,10 +188,13 @@ async function postJson(
  */
 export async function fetchTraeCheckinStatus(
   credential: TraeCredential,
-  _product: TraeProduct,
+  product: TraeProduct,
   fetcher: typeof fetch = fetch,
 ): Promise<CheckinStatus | null> {
-  const result = await postJson(TRAE_CHECKIN_STATUS_PATH, credential, '{}', fetcher, credential.uid)
+  const result = await postJson(
+    TRAE_CHECKIN_STATUS_PATH, credential, product,
+    JSON.stringify({ req_source: TRAE_REQ_SOURCE }), fetcher, credential.uid,
+  )
   if (!result.ok) return null
   const body = result.body
   const code = readClaimCode(body)
@@ -232,9 +237,10 @@ export async function fetchTraeCheckinStatus(
  */
 export async function fetchTraePayIdentity(
   credential: TraeCredential,
+  product: TraeProduct,
   fetcher: typeof fetch = fetch,
 ): Promise<number | undefined> {
-  const result = await postJson('/trae/api/v1/pay/ide_user_pay_status', credential, '{}', fetcher, credential.uid, 5_000)
+  const result = await postJson('/trae/api/v1/pay/ide_user_pay_status', credential, product, '{}', fetcher, credential.uid, 5_000)
   if (!result.ok) return undefined
   if (result.body.code !== undefined && result.body.code !== 0) return undefined
   const identity = result.body.user_pay_identity
@@ -255,7 +261,7 @@ export async function claimTraeDailyCheckin(
   const doClaim = async (): Promise<{ ok: boolean; body?: Record<string, unknown>; httpStatus: number; message: string; code: number }> => {
     let lastError = { ok: false, httpStatus: 0, message: '', code: 0 }
     for (let attempt = 0; attempt <= Math.max(0, retryCount); attempt++) {
-      const result = await postJson(TRAE_CHECKIN_CLAIM_PATH, credential, '{}', fetcher, uid)
+      const result = await postJson(TRAE_CHECKIN_CLAIM_PATH, credential, product, JSON.stringify({ req_source: TRAE_REQ_SOURCE }), fetcher, uid)
       if (result.ok) {
         const c = readClaimCode(result.body)
         return { ok: true, body: result.body, httpStatus: result.httpStatus, message: '', code: c }
@@ -333,13 +339,14 @@ export async function claimTraeDailyCheckin(
  */
 export async function fetchTraeCreditBalance(
   credential: TraeCredential,
-  _product: TraeProduct,
+  product: TraeProduct,
   fetcher: typeof fetch = fetch,
 ): Promise<CreditBalance | null> {
   const result = await postJson(
     TRAE_ENT_USAGE_PATH,
     credential,
-    JSON.stringify({ require_usage: true, req_source: 2 }),
+    product,
+    JSON.stringify({ require_usage: true, req_source: TRAE_REQ_SOURCE }),
     fetcher,
     credential.uid,
   )
