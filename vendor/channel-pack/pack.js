@@ -45305,6 +45305,15 @@ function httpErrorCode5(status) {
   if (status >= 500) return "SERVER";
   return `HTTP_${status}`;
 }
+function parseCompleteJsonObject(raw) {
+  if (raw.trim().length === 0) return void 0;
+  try {
+    const parsed = JSON.parse(raw);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? parsed : void 0;
+  } catch {
+    return void 0;
+  }
+}
 function isStreamPayloadTooLargeError(code) {
   return code === 4006;
 }
@@ -45907,6 +45916,8 @@ var TraeAdapter = class extends LlmAdapter5 {
     const toolIds = /* @__PURE__ */ new Map();
     let buffer = "";
     let streamEnded = false;
+    let eofReached = false;
+    let explicitlyEndedWithoutReason = false;
     let finishReason2;
     let currentEvent = "";
     let currentData = "";
@@ -45932,17 +45943,31 @@ var TraeAdapter = class extends LlmAdapter5 {
           }
           throw error;
         }
-        if (result.done) break;
-        buffer += decoder2.decode(result.value, { stream: true });
+        if (result.done) {
+          buffer += decoder2.decode();
+          buffer += "\n\n";
+          eofReached = true;
+        } else {
+          buffer += decoder2.decode(result.value, { stream: true });
+        }
         let newline;
         while ((newline = buffer.indexOf("\n")) !== -1) {
           const line2 = buffer.slice(0, newline);
           buffer = buffer.slice(newline + 1);
           if (line2.trim().length === 0) {
             if (currentEvent.length > 0) {
-              const ev = parseTraeSSELine(currentEvent, currentData);
+              const isEofTail = eofReached;
+              const rawEvent = currentEvent;
+              const rawData = currentData;
               currentEvent = "";
               currentData = "";
+              const isDone = rawEvent.trim() === "done";
+              const doneData = isDone ? parseCompleteJsonObject(rawData) : void 0;
+              if (isEofTail && isDone && doneData === void 0) {
+                sawAnyUpstreamEvent = true;
+                continue;
+              }
+              const ev = parseTraeSSELine(rawEvent, rawData);
               if (ev === void 0) continue;
               sawAnyUpstreamEvent = true;
               switch (ev.event) {
@@ -46051,6 +46076,7 @@ var TraeAdapter = class extends LlmAdapter5 {
                   if (ev.finishReason !== void 0) {
                     finishReason2 = ev.finishReason;
                   }
+                  explicitlyEndedWithoutReason = doneData === void 0 && rawData.trim() === "" || doneData !== void 0 && !Object.hasOwn(doneData, "finish_reason");
                   streamEnded = true;
                   break;
                 case "error": {
@@ -46081,6 +46107,7 @@ var TraeAdapter = class extends LlmAdapter5 {
           });
           break;
         }
+        if (eofReached) break;
       }
     } finally {
       reader.releaseLock();
@@ -46172,7 +46199,7 @@ var TraeAdapter = class extends LlmAdapter5 {
     ) ? { kind: "error", failure: toolArgsInvalidFailure(
       toolArgsInvalidBlocks(invalidArgBlocks)
     ) } : finishReason2 === "length" || finishReason2 === void 0 && toolOrder.length > 0 || argsTruncated || proseCutByStopString || droppedUnnamedCalls && toolOrder.length === 0 ? { kind: "max-tokens" } : finishReason2 === "tool_calls" || toolOrder.length > 0 ? { kind: "tool-calls" } : { kind: "stop" };
-    if (options.model === "deepseek-v4.1-flash-1214" && finishReason2 === "stop" && reason.kind === "stop" && blockCount > 0 && !emittedProse && toolOrder.length === 0) {
+    if (options.model === "deepseek-v4.1-flash-1214" && (finishReason2 === "stop" || finishReason2 === void 0 && explicitlyEndedWithoutReason) && reason.kind === "stop" && blockCount > 0 && !emittedProse && toolOrder.length === 0) {
       options.signal?.throwIfAborted();
       yield { type: "finish", reason: { kind: "error", failure: {
         code: "TRAE_REASONING_ONLY",

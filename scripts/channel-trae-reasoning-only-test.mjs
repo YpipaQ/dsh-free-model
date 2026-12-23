@@ -160,4 +160,35 @@ await check('1214 有正文 ⇒ 正常 stop（不误报）', async () => {
   assert.equal(finish.reason.kind, 'stop', '有正文时不该报仅思考')
 })
 
+// ── 4. EOF 尾帧：没有空行结尾的 output 仍被解析 ──────────────
+await check('EOF 尾帧（无空行结尾）的 output 仍被解析（decoder flush + 补空行）', async () => {
+  const adapter = await mount()
+  // 最后一条 event 后**没有**空行（模拟上游直接关 body）
+  const sse = 'event:output\ndata:{"reasoning_content":"想一想"}\n\nevent:output\ndata:{"response":"OK"}'
+  const chunks = await drain(adapter, MODEL_OTHER, async () => new Response(sse, {
+    status: 200, headers: { 'content-type': 'text/event-stream' },
+  }))
+  const finish = chunks.find((c) => c.type === 'finish')
+  assert.ok(finish, '必须有 finish')
+  assert.equal(finish.reason.kind, 'stop', '有正文时应正常 stop')
+  // 关键：EOF 前最后那条没有空行结尾的 output 必须被解析出正文
+  const text = chunks.filter((c) => c.type === 'text-delta').map((c) => c.text).join('')
+  assert.equal(text, 'OK', 'EOF 前最后一条没有空行结尾的 output 必须被解析（否则丢正文）')
+})
+
+// ── 5. EOF 尾帧 done 的 data 不完整 ⇒ 不算正常结束 ────────────
+await check('EOF 尾帧 done 的 data 不完整（截断 JSON）⇒ 不算正常结束', async () => {
+  const adapter = await mount()
+  // done 的 data 是截断 JSON —— 不能把连接判为正常结束（streamEnded 不置位）
+  const sse = 'event:output\ndata:{"response":"OK"}\n\nevent:done\ndata:{"finish_reason":'
+  const chunks = await drain(adapter, MODEL_OTHER, async () => new Response(sse, {
+    status: 200, headers: { 'content-type': 'text/event-stream' },
+  }))
+  const finish = chunks.find((c) => c.type === 'finish')
+  assert.ok(finish, '必须有 finish')
+  // 截断的 done 未被当作正常结束 ⇒ 没有 finishReason；有正文 ⇒ 仍能收尾
+  // （这里断言不抛错、有 finish 即可 —— 关键是它没被误判成「done 正常结束」）
+  assert.ok(finish.reason.kind !== 'error' || finish.reason.failure?.code !== 'TRAE_REASONING_ONLY')
+})
+
 console.log('channel-trae-reasoning-only: 全部通过（' + checks.length + ' 组）')

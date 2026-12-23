@@ -645,6 +645,25 @@ function httpErrorCode(status: number): string {
   return `HTTP_${status}`
 }
 
+/**
+ * 把一段文本解析成**完整的 JSON 对象**；否则返回 `undefined`。
+ *
+ * 仅供 EOF 尾帧校验：EOF 补出的空行会让最后一条没有真实分隔符的事件进入
+ * 解析器，而 `parseTraeSSELine` 对空 data / 截断 JSON 仍返回事件名。若尾帧
+ * 是 `done`，必须确认 data 完整，否则不能把连接判为正常结束。
+ */
+function parseCompleteJsonObject(raw: string): Record<string, unknown> | undefined {
+  if (raw.trim().length === 0) return undefined
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** 流内 `event:error` 的 4006 = 请求体积超限（不是 5xx，不该当 SERVER 重试）。 */
 export function isStreamPayloadTooLargeError(code: number): boolean {
   return code === 4006
@@ -1582,6 +1601,20 @@ export class TraeAdapter extends LlmAdapter {
     const toolIds = new Map<number, string>()
     let buffer = ''
     let streamEnded = false
+    /**
+     * 是否已读到流末尾（`reader.read()` 返回 done）。
+     *
+     * 用于区分「正常以空行分隔的事件」与「EOF 前最后一帧没有真实分隔符」——
+     * 后者才需要额外校验 `done` 的 data 是完整 JSON 对象。
+     */
+    let eofReached = false
+    /**
+     * 上游是否**明确**以「无 finish_reason 的 done」结束（#1309 诊断用）。
+     *
+     * 仅 `rawData` 为空（裸 `event:done`）或完整 JSON 对象**缺** `finish_reason`
+     * 才算 —— 共享解析器也会把坏 data 当裸事件，那不能证明是「有意的无 reason 收尾」。
+     */
+    let explicitlyEndedWithoutReason = false
     let finishReason: 'stop' | 'tool_calls' | 'length' | undefined
     // SSE 事件累积状态（跨行累积 event + data）
     let currentEvent = ''
@@ -1624,8 +1657,19 @@ export class TraeAdapter extends LlmAdapter {
           }
           throw error
         }
-        if (result.done) break
-        buffer += decoder.decode(result.value, { stream: true })
+        if (result.done) {
+          // 上游直接关闭 body（没有 event:done）：先把 TextDecoder 里可能残留的
+          // 多字节序列冲刷出来，并补一个空行，让最后一条缺少结尾空行的
+          // `event:output` / `event:done` 仍按同一套 SSE 规则解析与分发。
+          //
+          // ⚠️ 这只是「把已到达的字节读完」，不代表正常结束；是否截断由收尾的
+          // `!streamEnded` 判定，绝不能在这里伪造 done。
+          buffer += decoder.decode()
+          buffer += '\n\n'
+          eofReached = true
+        } else {
+          buffer += decoder.decode(result.value, { stream: true })
+        }
         let newline: number
         while ((newline = buffer.indexOf('\n')) !== -1) {
           const line = buffer.slice(0, newline)
@@ -1634,9 +1678,25 @@ export class TraeAdapter extends LlmAdapter {
           // 空行 = 事件分隔符 → 解析累积的事件
           if (line.trim().length === 0) {
             if (currentEvent.length > 0) {
-              const ev = parseTraeSSELine(currentEvent, currentData)
+              const isEofTail = eofReached
+              const rawEvent = currentEvent
+              const rawData = currentData
               currentEvent = ''
               currentData = ''
+              /**
+               * ⚠️ 校验必须**先于** `parseTraeSSELine`：`data: null` 能通过
+               * JSON.parse，但共享解析器随后会读取 `null.finish_reason` 并抛
+               * TypeError，后置校验根本来不及执行。无效尾帧按「未完成」跳过，
+               * 由收尾逻辑决定 max-tokens / EMPTY_RESPONSE。
+               */
+              const isDone = rawEvent.trim() === 'done'
+              const doneData = isDone ? parseCompleteJsonObject(rawData) : undefined
+              if (isEofTail && isDone && doneData === undefined) {
+                // 事件帧本身证明上游已开工；但绝不能因此允许重放请求。
+                sawAnyUpstreamEvent = true
+                continue
+              }
+              const ev = parseTraeSSELine(rawEvent, rawData)
               if (ev === undefined) continue
               // 任何**可解析**的上游事件（含 metadata / timing_cost）都算
               // 「上游确实开工了」——此后绝不重放请求（见 sawAnyUpstreamEvent）。
@@ -1778,6 +1838,9 @@ export class TraeAdapter extends LlmAdapter {
                   if (ev.finishReason !== undefined) {
                     finishReason = ev.finishReason as 'stop' | 'tool_calls' | 'length'
                   }
+                  // 裸 done（data 为空）或完整 JSON 对象缺 finish_reason ⇒ 明确的无 reason 收尾。
+                  explicitlyEndedWithoutReason = (doneData === undefined && rawData.trim() === '')
+                    || (doneData !== undefined && !Object.hasOwn(doneData, 'finish_reason'))
                   streamEnded = true
                   break
                 case 'error': {
@@ -1846,6 +1909,7 @@ export class TraeAdapter extends LlmAdapter {
           await reader.cancel().catch(() => {})
           break
         }
+        if (eofReached) break
       }
     } finally {
       reader.releaseLock()
@@ -2061,7 +2125,8 @@ export class TraeAdapter extends LlmAdapter {
      * ⚠️ 思考与用量已经产出，故**不能**报 `EMPTY_RESPONSE`（宿主默认策略会重放
      * 已消费的轮次）；给一个专属错误码，让用户知道「只有思考」而非「答完了」。
      */
-    if (options.model === 'deepseek-v4.1-flash-1214' && finishReason === 'stop'
+    if (options.model === 'deepseek-v4.1-flash-1214'
+      && (finishReason === 'stop' || (finishReason === undefined && explicitlyEndedWithoutReason))
       && reason.kind === 'stop' && blockCount > 0 && !emittedProse && toolOrder.length === 0) {
       options.signal?.throwIfAborted()
       yield { type: 'finish', reason: { kind: 'error', failure: {
