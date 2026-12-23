@@ -725,8 +725,19 @@ export function isTraePlanLimitBody(body: string): boolean {
  * 故对 4001 追加一句指向真实成因的可操作提示。其余错误码保持原样，
  * 不做无依据的解释。
  */
+/**
+ * 额度类错误的可操作提示。
+ *
+ * 上游的 4008 与「账号真的没额度」**不总是同一件事**：同一账号在官方客户端能
+ * 正常对话、签到也正常，插件却稳定被判额度耗尽。在上游给出确认前不改分类与
+ * 冷却，但用户至少要能判断下一步该核对什么 —— 否则唯一可见的建议是「等额度
+ * 重置 / 换账号」，而这两件事在该场景下无效。
+ */
+const TRAE_QUOTA_ADVICE = '—— 若同一账号在 TRAE 官方客户端仍能正常对话，请把这段原文反馈维护者；否则等每日重置或签到后再试'
+
 function traeStreamErrorMessage(code: number, message: string, model: string): string {
   const base = `trae: ${message} (code=${code})`
+  if (code === 4008) return `${base}${TRAE_QUOTA_ADVICE}`
   if (code !== 4001) return base
   return `${base} —— 模型「${model}」不被上游接受：它通常是「仅可见但不可调用」的`
     + '自定义模型（需先在 TRAE IDE 内自行配置供应商），请改用模型列表中的其它模型'
@@ -1439,13 +1450,18 @@ export class TraeAdapter extends LlmAdapter {
           if (recordsTraeRateLimit(kind)) await markRestriction(kind, traeCooldownFor(kind))
           if (await rotate()) continue
           throw new LlmError(
-            `trae: 模型 ${options.model} 所有账号均不可用（${errorDetail(text)}）`,
+            `trae: 模型 ${options.model} 所有账号均不可用（${errorDetail(text)}）`
+              + (kind === 'quota-exceeded' ? TRAE_QUOTA_ADVICE : ''),
             kind === 'quota-exceeded' || kind === 'hard-plan' ? 'QUOTA_EXCEEDED' : httpErrorCode(status),
             { status },
           )
         }
         if (kind === 'quota-exceeded') {
-          throw new LlmError(`trae: 积分不足（${errorDetail(text)}）`, 'QUOTA_EXCEEDED', { status })
+          throw new LlmError(
+            `trae: 积分不足（${errorDetail(text)}）${TRAE_QUOTA_ADVICE}`,
+            'QUOTA_EXCEEDED',
+            { status },
+          )
         }
         throw new LlmError(`trae: ${errorDetail(text)}`, httpErrorCode(status), { status })
       }

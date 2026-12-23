@@ -44985,7 +44985,8 @@ var SESSION_DEAD_MARKERS = [
   "401"
 ];
 var PLAN_LIMIT_MARKERS = ['"code":1005', "1005"];
-var QUOTA_EXCEEDED_MARKERS = ["4008", '"code":4008', "quota", "exceeded the quota"];
+var QUOTA_CODE_MARKERS = ["4008", '"code":4008'];
+var QUOTA_TEXT_MARKERS = ["quota"];
 function classifyTraeError(status, body) {
   const lower = body.toLowerCase();
   for (const marker of PLAN_LIMIT_MARKERS) {
@@ -44993,8 +44994,8 @@ function classifyTraeError(status, body) {
       return "hard-plan";
     }
   }
-  for (const marker of QUOTA_EXCEEDED_MARKERS) {
-    if (body.includes(marker)) return "quota-exceeded";
+  if (QUOTA_CODE_MARKERS.some((marker) => body.includes(marker)) || status < 500 && QUOTA_TEXT_MARKERS.some((marker) => lower.includes(marker))) {
+    return "quota-exceeded";
   }
   if (body.includes("4011") || body.includes('"code":4011')) {
     return "soft-rate";
@@ -45294,8 +45295,10 @@ function isTraePlanLimitBody(body) {
     return false;
   }
 }
+var TRAE_QUOTA_ADVICE = "\u2014\u2014 \u82E5\u540C\u4E00\u8D26\u53F7\u5728 TRAE \u5B98\u65B9\u5BA2\u6237\u7AEF\u4ECD\u80FD\u6B63\u5E38\u5BF9\u8BDD\uFF0C\u8BF7\u628A\u8FD9\u6BB5\u539F\u6587\u53CD\u9988\u7EF4\u62A4\u8005\uFF1B\u5426\u5219\u7B49\u6BCF\u65E5\u91CD\u7F6E\u6216\u7B7E\u5230\u540E\u518D\u8BD5";
 function traeStreamErrorMessage(code, message2, model) {
   const base = `trae: ${message2} (code=${code})`;
+  if (code === 4008) return `${base}${TRAE_QUOTA_ADVICE}`;
   if (code !== 4001) return base;
   return `${base} \u2014\u2014 \u6A21\u578B\u300C${model}\u300D\u4E0D\u88AB\u4E0A\u6E38\u63A5\u53D7\uFF1A\u5B83\u901A\u5E38\u662F\u300C\u4EC5\u53EF\u89C1\u4F46\u4E0D\u53EF\u8C03\u7528\u300D\u7684\u81EA\u5B9A\u4E49\u6A21\u578B\uFF08\u9700\u5148\u5728 TRAE IDE \u5185\u81EA\u884C\u914D\u7F6E\u4F9B\u5E94\u5546\uFF09\uFF0C\u8BF7\u6539\u7528\u6A21\u578B\u5217\u8868\u4E2D\u7684\u5176\u5B83\u6A21\u578B`;
 }
@@ -45775,13 +45778,17 @@ var TraeAdapter = class extends LlmAdapter5 {
           if (recordsTraeRateLimit(kind)) await markRestriction(kind, traeCooldownFor(kind));
           if (await rotate()) continue;
           throw new LlmError8(
-            `trae: \u6A21\u578B ${options.model} \u6240\u6709\u8D26\u53F7\u5747\u4E0D\u53EF\u7528\uFF08${errorDetail5(text)}\uFF09`,
+            `trae: \u6A21\u578B ${options.model} \u6240\u6709\u8D26\u53F7\u5747\u4E0D\u53EF\u7528\uFF08${errorDetail5(text)}\uFF09` + (kind === "quota-exceeded" ? TRAE_QUOTA_ADVICE : ""),
             kind === "quota-exceeded" || kind === "hard-plan" ? "QUOTA_EXCEEDED" : httpErrorCode5(status),
             { status }
           );
         }
         if (kind === "quota-exceeded") {
-          throw new LlmError8(`trae: \u79EF\u5206\u4E0D\u8DB3\uFF08${errorDetail5(text)}\uFF09`, "QUOTA_EXCEEDED", { status });
+          throw new LlmError8(
+            `trae: \u79EF\u5206\u4E0D\u8DB3\uFF08${errorDetail5(text)}\uFF09${TRAE_QUOTA_ADVICE}`,
+            "QUOTA_EXCEEDED",
+            { status }
+          );
         }
         throw new LlmError8(`trae: ${errorDetail5(text)}`, httpErrorCode5(status), { status });
       }
@@ -79768,6 +79775,7 @@ export {
   buildZcodeSystemBlocks,
   canonicalReasoningEffortFor,
   channelProxyBypassed,
+  classifyTraeError,
   classifyTraeStreamCode,
   codeartsContextWindow,
   httpErrorCode as codeartsHttpErrorCode,
@@ -79827,6 +79835,7 @@ export {
   serializeTraeMessagesForTest,
   sessionIdFromCookie,
   shouldRefreshNow,
+  shouldRotateTraeAccount,
   signDpopJws,
   streamErrorCode,
   stripClineSnapshotSuffix,
