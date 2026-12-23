@@ -44362,6 +44362,15 @@ function parseTraeBatchModelList(body, channelPriority = TRAE_CHANNELS) {
         chosenRank.set(model.id, rankOf(channel));
         continue;
       }
+      const incumbentDev = incumbent.contextWindow ?? -1;
+      const candidateDev = model.contextWindow ?? -1;
+      if (candidateDev !== incumbentDev) {
+        if (candidateDev > incumbentDev) {
+          byId.set(model.id, model);
+          chosenRank.set(model.id, rankOf(channel));
+        }
+        continue;
+      }
       const incumbentHasEffort = declaresReasoningOptions(incumbent);
       const candidateHasEffort = declaresReasoningOptions(model);
       if (incumbentHasEffort && !candidateHasEffort) continue;
@@ -45638,10 +45647,14 @@ var TraeAdapter = class extends LlmAdapter5 {
     }
     let credential = await this.options.resolveCredential(options.model);
     if (credential === void 0 || isTraeExpired(credential)) {
+      if (credential === void 0) {
+        this.options.throwIfAllAccountsRateLimited?.(options.model);
+      }
       await this.options.refresh();
       credential = await this.options.resolveCredential(options.model);
     }
     if (credential === void 0 || credential.access_token.length === 0) {
+      this.options.throwIfAllAccountsRateLimited?.(options.model);
       throw new LlmError8("trae: no usable credential; log in first", "MISSING_CREDENTIAL");
     }
     let currentAccountId = "";
@@ -78861,6 +78874,7 @@ function apply(ctx, config = {}) {
   });
   const traeAdapter = registerTraeLlm(ctx, {
     modelAccess: traeModelAccess,
+    throwIfAllAccountsRateLimited: (modelId) => throwIfAllAccountsRateLimited(TRAE, modelId),
     credentialRef: credentialRef18(TRAE.defaultCredentialRef),
     resolveCredential: async (modelId) => {
       const available2 = await pool.getAvailableAccount(TRAE.id, modelId ?? "");

@@ -1536,6 +1536,20 @@ export function parseTraeBatchModelList(
         chosenRank.set(model.id, rankOf(channel))
         continue
       }
+      /**
+       * 同一模型在多个通道的 Dev 窗口可能不同（实测有 116K 与 200K 并存）。
+       * 先按声明窗口取更大者，避免账号/目录顺序变化导致上下文在 116K/200K 之间
+       * 来回波动；窗口相同时才沿用下面的档位与通道优先级规则。
+       */
+      const incumbentDev = incumbent.contextWindow ?? -1
+      const candidateDev = model.contextWindow ?? -1
+      if (candidateDev !== incumbentDev) {
+        if (candidateDev > incumbentDev) {
+          byId.set(model.id, model)
+          chosenRank.set(model.id, rankOf(channel))
+        }
+        continue
+      }
       // ⚠️ 规则 1 与 2，详见函数注释（issue IKI7WT/IKILR7）。
       const incumbentHasEffort = declaresReasoningOptions(incumbent)
       const candidateHasEffort = declaresReasoningOptions(model)

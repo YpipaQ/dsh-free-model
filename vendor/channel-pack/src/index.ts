@@ -1109,6 +1109,7 @@ export function apply(ctx: Context, config: { disableOpencode?: boolean; outlet?
   })
   const traeAdapter = registerTraeLlm(ctx, {
     modelAccess: traeModelAccess,
+    throwIfAllAccountsRateLimited: (modelId) => throwIfAllAccountsRateLimited(TRAE, modelId),
     credentialRef: credentialRef(TRAE.defaultCredentialRef),
     resolveCredential: async (modelId?: string) => {
       // ⚠️ `modelId` 必须透传：限流是**按模型**记的（`modelRateLimits[model]`），

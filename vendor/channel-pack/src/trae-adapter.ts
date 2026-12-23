@@ -284,6 +284,13 @@ export interface TraeAdapterOptions {
   resolveCredential: (modelId?: string) => Promise<TraeCredential | undefined>
   /** 静默续期凭据。 */
   refresh: () => Promise<void>
+  /**
+   * 所有启用账号都在该模型上处于限流冷却时抛 QUOTA_EXCEEDED。
+   *
+   * 没有这个检查时，全号冷却会被误报成 `MISSING_CREDENTIAL`（并触发一次
+   * 无用的 refresh —— 续期并不能让冷却中的账号可用）。
+   */
+  throwIfAllAccountsRateLimited?: (modelId: string) => void
   /** 动态拉取远端模型列表；失败时回退到 `product.fallbackModels`。 */
   fetchRemoteModels?: () => Promise<TraeRemoteModel[]>
   fetchImpl?: typeof fetch
@@ -1203,12 +1210,18 @@ export class TraeAdapter extends LlmAdapter {
     // 不按模型过滤，限流标记被忽略（现场反馈「没有切换」的根因之一）。
     let credential = await this.options.resolveCredential(options.model)
     if (credential === undefined || isTraeExpired(credential)) {
+      if (credential === undefined) {
+        // 所有启用账号可能只是在该模型上冷却中。先查这个 —— 冷却期间 refresh
+        // 拿不到可用凭据（续期不解除模型级限流）。
+        this.options.throwIfAllAccountsRateLimited?.(options.model)
+      }
       await this.options.refresh()
       // ⚠️ 传 `options.model`：选号必须按**本轮的模型**过滤限流账号，
       // 否则刚标记的限流账号会被再次选中（见 options 类型处的说明）。
       credential = await this.options.resolveCredential(options.model)
     }
     if (credential === undefined || credential.access_token.length === 0) {
+      this.options.throwIfAllAccountsRateLimited?.(options.model)
       throw new LlmError('trae: no usable credential; log in first', 'MISSING_CREDENTIAL')
     }
 
