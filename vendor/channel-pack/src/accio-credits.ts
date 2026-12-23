@@ -99,7 +99,7 @@ export interface AccioUserInfo {
   routeRegion: string
   /** 会员等级（实测 `freeMember`）。 */
   userLevel: string
-  /** 脱敏手机号（实测 `+86 186****6665`）。未绑定手机时上游为 `null`。 */
+  /** 脱敏手机号（实测 `+86 138****0000`）。未绑定手机时上游为 `null`。 */
   maskedMobile: string
 }
 

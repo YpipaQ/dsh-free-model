@@ -34,7 +34,7 @@
  *   大小写不敏感匹配等逻辑。
  */
 
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
 import { sanitizeToolSchema } from './buddy-adapter.js'
 import { jwtExpiresAtMs } from './buddy.js'
@@ -45,6 +45,12 @@ import { TRAE_CHANNELS, type TraeProduct } from './trae-product.js'
 
 /** 对话端点（SOLO 自定义 SSE）。 */
 export const TRAE_CHAT_PATH = '/api/agent/v3/llm_utils_chat'
+/** 对话端点（raw_chat v2；按模型明细档位使用完整输出预算）。 */
+export const TRAE_RAW_CHAT_PATH = '/api/ide/v2/llm_raw_chat'
+/** raw_chat v2 校验所需的 IDE 版本号；低于该版本会以 4001 参数错误拒绝。 */
+export const TRAE_RAW_IDE_VERSION = '3.4.28'
+/** raw_chat v2 对应的 IDE 版本代码。 */
+export const TRAE_RAW_IDE_VERSION_CODE = '20261130'
 /** 模型列表（单通道）。 */
 export const TRAE_MODELS_PATH = '/api/ide/v1/get_detail_param'
 /**
@@ -122,12 +128,12 @@ export interface TraeCredential {
   /** 昵称（UI 展示）。 */
   nickname?: string
   /**
-   * **脱敏手机号**（`GetUserInfo` 的 `NonPlainTextMobile`，形如 `130******00`）。
+   * **脱敏手机号**（`GetUserInfo` 的 `NonPlainTextMobile`，形如 `138******00`）。
    *
    * ## 为什么需要它
    *
    * `ScreenName` 是字节 passport **按 uid 自动生成的默认名**
-   * （`用户` + uid 片段，实测四个账号全是 `用户26815487395` 这种），
+   * （`用户` + uid 片段，实测四个账号全是 `用户00000000000` 这种），
    * 多账号时彼此几乎无法区分 —— 与 Raccoon 的 `RaccoonAva` 是同一类问题。
    *
    * 而 `GetUserInfo` 会下发 `NonPlainTextMobile`（中间 6 位打码），
@@ -293,6 +299,49 @@ export function traeSOLOHeaders(
     headers['X-Device-Id'] = deviceId
   }
   return headers
+}
+
+/**
+ * 构造 raw_chat v2 对话请求头。
+ *
+ * 旧 `llm_utils_chat` 端点的 completion 总输出被硬截断在 16000 token；
+ * `llm_raw_chat` v2 才按 `model_name` 的 `__dev` / `__max` 明细使用完整输出预算。
+ * 上游按 IDE 版本做参数校验：旧版本会直接返回 4001，因此这里覆盖为已验证可用的
+ * 版本，并补齐 raw_chat 路由/追踪所需的函数头。
+ *
+ * @param channel 对话通道（`X-App-Function` / `X-Ide-Function`），必须与模型
+ *   在同源目录里声明的 `function` 一致。
+ * @param machineIdGeneration 机器指纹轮换代次（默认 0 = 不轮换）。
+ */
+export function traeRawChatHeaders(
+  credential: TraeCredential,
+  product: TraeProduct,
+  channel: string,
+  machineIdGeneration = 0,
+): Record<string, string> {
+  const base = traeSOLOHeaders(credential, product, true, machineIdGeneration)
+  const trace = randomBytes(16).toString('hex')
+  return {
+    ...base,
+    'User-Agent': '',
+    'X-App-Version': 'default',
+    'X-Ide-Version': TRAE_RAW_IDE_VERSION,
+    'X-Ide-Version-Code': TRAE_RAW_IDE_VERSION_CODE,
+    'X-App-Version-Code': TRAE_RAW_IDE_VERSION_CODE,
+    'X-Ide-Version-Type': 'stable',
+    'X-Plugin-Channel': 'desktop',
+    'X-App-Function': channel,
+    'X-Ide-Function': channel,
+    'X-Request-Id': randomUUID(),
+    'X-Custom-Trace-Id': trace,
+    'X-Flow-Traceparent': `04-${trace}-${randomBytes(8).toString('hex')}-01`,
+    'Request-Traffic-Type': 'prod',
+    'X-Device-Cpu': 'AMD',
+    'X-System-Type': 'Windows',
+    'X-Device-Type': 'windows',
+    'X-OS-Version': 'Windows 10',
+    'X-Device-Brand': 'ASUS TUF Gaming A15',
+  }
 }
 
 /**
@@ -514,7 +563,7 @@ export interface TraeUserInfoResult {
   screenName: string
   enterpriseId: string
   /**
-   * 脱敏手机号（`NonPlainTextMobile`，形如 `130******00`）；无则空串。
+   * 脱敏手机号（`NonPlainTextMobile`，形如 `138******00`）；无则空串。
    *
    * 见 {@link TraeCredential.phone} 说明 —— 这是多账号消歧最有效的字段。
    */
@@ -606,7 +655,7 @@ export function buildTraeCredential(
  *
  * 根因：`ScreenName` 是字节 passport **按 uid 自动生成的默认名**
  * （`用户` + uid 片段）。实测四个账号分别是
- * `用户26815487395` / `用户9340371069` / `用户5061993825` / `用户86180215561`
+ * `用户00000000000` / `用户00000000000` / `用户00000000000` / `用户00000000000`
  * —— 长度、形态完全一致，一屏列出来根本认不出谁是谁。
  * 这与 Raccoon 的 `RaccoonAva` 是同一类问题（那边用「名字 + 手机尾号」消歧）。
  *
@@ -614,17 +663,17 @@ export function buildTraeCredential(
  *
  * | 字段 | 值 | 可区分性 |
  * |---|---|---|
- * | `ScreenName` | `用户26815487395` 等 | ❌ 自动生成，形态雷同 |
- * | `NonPlainTextMobile` | `130******00` | ✅ 末两位互异 |
+ * | `ScreenName` | `用户00000000000` 等 | ❌ 自动生成，形态雷同 |
+ * | `NonPlainTextMobile` | `138******00` | ✅ 末两位互异 |
  * | `NonPlainTextEmail` | 全为空（`LastLoginType` 均为 `sms`） | ❌ 短信登录无邮箱 |
  * | `Description` | 全为空 | ❌ |
- * | `UserID` | `4056564292660009` 等 | ⚠️ 可区分但过长、不可读 |
+ * | `UserID` | `4000000000000000` 等 | ⚠️ 可区分但过长、不可读 |
  *
  * 故**取手机号优先**（用户明确要求的展示形态）：
  * 手机号 → 邮箱 → ScreenName → 账号 id。
  *
  * ⚠️ 手机号与邮箱都是**脱敏**形态，照原样展示即可，不要试图还原或截取后四位
- * —— 中间本就打码，`130******00` 整体已经足够短且可辨认。
+ * —— 中间本就打码，`138******00` 整体已经足够短且可辨认。
  */
 export function traeDisplayNickname(
   credential: Pick<TraeCredential, 'phone' | 'email' | 'nickname' | 'uid'> | undefined,
@@ -859,6 +908,14 @@ export interface TraeRemoteModel {
    * （Max 模式的输出上限，通常大于 `__dev` 那条）。
    */
   maxModeOutputTokens?: number
+  /**
+   * raw_chat v2 请求体里的 `model_name`（`__dev` 明细的 `model_name`）。
+   * raw_chat 不像旧 `llm_utils_chat` 那样按 `config_name` + 模式字段推断档位，
+   * 必须显式发送带档位后缀的明细模型名才能命中 dev / max 配置。
+   */
+  rawModelName?: string
+  /** raw_chat v2 请求体里的 Max 档 `model_name`（`__max` 明细的 `model_name`）。 */
+  maxModeRawModelName?: string
 }
 
 /**
@@ -960,6 +1017,29 @@ function readDetailMaxTokens(
   if (chosen === undefined) return undefined
   const value = readNumberField(chosen, 'max_tokens') ?? readNumberField(chosen, 'MaxTokens')
   return value !== undefined && value > 0 ? Math.trunc(value) : undefined
+}
+
+/**
+ * 读取 `model_detail_list[].model_name`（raw_chat v2 的 `model_name` 字段）。
+ *
+ * 优先取后缀匹配的明细（`__dev` / `__max`）；未要求必须带后缀时回退到第一条
+ * 非空模型名。Max 档要求严格匹配 `__max`，避免把 Dev 模型名误当 Max 发送。
+ */
+function readDetailModelName(
+  entry: Record<string, unknown>,
+  preferredSuffix = '__dev',
+  requireSuffix = false,
+): string | undefined {
+  const raw = entry.model_detail_list ?? entry.ModelDetailList
+  if (!Array.isArray(raw) || raw.length === 0) return undefined
+  const names = raw
+    .filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
+    .map((item) => readStringField(item, 'model_name'))
+    .filter((name) => name.length > 0)
+  if (names.length === 0) return undefined
+  const preferred = names.find((name) => name.endsWith(preferredSuffix))
+  if (preferred !== undefined) return preferred
+  return requireSuffix ? undefined : names[0]
 }
 
 /**
@@ -1283,6 +1363,8 @@ function parseTraeConfigEntry(
       ?? readBooleanField(displayRecord, 'MaxMode')
   const maxContextWindow = readMaxContextWindowField(entry)
   const maxModeOutputTokens = readDetailMaxTokens(entry, '__max')
+  const rawModelName = readDetailModelName(entry)
+  const maxModeRawModelName = readDetailModelName(entry, '__max', true)
   // 图片能力（逐模型，见 `TraeRemoteModel.multimodal` 的说明）。
   // `multimodal` 与 `tool_response_multimodal` 是**两个独立字段**，不可合并。
   const multimodal = displayRecord === undefined
@@ -1315,6 +1397,8 @@ function parseTraeConfigEntry(
     ...toolResponseMultimodal === undefined ? {} : { toolResponseMultimodal },
     ...maxContextWindow === undefined ? {} : { maxContextWindow },
     ...maxModeOutputTokens === undefined ? {} : { maxModeOutputTokens },
+    ...rawModelName === undefined ? {} : { rawModelName },
+    ...maxModeRawModelName === undefined ? {} : { maxModeRawModelName },
     ...contextWindow === undefined ? {} : { contextWindow },
     ...maxOutputTokens === undefined ? {} : { maxOutputTokens },
     ...allowedIdentities === undefined ? {} : { allowedIdentities },

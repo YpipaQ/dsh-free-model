@@ -123,7 +123,7 @@ export interface ProviderAccountStatus extends ProviderAccountEntry {
    */
   accountName?: string
   /**
-   * 脱敏手机号（`159****0100`）。
+   * 脱敏手机号（`138****0000`）。
    *
    * ⚠ 由 17 位 `user_id` 前 11 位**派生**（上游不下发手机号字段），
    * 取不到合法前缀时**不设该字段** —— 宁可不显示，也不猜。详见

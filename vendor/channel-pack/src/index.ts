@@ -112,6 +112,8 @@ export { traeCooldownFor, TRAE_COOLDOWN_MS } from './trae-cooldown-table.js'
 export { classifyTraeStreamCode, isRotatableTraeStreamCode, TRAE_STREAM_ERROR_KINDS, TraeStreamErrorCause } from './trae-errors.js'
 // ⚠️ **仅供真机探针**：TRAE 请求构造三件套，用于离线外的「上游到底回不回传缓存」取证。
 export { traeSOLOHeaders, transformToSOLOBody, parseTraeSSELine, traeMaxModeFields } from './trae.js'
+// ⚠️ **仅供离线套件**：raw_chat v2 请求头与端点（旧端点输出被截断在 16K）。
+export { traeRawChatHeaders, TRAE_RAW_CHAT_PATH, TRAE_RAW_IDE_VERSION, TRAE_RAW_IDE_VERSION_CODE } from './trae.js'
 // ⚠️ **仅供离线套件**：SOLO 设备号解析（uid 纯数字校验 + 回退）。
 export { resolveSoloDeviceId } from './trae.js'
 // ⚠️ **仅供真机探针**：完整客户端头套（含 uid 派生的 15 位设备号）。
@@ -1892,7 +1894,7 @@ const zcodeAdapter = registerZcodeLlm(ctx, {
  */
 
   // 一次性修复**老 TRAE 账号**的展示名（与上面 Raccoon 同类，同因）：
-  // 服务端 ScreenName 是**按 uid 自动生成的默认名**（`用户26815487395`），
+  // 服务端 ScreenName 是**按 uid 自动生成的默认名**（`用户00000000000`），
   // 多账号无法区分；`GetUserInfo` 的 `NonPlainTextMobile`（脱敏手机号）可区分。
   // 光改代码只影响新登录的账号，故这里主动补一次。
   //
@@ -1909,7 +1911,7 @@ const zcodeAdapter = registerZcodeLlm(ctx, {
 
   // 一次性修复**老 LobsterAI 账号**的展示名（同类，但成因不同）：
   // 服务端把**手机号本身**当 `user.nickname` 下发，且只脱敏到「露末 4 位」
-  // （`130****1100`）—— 按用户要求收敛为只露末 2 位（`130******00`）。
+  // （`138****0000`）—— 按用户要求收敛为只露末 2 位（`138******00`）。
   // 纯本地归一化（幂等），无需重新登录。
   //
   // ⚠️ 幂等 + 失败不阻塞启动（`repairAccountNicknames` 内部逐账号 catch）。

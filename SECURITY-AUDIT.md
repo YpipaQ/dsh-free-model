@@ -12,7 +12,7 @@
 | --- | --- |
 | `index.js` | `722fd6569f9d010d27c09d3b2a0ce9a72a24685c7a48544dfe786a1d0447f307` |
 | `client.js` | `e74f1985665c6eed9c1ceeb730e4d00777d7d57dd1a5086b3e6d9d378c1922c2` |
-| `vendor/channel-pack/pack.js` | `15163f66419ac8016e5ab074fc7dd741467f8cf3f6a6d1f3a81688b813c4c286` |
+| `vendor/channel-pack/pack.js` | `92dfa9e7e77cceceda6e647047ce9754f0e112a6a98bc2aa8da1720fc74b1925` |
 
 ⚠️ `pack.js` 的指纹随每次「刷新模型数据 / 移植上游修复」而变（它是构建产物）。
 上面的值对应**3.2.0（2026-11-16：目录刷新改为每日一次 + 账号变更即时）之后**的版本；
@@ -78,7 +78,7 @@
 
 ## 五、凭据面
 
-- 账号 token 存在 `~/.dsh/.credentials.yaml`（`600`），由内核凭据服务保管；渠道页只拿 `credentialRef` 与**脱敏**身份（手机号形如 `130******00`），token 不回传浏览器。
+- 账号 token 存在 `~/.dsh/.credentials.yaml`（`600`），由内核凭据服务保管；渠道页只拿 `credentialRef` 与**脱敏**身份（手机号形如 `138******00`），token 不回传浏览器。
 - 渠道包状态 `~/.dsh/channel-pack/state.json` 与账本 `token-ledger.json` 权限 `644`，内容只有账号引用、昵称与用量，**没有密钥**（要更严可 `chmod 600`）。
 
 ## 六、打包产物与可读源码

@@ -40,6 +40,9 @@ import {
   isTraeModelCallable,
   traeMaxModeFields,
   traeSOLOHeaders,
+  traeRawChatHeaders,
+  TRAE_RAW_CHAT_PATH,
+  TRAE_CHAT_PATH,
   traeUsageFromTokenUsage,
   transformToSOLOBody,
   type TraeCredential,
@@ -1319,12 +1322,37 @@ export class TraeAdapter extends LlmAdapter {
     // ⚠️ 第四参传 DSH 的会话 id：上游促销模型要求**请求体**带 `session_id`
     //（缺则恒定 `2001`，见 `transformToSOLOBody`）。同一会话内保持连续，
     // 而不是每次随机 —— 与 `prompt_cache_key` 取同一个来源。
-    const bodyObj = transformToSOLOBody(openaiBody, undefined, this.channelFor(options.model), options.sessionId)
+    const channel = this.channelFor(options.model)
+    const bodyObj = transformToSOLOBody(openaiBody, undefined, channel, options.sessionId)
+
+    /**
+     * raw_chat v2（上游 12-19 迁移）：
+     *
+     * 旧端点 `llm_utils_chat` 把整次 completion 的输出硬截断在 **16000 token**；
+     * `llm_raw_chat` v2 按 `model_name` 的 `__dev` / `__max` 明细使用完整输出预算。
+     *
+     * ⚠️ 只有目录里**确实声明了** `rawModelName`（`model_detail_list[].model_name`）
+     * 的模型才走 raw —— 缺明细时回退旧端点与旧头（不猜 model_name）。
+     */
+    const routeMeta = this.remoteMeta.get(options.model)
+    // ⚠️ Max 档**只认 `__max` 明细**（对齐上游）：找不到时宁可回退旧端点，
+    // 也不能拿 `__dev` 的 model_name 配 Max 参数发出去。
+    const rawModel = this.maxModeFor(options.model)
+      ? routeMeta?.maxModeRawModelName
+      : routeMeta?.rawModelName
+    const rawChannel: string | undefined = rawModel !== undefined ? channel : undefined
+    if (rawModel !== undefined) {
+      bodyObj.model_name = rawModel
+      bodyObj.config_source = 1
+      if (options.sessionId !== undefined && options.sessionId.length > 0) {
+        bodyObj.conversation_id = options.sessionId
+      }
+    }
 
     const body = JSON.stringify(bodyObj)
 
     // 4. 发送请求（401/403 时刷新一次凭据后重试）
-    let response = await this.send(credential, body, options)
+    let response = await this.send(credential, body, options, rawChannel)
     if (!response.ok && (response.status === 401 || response.status === 403)) {
       await this.options.refresh()
       // 与主路径一致：按本模型选号（跳过正在限流的账号）。
@@ -1333,7 +1361,7 @@ export class TraeAdapter extends LlmAdapter {
         throw new LlmError('trae: credential expired and refresh failed', 'AUTH', { status: response.status })
       }
       credential = refreshed
-      response = await this.send(credential, body, options)
+      response = await this.send(credential, body, options, rawChannel)
     }
     // 5. 统一的重试 / 换号循环（对齐上游做法）
     //
@@ -1356,7 +1384,7 @@ export class TraeAdapter extends LlmAdapter {
       credential = next.credential
       currentAccountId = next.entry.id
       reportLedgerAccount(this.product.id, currentAccountId)
-      response = await this.send(credential, body, options)
+      response = await this.send(credential, body, options, rawChannel)
       return true
     }
 
@@ -1430,7 +1458,7 @@ export class TraeAdapter extends LlmAdapter {
         if (!empty || emptyRetried.has(currentAccountId)) throw error
         if (options.signal?.aborted) throw error
         emptyRetried.add(currentAccountId)
-        response = await this.send(credential, body, options)
+        response = await this.send(credential, body, options, rawChannel)
       }
     }
   }
@@ -1440,13 +1468,15 @@ export class TraeAdapter extends LlmAdapter {
     credential: TraeCredential,
     body: string,
     options: GenerateOptions,
+    rawChannel?: string,
   ): Promise<Response> {
     this.sendCount += 1
-    const headers = new Headers(
-      traeSOLOHeaders(credential, this.product, true, this.machineIdGeneration()),
-    )
+    const headers = new Headers(rawChannel !== undefined
+      ? traeRawChatHeaders(credential, this.product, rawChannel, this.machineIdGeneration())
+      : traeSOLOHeaders(credential, this.product, true, this.machineIdGeneration()))
+    const path = rawChannel !== undefined ? TRAE_RAW_CHAT_PATH : TRAE_CHAT_PATH
     try {
-      return await this.fetchImpl(`${this.product.agentHost}/api/agent/v3/llm_utils_chat`, {
+      return await this.fetchImpl(`${this.product.agentHost}${path}`, {
         method: 'POST',
         headers,
         body,

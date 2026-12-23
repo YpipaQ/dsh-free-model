@@ -98,7 +98,7 @@ export interface ZcodeCredential {
    */
   account_name?: string
   /**
-   * 脱敏手机号（`159****0100`）。
+   * 脱敏手机号（`138****0000`）。
    *
    * ⚠ 它是**从 17 位 `user_id` 前 11 位派生**的，不是独立字段
    * （上游不下发手机号；智谱把手机号编进了 id 前缀）⇒
