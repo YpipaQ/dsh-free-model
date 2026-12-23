@@ -6,6 +6,7 @@ import {
 } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmModelInfo, LlmProviderInfo, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { ReasoningEffortId, ToolCallId } from '@deepseek-ai/dsh-llm'
+import { readCacheTokenCount } from './cache-token-count.js'
 import { AccountPool, providerCatalogVisible } from './account-pool.js'
 import { resolveCacheKey } from './cache-key.js'
 import { RemoteCatalogGate } from './remote-catalog-gate.js'
@@ -2102,16 +2103,20 @@ export class CodeArtsAdapter extends LlmAdapter {
           }
           if (data.usage) {
             const promptTokens = data.usage.prompt_tokens ?? 0
-            const cachedTokens = (data.usage as { prompt_tokens_details?: { cached_tokens?: number } }).prompt_tokens_details?.cached_tokens
-              ?? (data.usage as { prompt_cache_hit_tokens?: number }).prompt_cache_hit_tokens
+            const cachedTokens = readCacheTokenCount((data.usage as { prompt_tokens_details?: { cached_tokens?: number } }).prompt_tokens_details?.cached_tokens)
+              ?? readCacheTokenCount((data.usage as { prompt_cache_hit_tokens?: number }).prompt_cache_hit_tokens)
               ?? 0
-            const cacheWriteTokens = (data.usage as { prompt_tokens_details?: { cache_write_tokens?: number } }).prompt_tokens_details?.cache_write_tokens
+            const cacheWriteTokens = readCacheTokenCount((data.usage as { prompt_tokens_details?: { cache_write_tokens?: number } }).prompt_tokens_details?.cache_write_tokens)
             const reasoningTokens = (data.usage as { completion_tokens_details?: { reasoning_tokens?: number } }).completion_tokens_details?.reasoning_tokens
+            // 上游 `prompt_tokens` 含 cache write，必须从 input 扣除；钳到 0。
+            const inputTokens = Math.max(0, promptTokens - cachedTokens - (cacheWriteTokens ?? 0))
+            const outputTokens = data.usage.completion_tokens ?? 0
             yield {
               type: 'usage',
               usage: {
-                inputTokens: cachedTokens > 0 ? promptTokens - cachedTokens : promptTokens,
-                outputTokens: data.usage.completion_tokens ?? 0,
+                inputTokens,
+                outputTokens,
+                totalTokens: inputTokens + outputTokens + cachedTokens + (cacheWriteTokens ?? 0),
                 ...cachedTokens > 0 ? { cacheReadTokens: cachedTokens } : {},
                 ...cacheWriteTokens !== undefined && cacheWriteTokens > 0 ? { cacheWriteTokens } : {},
                 ...reasoningTokens !== undefined && reasoningTokens > 0 ? { reasoningTokens } : {},

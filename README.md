@@ -106,7 +106,7 @@ dsh plugin --profile web add dsh-our-free-model         # 回滚到上游 2.1.0
 | `packages/standalone/`（独立 Web 产品）、`worker/`（EAC 的 Cloudflare 授权网关）、`feed/` + `catalog/`（公告源与发布清单） | 三块卫星全部 `import` 被删车道，留着就是一套永远跑不起来的代码。 |
 
 规模变化：`src/` 从 **58 个模块 → 5 个**（`store/key/chan-relay/egress/trust`），宿主 `index.js` 从
-**2343 行 → 684 行**，浏览器半身 `client.js` 从 **5992 行 → 2595 行**，离线测试从 45 个套件 → **49 个**。
+**2343 行 → 684 行**，浏览器半身 `client.js` 从 **5992 行 → 2595 行**，离线测试从 45 个套件 → **50 个**。
 界面里所有 `animation` 与 `@keyframes` 也已删除。
 
 ## DSH 版本兼容
@@ -191,7 +191,7 @@ POST /chan-gateway/rotate  轮换中继密钥
 ## 测试
 
 ```bash
-npm test                            # 49 个离线套件，无需网络、不花额度
+npm test                            # 50 个离线套件，无需网络、不花额度
 node scripts/host-smoke-test.mjs     # 只跑宿主 HTTP 面
 node scripts/client-lint.mjs         # 只跑浏览器半身（字典键一一对应 + CSS 规则可达）
 ```
@@ -300,6 +300,7 @@ npm run channel-pack      # 从 vendor/channel-pack/src 重新打包（需要 es
 | `channel-trae-model-access` | TRAE 按账号的**会员权限**：目录里 `access.identity_list` 决定某身份能否调某模型；`1005` 必须记成 `membership`（**不是**限流，不写 `modelRateLimits`），空名单/功能关闭/身份查询失败都不得推断「无权限」 |
 | `channel-trae-request-stability` | TRAE 请求模块回归上游：`4006`/`4027` 是确定性失败（落 `SERVER` 会被重试 6 次、放大风控）；HTTP 结构化 `1005` 识为 `hard-plan`；空 SSE 重试**按账号**记；HTTP 与流内共享 `rotate()`/`tried`；`resolveSoloDeviceId` 只对**纯数字** uid 派生；目录白名单兼容 PascalCase |
 | `channel-trae-raw-chat` | TRAE 对话迁到 **raw_chat v2**（`/api/ide/v2/llm_raw_chat`）：旧端点把 completion 输出硬截断在 16000 token；新端点按 `model_name` 的 `__dev`/`__max` 明细走完整输出预算。要求新 IDE 版本头 + 路由头；目录没声明明细名时**回退旧端点**（不猜）；Max 档只认 `__max` 明细 |
+| `channel-usage-totals` | usage 统计口径：`inputTokens` 必须扣掉 `cacheWriteTokens`（`prompt_tokens_details` 是 prompt 的 breakdown），并给出 `totalTokens` = input + output + cacheRead + cacheWrite（buddy / codearts / lobsterai / openai-compat / minimax / trae 六处） |
 | `channel-trae-lottery-promo` | TRAE 1024 打卡抽奖（不可逆写操作：`granted` 先于资格判、`work_extra` 的字符串布尔要认、拿不到资格 fail-closed、奖品如实转述）与**闲时折扣徽标**（只认 `data.off_peak`、会员/补贴子键跳过、`windowsDeclared` 区分「没声明」与「读不懂」、徽标在读取时刻求值） |
 | `channel-service-name` | cordis 服务名冲突让位：与同源插件同装时裸名（`traeAuth` / `qoderAuth` / `accountPool` …）会被对方先占，重复注册会抛错并**打断整个 `apply()`** ⇒ 被占时让位到 `codearts-auth:<name>`，空闲时行为逐字节不变；`ownAccountPool` 必须优先自己的命名空间（两池不同文件，读错会串账号） |
 | `channel-upstream-2026-12-22` | 照搬上游两个实质修复：豆包 `need_deep_think` 必须是 `item_id`（旧实现未指定思考强度时发 0 ⇒ 上游回落**默认模型**，按另一个模型计费）；CodeArts 业务码须认**数字字符串**且活动/领取/确认端点必须要求信封（旧实现把 `"40302"` 当「无 code」⇒ 误报领取成功） |

@@ -637,6 +637,14 @@ export async function* consumeMinimaxSse(
   if (!sawAnyChunk) {
     throw new Error('minimax: 模型未返回任何内容块')
   }
-  yield { type: 'usage', usage }
+  // DSH normalizeUsage 要求 totalTokens 覆盖互斥的 input/cache/output 总和。
+  yield {
+    type: 'usage',
+    usage: {
+      ...usage,
+      totalTokens: usage.inputTokens + usage.outputTokens
+        + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0),
+    },
+  }
   yield { type: 'finish', reason: mapMinimaxStopReason(stopReason) }
 }

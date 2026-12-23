@@ -133,6 +133,8 @@ const suites = [
   ['channel-trae-lottery-promo', 'channel-trae-lottery-promo-test.mjs', []],
   // TRAE 对话迁移 raw_chat v2：解除 16K 输出截断（旧端点硬截断）。
   ['channel-trae-raw-chat', 'channel-trae-raw-chat-test.mjs', []],
+  // usage 口径：input 扣 cacheWrite + totalTokens 覆盖互斥总和（上游 12-22/23）。
+  ['channel-usage-totals', 'channel-usage-totals-test.mjs', []],
   // ZCode：system 数组恒 3 块（第 4 块 ⇒ 405+3012），调用方 system 走 messages。
   ['channel-zcode-system-blocks', 'channel-zcode-system-blocks-test.mjs', []],
   // ZCode 405 恒不可重试（归 SERVER 会让 harness 白重试 5 轮并累积账号冷却惩罚）。

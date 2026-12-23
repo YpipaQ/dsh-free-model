@@ -34692,6 +34692,11 @@ import {
 } from "@deepseek-ai/dsh-llm";
 import { ReasoningEffortId, ToolCallId } from "@deepseek-ai/dsh-llm";
 
+// vendor/channel-pack/src/cache-token-count.ts
+function readCacheTokenCount(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : void 0;
+}
+
 // vendor/channel-pack/src/account-pool.ts
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
 
@@ -38303,14 +38308,17 @@ var CodeArtsAdapter = class extends LlmAdapter {
           }
           if (data.usage) {
             const promptTokens = data.usage.prompt_tokens ?? 0;
-            const cachedTokens = data.usage.prompt_tokens_details?.cached_tokens ?? data.usage.prompt_cache_hit_tokens ?? 0;
-            const cacheWriteTokens = data.usage.prompt_tokens_details?.cache_write_tokens;
+            const cachedTokens = readCacheTokenCount(data.usage.prompt_tokens_details?.cached_tokens) ?? readCacheTokenCount(data.usage.prompt_cache_hit_tokens) ?? 0;
+            const cacheWriteTokens = readCacheTokenCount(data.usage.prompt_tokens_details?.cache_write_tokens);
             const reasoningTokens = data.usage.completion_tokens_details?.reasoning_tokens;
+            const inputTokens = Math.max(0, promptTokens - cachedTokens - (cacheWriteTokens ?? 0));
+            const outputTokens = data.usage.completion_tokens ?? 0;
             yield {
               type: "usage",
               usage: {
-                inputTokens: cachedTokens > 0 ? promptTokens - cachedTokens : promptTokens,
-                outputTokens: data.usage.completion_tokens ?? 0,
+                inputTokens,
+                outputTokens,
+                totalTokens: inputTokens + outputTokens + cachedTokens + (cacheWriteTokens ?? 0),
                 ...cachedTokens > 0 ? { cacheReadTokens: cachedTokens } : {},
                 ...cacheWriteTokens !== void 0 && cacheWriteTokens > 0 ? { cacheWriteTokens } : {},
                 ...reasoningTokens !== void 0 && reasoningTokens > 0 ? { reasoningTokens } : {}
@@ -40119,16 +40127,19 @@ var BuddyAdapter = class _BuddyAdapter extends LlmAdapter2 {
           }
           if (data.usage) {
             const promptTokens = data.usage.prompt_tokens ?? 0;
-            const cachedTokens = data.usage.prompt_tokens_details?.cached_tokens ?? data.usage.prompt_cache_hit_tokens ?? 0;
-            const cacheWriteTokens = data.usage.prompt_tokens_details?.cache_write_tokens;
+            const cachedTokens = readCacheTokenCount(data.usage.prompt_tokens_details?.cached_tokens) ?? readCacheTokenCount(data.usage.prompt_cache_hit_tokens) ?? 0;
+            const cacheWriteTokens = readCacheTokenCount(data.usage.prompt_tokens_details?.cache_write_tokens);
             const reasoningTokens = data.usage.completion_tokens_details?.reasoning_tokens;
+            const inputTokens = Math.max(0, promptTokens - cachedTokens - (cacheWriteTokens ?? 0));
+            const outputTokens = data.usage.completion_tokens ?? 0;
             yield {
               type: "usage",
               usage: {
                 // 与 codearts 一致：inputTokens 只计**未命中缓存**的部分，
                 // 命中部分单列 cacheReadTokens，否则缓存命中率显示会偏大。
-                inputTokens: cachedTokens > 0 ? promptTokens - cachedTokens : promptTokens,
-                outputTokens: data.usage.completion_tokens ?? 0,
+                inputTokens,
+                outputTokens,
+                totalTokens: inputTokens + outputTokens + cachedTokens + (cacheWriteTokens ?? 0),
                 ...cachedTokens > 0 ? { cacheReadTokens: cachedTokens } : {},
                 ...cacheWriteTokens !== void 0 && cacheWriteTokens > 0 ? { cacheWriteTokens } : {},
                 ...reasoningTokens !== void 0 && reasoningTokens > 0 ? { reasoningTokens } : {}
@@ -41528,16 +41539,21 @@ var LobsteraiAdapter = class extends LlmAdapter3 {
           }
           if (data.usage) {
             const promptTokens = data.usage.prompt_tokens ?? 0;
-            const cachedTokens = data.usage.prompt_tokens_details?.cached_tokens ?? data.usage.prompt_cache_hit_tokens ?? 0;
+            const cachedTokens = readCacheTokenCount(data.usage.prompt_tokens_details?.cached_tokens) ?? readCacheTokenCount(data.usage.prompt_cache_hit_tokens) ?? 0;
+            const cacheWriteTokens = readCacheTokenCount(data.usage.prompt_tokens_details?.cache_write_tokens);
             const reasoningTokens = data.usage.completion_tokens_details?.reasoning_tokens;
+            const inputTokens = Math.max(0, promptTokens - cachedTokens - (cacheWriteTokens ?? 0));
+            const outputTokens = data.usage.completion_tokens ?? 0;
             yield {
               type: "usage",
               usage: {
                 // inputTokens 只计**未命中缓存**的部分，命中部分单列
                 // cacheReadTokens，否则缓存命中率显示会偏大。
-                inputTokens: cachedTokens > 0 ? promptTokens - cachedTokens : promptTokens,
-                outputTokens: data.usage.completion_tokens ?? 0,
+                inputTokens,
+                outputTokens,
+                totalTokens: inputTokens + outputTokens + cachedTokens + (cacheWriteTokens ?? 0),
                 ...cachedTokens > 0 ? { cacheReadTokens: cachedTokens } : {},
+                ...cacheWriteTokens !== void 0 && cacheWriteTokens > 0 ? { cacheWriteTokens } : {},
                 ...reasoningTokens !== void 0 && reasoningTokens > 0 ? { reasoningTokens } : {}
               }
             };
@@ -42952,16 +42968,21 @@ async function* consumeOpenAiSse(response, options, config) {
         }
         if (data.usage) {
           const promptTokens = data.usage.prompt_tokens ?? 0;
-          const cachedTokens = data.usage.prompt_tokens_details?.cached_tokens ?? data.usage.prompt_cache_hit_tokens ?? 0;
+          const cachedTokens = readCacheTokenCount(data.usage.prompt_tokens_details?.cached_tokens) ?? readCacheTokenCount(data.usage.prompt_cache_hit_tokens) ?? 0;
+          const cacheWriteTokens = readCacheTokenCount(data.usage.prompt_tokens_details?.cache_write_tokens);
           const reasoningTokens = data.usage.completion_tokens_details?.reasoning_tokens;
+          const inputTokens = Math.max(0, promptTokens - cachedTokens - (cacheWriteTokens ?? 0));
+          const outputTokens = data.usage.completion_tokens ?? 0;
           yield {
             type: "usage",
             usage: {
               // inputTokens 只计**未命中缓存**的部分，命中部分单列
               // cacheReadTokens，否则缓存命中率显示会偏大。
-              inputTokens: cachedTokens > 0 ? promptTokens - cachedTokens : promptTokens,
-              outputTokens: data.usage.completion_tokens ?? 0,
+              inputTokens,
+              outputTokens,
+              totalTokens: inputTokens + outputTokens + cachedTokens + (cacheWriteTokens ?? 0),
               ...cachedTokens > 0 ? { cacheReadTokens: cachedTokens } : {},
+              ...cacheWriteTokens !== void 0 && cacheWriteTokens > 0 ? { cacheWriteTokens } : {},
               ...reasoningTokens !== void 0 && reasoningTokens > 0 ? { reasoningTokens } : {}
             }
           };
@@ -43719,11 +43740,6 @@ function canonicalReasoningEffortFor(effort) {
 
 // vendor/channel-pack/src/trae.ts
 import { createHash as createHash4, randomBytes as randomBytes4, randomUUID as randomUUID3 } from "node:crypto";
-
-// vendor/channel-pack/src/cache-token-count.ts
-function readCacheTokenCount(value) {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : void 0;
-}
 
 // vendor/channel-pack/src/trae-product.ts
 var TRAE_AGENT_HOST = "https://trae-api-cn.mchost.guru";
@@ -44620,9 +44636,12 @@ function traeUsageFromTokenUsage(raw) {
   const reasoningTokens = num2(raw.reasoning_tokens);
   const billed = (promptTokens ?? 0) - (cacheRead ?? 0) - (cacheWrite ?? 0);
   const inputTokens = Math.max(0, billed);
+  const outputTokens = completionTokens ?? 0;
   return {
     inputTokens,
-    outputTokens: completionTokens ?? 0,
+    outputTokens,
+    // DSH normalizeUsage 要求 totalTokens 覆盖互斥的 input/cache/output 总和。
+    totalTokens: inputTokens + outputTokens + (cacheRead ?? 0) + (cacheWrite ?? 0),
     ...cacheRead !== void 0 ? { cacheReadTokens: cacheRead } : {},
     ...cacheWrite !== void 0 && cacheWrite > 0 ? { cacheWriteTokens: cacheWrite } : {},
     ...reasoningTokens !== void 0 && reasoningTokens > 0 ? { reasoningTokens } : {}
@@ -72058,7 +72077,13 @@ async function* consumeMinimaxSse(options) {
   if (!sawAnyChunk) {
     throw new Error("minimax: \u6A21\u578B\u672A\u8FD4\u56DE\u4EFB\u4F55\u5185\u5BB9\u5757");
   }
-  yield { type: "usage", usage };
+  yield {
+    type: "usage",
+    usage: {
+      ...usage,
+      totalTokens: usage.inputTokens + usage.outputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+    }
+  };
   yield { type: "finish", reason: mapMinimaxStopReason(stopReason) };
 }
 
@@ -79768,6 +79793,7 @@ export {
   persistCredentialSafely,
   promotionBadgeFor,
   readLotteryCredits,
+  readMinimaxUsage,
   readTraeAllowedIdentities,
   readTraeBooleanish,
   readTraeLotteryPrize,

@@ -29,6 +29,7 @@ import {
 } from '@deepseek-ai/dsh-llm'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmModelInfo, LlmProviderInfo, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
+import { readCacheTokenCount } from './cache-token-count.js'
 import { AccountPool, providerCatalogVisible } from './account-pool.js'
 import { RemoteCatalogGate } from './remote-catalog-gate.js'
 import { settingsNamespaceFor } from './settings-compat.js'
@@ -1518,18 +1519,24 @@ export class LobsteraiAdapter extends LlmAdapter {
           if (data.usage) {
             const promptTokens = data.usage.prompt_tokens ?? 0
             // 缓存命中字段有多处来源，取首个有值的（与 buddy 侧同口径）。
-            const cachedTokens = data.usage.prompt_tokens_details?.cached_tokens
-              ?? data.usage.prompt_cache_hit_tokens
+            const cachedTokens = readCacheTokenCount(data.usage.prompt_tokens_details?.cached_tokens)
+              ?? readCacheTokenCount(data.usage.prompt_cache_hit_tokens)
               ?? 0
+            const cacheWriteTokens = readCacheTokenCount(data.usage.prompt_tokens_details?.cache_write_tokens)
             const reasoningTokens = data.usage.completion_tokens_details?.reasoning_tokens
+            // 上游 `prompt_tokens` 含 cache write，必须从 input 扣除；钳到 0。
+            const inputTokens = Math.max(0, promptTokens - cachedTokens - (cacheWriteTokens ?? 0))
+            const outputTokens = data.usage.completion_tokens ?? 0
             yield {
               type: 'usage',
               usage: {
                 // inputTokens 只计**未命中缓存**的部分，命中部分单列
                 // cacheReadTokens，否则缓存命中率显示会偏大。
-                inputTokens: cachedTokens > 0 ? promptTokens - cachedTokens : promptTokens,
-                outputTokens: data.usage.completion_tokens ?? 0,
+                inputTokens,
+                outputTokens,
+                totalTokens: inputTokens + outputTokens + cachedTokens + (cacheWriteTokens ?? 0),
                 ...cachedTokens > 0 ? { cacheReadTokens: cachedTokens } : {},
+                ...cacheWriteTokens !== undefined && cacheWriteTokens > 0 ? { cacheWriteTokens } : {},
                 ...reasoningTokens !== undefined && reasoningTokens > 0 ? { reasoningTokens } : {},
               },
             }

@@ -12,7 +12,7 @@
 | --- | --- |
 | `index.js` | `722fd6569f9d010d27c09d3b2a0ce9a72a24685c7a48544dfe786a1d0447f307` |
 | `client.js` | `e74f1985665c6eed9c1ceeb730e4d00777d7d57dd1a5086b3e6d9d378c1922c2` |
-| `vendor/channel-pack/pack.js` | `92dfa9e7e77cceceda6e647047ce9754f0e112a6a98bc2aa8da1720fc74b1925` |
+| `vendor/channel-pack/pack.js` | `ad827869ef2085f4ab2ab9317e71ccd2db907318d4cddb6fb8b111e8c5362c89` |
 
 ⚠️ `pack.js` 的指纹随每次「刷新模型数据 / 移植上游修复」而变（它是构建产物）。
 上面的值对应**3.2.0（2026-11-16：目录刷新改为每日一次 + 账号变更即时）之后**的版本；
