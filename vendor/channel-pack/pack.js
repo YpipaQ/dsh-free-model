@@ -43696,20 +43696,30 @@ var CANONICAL_REASONING_EFFORTS = Object.freeze([
   "max",
   "ultra"
 ]);
+var DOUBAO_EFFORT_NAMES = /* @__PURE__ */ new Map([
+  ["3", "low"],
+  ["4", "medium"],
+  ["5", "high"],
+  ["6", "xhigh"],
+  ["7", "max"]
+]);
+function declaredEffortName(id, provider) {
+  return provider === "doubao" ? DOUBAO_EFFORT_NAMES.get(id) ?? id : id;
+}
 function reasoningRankOf(effort) {
   return Object.prototype.hasOwnProperty.call(REASONING_EFFORT_RANK, effort) ? REASONING_EFFORT_RANK[effort] : void 0;
 }
 function isThinkingOffEffort(effort) {
   return reasoningRankOf(effort) === 0;
 }
-function translateReasoningEffort(requested, declared) {
+function translateReasoningEffort(requested, declared, provider) {
   if (declared.includes(requested)) return { kind: "exact", effort: requested };
   const rank = reasoningRankOf(requested);
   if (rank === void 0) return { kind: "unknown" };
   const wantOff = rank === 0;
   let best;
   for (const candidate of declared) {
-    const candidateRank = reasoningRankOf(candidate);
+    const candidateRank = reasoningRankOf(declaredEffortName(candidate, provider));
     if (candidateRank === void 0) continue;
     if (candidateRank === 0 !== wantOff) continue;
     const distance = Math.abs(candidateRank - rank);
@@ -43720,7 +43730,8 @@ function translateReasoningEffort(requested, declared) {
   if (best === void 0) return { kind: "unexpressible" };
   return { kind: "mapped", effort: best.effort, requested, rank };
 }
-function canonicalReasoningEffortFor(effort) {
+function canonicalReasoningEffortFor(id, provider) {
+  const effort = declaredEffortName(id, provider);
   if (CANONICAL_REASONING_EFFORTS.includes(effort)) return effort;
   const rank = reasoningRankOf(effort);
   if (rank === void 0) return void 0;
@@ -61240,7 +61251,7 @@ function resolveGatewayConfig(env = process.env) {
 function effortIdOf(raw) {
   return typeof raw === "string" && raw.length > 0 ? raw : void 0;
 }
-function effortView(efforts, defaultEffort) {
+function effortView(efforts, defaultEffort, provider) {
   if (!Array.isArray(efforts)) return void 0;
   const rows = [];
   const canonicalSeen = /* @__PURE__ */ new Set();
@@ -61248,7 +61259,7 @@ function effortView(efforts, defaultEffort) {
   for (const effort of efforts) {
     const id = effortIdOf(effort?.id);
     if (id === void 0) continue;
-    const canonical = canonicalReasoningEffortFor(id);
+    const canonical = canonicalReasoningEffortFor(id, provider);
     rows.push({
       id,
       name: effortIdOf(effort?.name) ?? id,
@@ -61268,12 +61279,12 @@ function effortView(efforts, defaultEffort) {
     openai_efforts: openaiEfforts
   };
 }
-function effortResolutions(declared) {
+function effortResolutions(declared, provider) {
   if (declared.length === 0) {
     return CANONICAL_REASONING_EFFORTS.map((requested) => ({ requested, outcome: "ignored" }));
   }
   return CANONICAL_REASONING_EFFORTS.map((requested) => {
-    const result = translateReasoningEffort(requested, declared);
+    const result = translateReasoningEffort(requested, declared, provider);
     if (result.kind === "exact") return { requested, outcome: "exact", applied: result.effort };
     if (result.kind === "mapped") return { requested, outcome: "mapped", applied: result.effort };
     return { requested, outcome: "unexpressible" };
@@ -61335,7 +61346,7 @@ async function collectGatewayEffortViews(llm, groups, onError) {
   await Promise.all(groups.flatMap(({ provider, models }) => models.map(async (model) => {
     try {
       const info = await resolve2.call(llm, provider, model.id);
-      const view = effortView(info?.reasoning?.efforts, info?.reasoning?.defaultEffort);
+      const view = effortView(info?.reasoning?.efforts, info?.reasoning?.defaultEffort, provider);
       if (view !== void 0) views.set(toOpenAiModelId(provider, model.id), view);
     } catch (error) {
       onError?.(provider, new Error(
@@ -70415,7 +70426,7 @@ function createOpenAiGateway(options) {
           // 可以直接抄进 OpenAI 客户端的规范名；`efforts` 为空时它也为空
           // （该模型不声明档位 → 网关不下发任何档位，按模型默认走）。
           openai_efforts: reasoning?.openai_efforts ?? [],
-          resolutions: effortResolutions(declared)
+          resolutions: effortResolutions(declared, model.provider)
         };
       })
     });
@@ -79750,6 +79761,7 @@ export {
   ZCODE_INFERENCE_MIN_APP_VERSION,
   apply,
   buildZcodeSystemBlocks,
+  canonicalReasoningEffortFor,
   channelProxyBypassed,
   classifyTraeStreamCode,
   codeartsContextWindow,
@@ -79764,6 +79776,8 @@ export {
   doubaoDerivedDeviceIdentity,
   doubaoDeviceIdentityOf,
   drainCredentialRecovery,
+  effortResolutions,
+  effortView,
   extractTraeCommercialActivities,
   fetchTraeCreditBalance,
   fetchTraePayIdentity,
@@ -79798,6 +79812,7 @@ export {
   readTraeBooleanish,
   readTraeLotteryPrize,
   readTraeOffPeakDiscount,
+  reasoningRankOf,
   refreshCatalogsOnce,
   resolveCacheKey,
   resolveServiceName,
@@ -79818,6 +79833,7 @@ export {
   traeSOLOHeaders,
   traeUsageFromTokenUsage,
   transformToSOLOBody,
+  translateReasoningEffort,
   withCallerSystem,
   zcodeInferenceAppVersion
 };

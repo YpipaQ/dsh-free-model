@@ -107,6 +107,9 @@ export { streamErrorCode, isTraePlanLimitBody, isStreamPayloadTooLargeError } fr
 // ⚠️ **仅供离线套件**：SOLO `token_usage` → DSH `TokenUsage` 的归一（含缓存互斥减法）。
 // 缺陷本体现在表现为 `cacheReadTokens` 恒缺席 ⇒ DSH 把它归一成 0 ⇒ 界面「命中 0%」。
 export { traeUsageFromTokenUsage } from './trae.js'
+// ⚠️ **仅供离线套件**：思考档位翻译（含 doubao 数字 id → 规范名）。
+export { translateReasoningEffort, canonicalReasoningEffortFor, reasoningRankOf } from './reasoning-ladder.js'
+export { effortView, effortResolutions } from './openai-gateway/effort-view.js'
 // ⚠️ **仅供离线套件**：usage 统计（cacheWrite 扣除 + totalTokens）。
 export { readMinimaxUsage } from './minimax-messages.js'
 // ⚠️ **仅供离线套件**：TRAE 冷却按类别分档（4011 必须 60s，不能 1h）。

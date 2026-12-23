@@ -198,7 +198,7 @@ export async function collectGatewayEffortViews(
       const info = await resolve.call(llm, provider, model.id) as {
         reasoning?: { efforts?: readonly { id?: unknown; name?: unknown }[]; defaultEffort?: unknown }
       } | undefined
-      const view = effortView(info?.reasoning?.efforts, info?.reasoning?.defaultEffort)
+      const view = effortView(info?.reasoning?.efforts, info?.reasoning?.defaultEffort, provider)
       if (view !== undefined) views.set(toOpenAiModelId(provider, model.id), view)
     } catch (error) {
       onError?.(provider, new Error(
