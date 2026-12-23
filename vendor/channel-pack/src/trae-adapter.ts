@@ -2054,6 +2054,22 @@ export class TraeAdapter extends LlmAdapter {
         : finishReason === 'tool_calls' || toolOrder.length > 0
           ? { kind: 'tool-calls' as const }
           : { kind: 'stop' as const }
+    /**
+     * #1309 / #1321：`deepseek-v4.1-flash-1214` 只返回思考、没有正文或工具调用
+     * 时，上游仍会以 `finish_reason: stop` 正常收尾 —— 不能把它当成正常回答。
+     *
+     * ⚠️ 思考与用量已经产出，故**不能**报 `EMPTY_RESPONSE`（宿主默认策略会重放
+     * 已消费的轮次）；给一个专属错误码，让用户知道「只有思考」而非「答完了」。
+     */
+    if (options.model === 'deepseek-v4.1-flash-1214' && finishReason === 'stop'
+      && reason.kind === 'stop' && blockCount > 0 && !emittedProse && toolOrder.length === 0) {
+      options.signal?.throwIfAborted()
+      yield { type: 'finish', reason: { kind: 'error', failure: {
+        code: 'TRAE_REASONING_ONLY',
+        message: 'TRAE 已结束回复，但只返回了思考内容，没有正文或工具调用。',
+      } } }
+      return
+    }
     // 零内容块响应（例如本次只收到过那个被压制的空白 reasoning）否则会以
     // `stop` 收场 —— 那是 DSH `EMPTY_RESPONSE` 契约明令禁止的静默结束。
     // ⚠️ 传入的是**上面已算好的** `reason`（含 loopDetected / length /

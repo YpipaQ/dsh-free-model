@@ -46172,6 +46172,14 @@ var TraeAdapter = class extends LlmAdapter5 {
     ) ? { kind: "error", failure: toolArgsInvalidFailure(
       toolArgsInvalidBlocks(invalidArgBlocks)
     ) } : finishReason2 === "length" || finishReason2 === void 0 && toolOrder.length > 0 || argsTruncated || proseCutByStopString || droppedUnnamedCalls && toolOrder.length === 0 ? { kind: "max-tokens" } : finishReason2 === "tool_calls" || toolOrder.length > 0 ? { kind: "tool-calls" } : { kind: "stop" };
+    if (options.model === "deepseek-v4.1-flash-1214" && finishReason2 === "stop" && reason.kind === "stop" && blockCount > 0 && !emittedProse && toolOrder.length === 0) {
+      options.signal?.throwIfAborted();
+      yield { type: "finish", reason: { kind: "error", failure: {
+        code: "TRAE_REASONING_ONLY",
+        message: "TRAE \u5DF2\u7ED3\u675F\u56DE\u590D\uFF0C\u4F46\u53EA\u8FD4\u56DE\u4E86\u601D\u8003\u5185\u5BB9\uFF0C\u6CA1\u6709\u6B63\u6587\u6216\u5DE5\u5177\u8C03\u7528\u3002"
+      } } };
+      return;
+    }
     yield { type: "finish", reason: resolveEmptyResponseReason(reason, blockCount) };
   }
 };

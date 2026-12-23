@@ -115,7 +115,7 @@ whose check-in has a cost (ZCode, Doubao) are excluded and are never attempted i
 
 Sizes: `src/` went from **58 modules to 5** (`store/key/chan-relay/egress/trust`), the host `index.js`
 from **2343 to 684 lines**, the browser half `client.js` from **5992 to 2595 lines**, and the offline
-suites from 45 to **51**. Every `animation` and `@keyframes` rule is gone as well.
+suites from 45 to **52**. Every `animation` and `@keyframes` rule is gone as well.
 
 ## DSH version compatibility
 
@@ -204,7 +204,7 @@ the browser half talks to it over the shell's `connection` RPC (`usage.tokenLedg
 ## Tests
 
 ```bash
-npm test                            # 51 offline suites: no network, no quota
+npm test                            # 52 offline suites: no network, no quota
 node scripts/host-smoke-test.mjs     # the host HTTP surface only
 node scripts/client-lint.mjs         # the browser half only (dictionary keys, CSS reachability)
 ```
@@ -322,6 +322,7 @@ accounts, quotas and credit rules belong to their providers — follow their ter
 | `channel-trae-raw-chat` | TRAE chat moved to **raw_chat v2** (`/api/ide/v2/llm_raw_chat`): the old endpoint hard-truncates completions at 16000 tokens; the new one uses the full budget via the `__dev`/`__max` model-name details. Needs the new IDE version and routing headers; **falls back** to the old endpoint when the catalog declares no detail name (never guessed); Max mode accepts only `__max` |
 | `channel-usage-totals` | usage accounting: `inputTokens` must subtract `cacheWriteTokens` (`prompt_tokens_details` is a breakdown of `prompt_tokens`), and `totalTokens` must be input + output + cacheRead + cacheWrite (buddy / codearts / lobsterai / openai-compat / minimax / trae) |
 | `channel-doubao-effort-name` | Doubao declares reasoning efforts with **numeric ids** (3..7); the gateway maps them to OpenAI canonical names (`3→low` … `7→max`) only when `provider === 'doubao'` — otherwise `openai_efforts` is empty and a client asking for `low` reads as unexpressible |
+| `channel-trae-reasoning-only` | When TRAE `deepseek-v4.1-flash-1214` ends with only reasoning (no prose, no tool calls) upstream still reports `stop` — it must not read as a normal completion and gets the dedicated `TRAE_REASONING_ONLY` code (not `EMPTY_RESPONSE`, which would make the host replay a consumed turn); other models are unaffected |
 | `channel-trae-lottery-promo` | TRAE 1024 check-in lottery (irreversible write: `granted` checked before eligibility, `work_extra` string booleans accepted, fail-closed on missing eligibility, prize reported verbatim) and **off-peak badge** (only `data.off_peak`, member/subsidy sub-keys skipped, `windowsDeclared` separates \"not declared\" from \"unreadable\", badge evaluated at read time) |
 | `channel-service-name` | cordis service-name yield: with the sibling plugin installed the bare names (`traeAuth`, `qoderAuth`, `accountPool`, …) are taken first, and a duplicate registration throws and **aborts the whole `apply()`** ⇒ yield to `codearts-auth:<name>` (byte-identical when free); `ownAccountPool` must prefer its own namespace (the two pools are different files, reading the wrong one mixes accounts) |
 | `channel-upstream-2026-12-22` | Ports two substantive upstream fixes: Doubao `need_deep_think` must be `item_id` (the old code sent 0 when no effort was given ⇒ upstream fell back to its **default model**, billing another one); CodeArts business codes must accept **numeric strings** and activity/claim/confirm endpoints must require an envelope (the old code read `"40302"` as "no code" ⇒ reported a failed claim as success) |
