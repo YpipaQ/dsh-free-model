@@ -82,6 +82,8 @@ window.__ModuleLoader__.load({
         'chan.act.refresh': '续期',
         'chan.act.test': '测试',
         'chan.act.delete': '移除',
+        'chan.act.moveUp': '上移',
+        'chan.act.moveDown': '下移',
         'chan.act.claim': '一键领取',
         'chan.fold.accounts': '账号',
         'chan.fold.models': '模型',
@@ -266,6 +268,8 @@ window.__ModuleLoader__.load({
         'chan.act.refresh': 'Refresh',
         'chan.act.test': 'Test',
         'chan.act.delete': 'Remove',
+        'chan.act.moveUp': 'Move up',
+        'chan.act.moveDown': 'Move down',
         'chan.act.claim': 'Claim daily',
         'chan.fold.accounts': 'Accounts',
         'chan.fold.models': 'Models',
@@ -601,6 +605,10 @@ window.__ModuleLoader__.load({
 .ofm_acctmeta{font-size:10.5px;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
 .ofm_balanceerror{flex-basis:100%;overflow-wrap:anywhere;color:var(--dsw-alias-state-error-primary);font-size:11px}
 .ofm_acctacts{margin-left:auto;display:flex;gap:5px;flex-wrap:wrap}
+.ofm_acctorder{display:inline-flex;flex-direction:column;gap:2px}
+.ofm_ordbtn{font:inherit;font-size:9px;line-height:1;padding:2px 5px;border-radius:6px;border:1px solid color-mix(in srgb,var(--dsw-alias-border-l2) 85%,transparent);background:color-mix(in srgb,var(--dsw-alias-bg-layer-3) 70%,transparent);color:var(--dsw-alias-label-secondary);cursor:pointer;transition:border-color .16s ease,color .16s ease}
+.ofm_ordbtn:hover:not(:disabled){border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary) 60%,transparent);color:var(--dsw-alias-label-primary)}
+.ofm_ordbtn:disabled{opacity:.35;cursor:default}
 .ofm_modellist{display:flex;flex-direction:column;gap:4px;max-height:238px;overflow:auto;padding-right:2px}
 .ofm_modelrow{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 55%,transparent);font-size:11.5px;transition:background .15s ease}
 .ofm_modelrow:hover{background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 85%,transparent)}
@@ -1696,6 +1704,34 @@ window.__ModuleLoader__.load({
         try { await fn() } catch (error) { onError(channel, error) } finally { setBusy('') }
       }
 
+      /**
+       * 手动调整账号顺序：上移/下移一位。
+       *
+       * 顺序即自动选号与限流换号的候选优先级（`AccountPool.reorderAccounts`），
+       * 因此不是纯 UI 操作 —— 每次移动都把**该 provider 全部账号 id** 的目标顺序
+       * 整体发给 `account.reorder`（服务端要求集合一致，拒绝只传一部分）。
+       * 余额分档渠道（buddy/workbuddy/loomy）仍在档内按这个顺序挑号。
+       */
+      const moveAccount = async (accountId, delta) => {
+        if (busy !== '' || !rpc || !Array.isArray(accounts)) return
+        const index = accounts.findIndex(row => row.id === accountId)
+        const target = index + delta
+        if (index < 0 || target < 0 || target >= accounts.length) return
+        const ordered = accounts.map(row => row.id)
+        const moved = ordered[index]
+        ordered[index] = ordered[target]
+        ordered[target] = moved
+        await accountAction('move:' + accountId, accountId, async () => {
+          try {
+            await rpc('account.reorder', { provider: channel.id, orderedIds: ordered })
+          } finally {
+            // 成功：取服务端权威顺序；失败（如列表已过期）：重拉一次让界面回到
+            // 与后端一致的顺序，避免「点完箭头界面动了、后端没动」的假象。
+            await loadAccounts()
+          }
+        })
+      }
+
       const setAllModels = async disabled => {
         if (busy !== '' || modelBatchPending.current || !rpc || !models?.length) return
         modelBatchPending.current = true
@@ -1796,10 +1832,24 @@ window.__ModuleLoader__.load({
         open === 'accounts' ? h('div', { className: 'ofm_chanfold' },
           accounts === undefined ? h('div', { className: 'ofm_skel', style: { minHeight: 44 } })
             : accounts.length === 0 ? h('p', { className: 'ofm_note' }, t('chan.noAccount'))
-              : h('div', { className: 'ofm_acctlist' }, accounts.map(row => {
+              : h('div', { className: 'ofm_acctlist' }, accounts.map((row, index) => {
                 const credit = creditFor(row.id)
                 const pending = row.refreshable !== true && !Number.isFinite(row.expiresAt)
                 return h('div', { className: 'ofm_acct' + (pending ? ' pending' : ''), key: row.id },
+                  // 左侧上下箭头：手动调整账号顺序（自动选号的候选优先级）。
+                  accounts.length > 1 ? h('span', { className: 'ofm_acctorder' },
+                    h('button', {
+                      type: 'button', className: 'ofm_ordbtn',
+                      disabled: busy !== '' || !rpc || index === 0,
+                      title: t('chan.act.moveUp'), 'aria-label': t('chan.act.moveUp'),
+                      onClick: () => void moveAccount(row.id, -1),
+                    }, '▲'),
+                    h('button', {
+                      type: 'button', className: 'ofm_ordbtn',
+                      disabled: busy !== '' || !rpc || index === accounts.length - 1,
+                      title: t('chan.act.moveDown'), 'aria-label': t('chan.act.moveDown'),
+                      onClick: () => void moveAccount(row.id, 1),
+                    }, '▼')) : null,
                   h('span', { className: 'ofm_acctname', title: row.nickname ?? row.id }, row.nickname ?? row.id),
                   h('span', { className: 'ofm_acctmeta' }, row.enabled === false ? t('chan.disabled') : t('chan.enabled'), ' · ', expiryText(row, t)),
                   credit?.todayCheckedIn === true && Number.isFinite(credit.todayCredit) ? h('span', { className: 'ofm_creditbadge' },

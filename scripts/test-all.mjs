@@ -149,6 +149,8 @@ const suites = [
   ['channel-trae-compat', 'channel-trae-compat-test.mjs', []],
   // Buddy/WorkBuddy 模型名单以服务器返回为准：远端已下架的兜底条目必须淘汰。
   ['channel-buddy-model-evict', 'channel-buddy-model-evict-test.mjs', []],
+  // 账号列表 ▲▼ 手动排序：发送完整顺序、边界禁用、失败回显并重拉。
+  ['channel-account-order', 'channel-account-order-test.mjs', []],
   // ZCode：system 数组恒 3 块（第 4 块 ⇒ 405+3012），调用方 system 走 messages。
   ['channel-zcode-system-blocks', 'channel-zcode-system-blocks-test.mjs', []],
   // ZCode 405 恒不可重试（归 SERVER 会让 harness 白重试 5 轮并累积账号冷却惩罚）。

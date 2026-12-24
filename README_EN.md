@@ -114,8 +114,8 @@ whose check-in has a cost (ZCode, Doubao) are excluded and are never attempted i
 | `packages/standalone/`, `worker/`, `feed/`, `catalog/` | All three satellite products `import` the deleted lane; keeping them means shipping code that can never run. |
 
 Sizes: `src/` went from **58 modules to 5** (`store/key/chan-relay/egress/trust`), the host `index.js`
-from **2343 to 684 lines**, the browser half `client.js` from **5992 to 2595 lines**, and the offline
-suites from 45 to **57**. Every `animation` and `@keyframes` rule is gone as well.
+from **2343 to 684 lines**, the browser half `client.js` from **5992 to 2665 lines**, and the offline
+suites from 45 to **58**. Every `animation` and `@keyframes` rule is gone as well.
 
 ## DSH version compatibility
 
@@ -204,7 +204,7 @@ the browser half talks to it over the shell's `connection` RPC (`usage.tokenLedg
 ## Tests
 
 ```bash
-npm test                            # 57 offline suites: no network, no quota
+npm test                            # 58 offline suites: no network, no quota
 node scripts/host-smoke-test.mjs     # the host HTTP surface only
 node scripts/client-lint.mjs         # the browser half only (dictionary keys, CSS reachability)
 ```
@@ -328,6 +328,7 @@ accounts, quotas and credit rules belong to their providers — follow their ter
 | `channel-trae-model-merge` | TRAE **keeps the larger Dev context window** when the same model appears in several channels (measured 116K vs 200K; the old code drifted with catalog order); when every account is rate-limited it calls `throwIfAllAccountsRateLimited` and raises `QUOTA_EXCEEDED` instead of a misleading `MISSING_CREDENTIAL` plus a useless refresh |
 | `channel-trae-compat` | TRAE compatibility and check-in auth rejection: exchange accepts `Result`/`result`/bare object; catalog accepts `function_configs` and a `data` envelope; check-in `1001`/`not able to authenticate you` classifies as `Identity` (60s); 403 business rejections (hard-plan/quota/identity) do not trigger a credential refresh |
 | `channel-buddy-model-evict` | Buddy / WorkBuddy model list follows the **server-returned catalog**: when the remote catalog is complete, fallback entries no longer returned by the server are dropped (no more "model is gone but still in the list"); incomplete catalogs keep the fallback as a safety net |
+| `channel-account-order` | Manual account ordering with ▲▼ buttons: each move sends the provider's **full** id list in target order to `account.reorder`; first-row ▲ and last-row ▼ are disabled; failures surface and reload the list; no buttons when a provider has one account |
 | `channel-trae-lottery-promo` | TRAE 1024 check-in lottery (irreversible write: `granted` checked before eligibility, `work_extra` string booleans accepted, fail-closed on missing eligibility, prize reported verbatim) and **off-peak badge** (only `data.off_peak`, member/subsidy sub-keys skipped, `windowsDeclared` separates \"not declared\" from \"unreadable\", badge evaluated at read time) |
 | `channel-service-name` | cordis service-name yield: with the sibling plugin installed the bare names (`traeAuth`, `qoderAuth`, `accountPool`, …) are taken first, and a duplicate registration throws and **aborts the whole `apply()`** ⇒ yield to `codearts-auth:<name>` (byte-identical when free); `ownAccountPool` must prefer its own namespace (the two pools are different files, reading the wrong one mixes accounts) |
 | `channel-upstream-2026-12-22` | Ports two substantive upstream fixes: Doubao `need_deep_think` must be `item_id` (the old code sent 0 when no effort was given ⇒ upstream fell back to its **default model**, billing another one); CodeArts business codes must accept **numeric strings** and activity/claim/confirm endpoints must require an envelope (the old code read `"40302"` as "no code" ⇒ reported a failed claim as success) |
