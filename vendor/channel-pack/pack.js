@@ -39355,13 +39355,14 @@ var BuddyAdapter = class _BuddyAdapter extends LlmAdapter2 {
     await this.catalogGate.run(async () => {
       const models = await fetchRemote();
       if (models.length === 0) return false;
-      const reconciled = this.reconcileWithFallback(models);
+      const complete = this.options.catalogComplete?.() ?? true;
+      const reconciled = this.reconcileWithFallback(models, complete);
       this.remoteModels = reconciled;
       this.remoteMeta = new Map(reconciled.map((model) => [model.id, model]));
       this.remoteContextWindows = new Map(
         reconciled.filter((model) => model.contextWindow !== void 0).map((model) => [model.id, model.contextWindow])
       );
-      this.remoteComplete = this.options.catalogComplete?.() ?? true;
+      this.remoteComplete = complete;
       return { got: true, complete: this.remoteComplete };
     });
   }
@@ -39389,11 +39390,12 @@ var BuddyAdapter = class _BuddyAdapter extends LlmAdapter2 {
    * 后缀规则不统一（`-f` / `-x` / `-sg` / `-ioa` 含义各异），猜错会放进
    * 不可用的模型。未标记的内部别名（如 `default`）不会被误留。
    */
-  reconcileWithFallback(models) {
+  reconcileWithFallback(models, complete = true) {
     const fallback = this.product.fallbackModels;
     if (fallback === void 0 || fallback.length === 0) return [...models];
     const remoteById = new Map(models.map((model) => [model.id, model]));
-    const reconciled = fallback.map((entry) => {
+    const source = complete ? fallback.filter((entry) => remoteById.has(entry.id)) : fallback;
+    const reconciled = source.map((entry) => {
       const remote = remoteById.get(entry.id);
       return {
         id: entry.id,

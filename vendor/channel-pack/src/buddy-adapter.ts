@@ -1186,7 +1186,10 @@ export class BuddyAdapter extends LlmAdapter {
       // /v3/config data.models[] 是权威来源（对齐 Rust TUI buddy_context_limits
       // 注入逻辑）：远端下发的上下文窗口优先于静态 fallback 表；
       // 能力字段（supportsImages / reasoning.supportedEfforts）同理。
-      const reconciled = this.reconcileWithFallback(models)
+      // 完整性先算出来：完整目录下「兜底表里有、远端已不下发」的模型要淘汰
+      // （否则已下架模型永远留在名单里）；残缺目录才保留兜底表补位。
+      const complete = this.options.catalogComplete?.() ?? true
+      const reconciled = this.reconcileWithFallback(models, complete)
       this.remoteModels = reconciled
       this.remoteMeta = new Map(reconciled.map((model) => [model.id, model]))
       this.remoteContextWindows = new Map(
@@ -1197,7 +1200,7 @@ export class BuddyAdapter extends LlmAdapter {
       // ⚠️ 完整性由接线层桥接的数据源上报（scoped + /v3/config 各自的成败）。
       // 拿不到判定时退回 `got`（= 旧行为），避免把「判不出」当成「残缺」
       // 而让该 provider 反复重拉。
-      this.remoteComplete = this.options.catalogComplete?.() ?? true
+      this.remoteComplete = complete
       return { got: true, complete: this.remoteComplete }
     })
   }
@@ -1226,11 +1229,26 @@ export class BuddyAdapter extends LlmAdapter {
    * 后缀规则不统一（`-f` / `-x` / `-sg` / `-ioa` 含义各异），猜错会放进
    * 不可用的模型。未标记的内部别名（如 `default`）不会被误留。
    */
-  private reconcileWithFallback(models: readonly BuddyRemoteModel[]): BuddyRemoteModel[] {
+  private reconcileWithFallback(
+    models: readonly BuddyRemoteModel[],
+    complete = true,
+  ): BuddyRemoteModel[] {
     const fallback = this.product.fallbackModels
     if (fallback === undefined || fallback.length === 0) return [...models]
     const remoteById = new Map(models.map((model) => [model.id, model]))
-    const reconciled = fallback.map((entry) => {
+    /**
+     * ⚠️ **淘汰（complete 时）**：兜底表是编译期快照，上游下架模型后它不会跟着变。
+     * 远端目录**已完整**（scoped + /v3/config 都成功）时，以服务器返回的模型名册
+     * 为准 —— 兜底表里有、远端已不再返回的条目必须从名单里去掉；否则「有的模型
+     * 没了但后台还显示着名单」，且用户选中后必然 404。
+     *
+     * 残缺目录（某个端点失败）才保留整份兜底表补位，避免把「只是没拉到」的模型
+     * 误判成下架。
+     */
+    const source = complete
+      ? fallback.filter((entry) => remoteById.has(entry.id))
+      : fallback
+    const reconciled = source.map((entry) => {
       const remote = remoteById.get(entry.id)
       // 远端元数据优先（更权威），缺失的字段用兜底表补齐
       return {
