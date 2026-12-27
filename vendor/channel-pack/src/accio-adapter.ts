@@ -84,7 +84,7 @@ import {
   serializeAccioMessages,
   toAccioTools,
 } from './accio-messages.js'
-import { normalizeHarnessMessages } from './message-shape.js'
+import { dropBlankWireMessages, normalizeHarnessMessages } from './message-shape.js'
 // ⚠️ 图片守卫必须复用**共享的递归收集器**（它按 `tool-result` 递归下钻）——
 // 本仓库其余适配器（buddy / lobsterai / trae / gemini / cline / qoder / …）全部走它，
 // 不在这里手写第三份判据（「同一语义两套判据」是首条红线）。
@@ -500,7 +500,7 @@ export function toAccioWireMessages(
       wire.push({ role: 'user', content: [{ type: 'text', text: TOOL_RESULT_IMAGE_TEXT }, ...pending] })
     }
   }
-  return wire
+  return dropBlankWireMessages(wire)
 }
 
 /**

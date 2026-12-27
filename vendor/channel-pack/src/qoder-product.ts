@@ -352,10 +352,11 @@ export interface QoderProduct {
  * - `contextWindow`：目录 `max_input_tokens`。
  * - `supportsImage`：目录 `is_vl`（实测全为 true）。
  * - `supportsThinking`：目录 `is_reasoning`。
- * - `isFree`：目录 `is_free`（仅 Qwen3.8-Max / Qwen3.8-Flash）。
+ * - `isFree`：以远端目录 `is_free` 为准；静态兜底表**不再**把 qfmodel /
+ *   qmodel_38max 标为免费（实测已按 x0.1 / x0.2 计费）。
  * - `priceFactor`：目录 `price_factor`（**实测 2026-09-21，逐条对照本机
- *   catalog-v6 的 `chat` 场景**）。注意 `qfmodel` 的值是 **0**（免费），
- *   0 是合法值不能当缺失处理。
+ *   catalog-v6 的 `chat` 场景**）；静态表中 `qfmodel` 已按实测改为 **0.1**，
+ *   0 仍是合法值（免费），不能当缺失处理。
  * - `originalPriceFactor`：目录 `original_price_factor`（仅部分模型下发）。
  * - `promotion`：目录 `promotion`（错峰折扣，三档实测）。
  * - `efforts`：目录 `thinking_config.enabled.efforts` 的键。
@@ -402,13 +403,13 @@ const QODER_FALLBACK_MODELS: readonly QoderFallbackModel[] = [
   {
     // ⚠️ 默认档与国际版其他模型不同：这里是 `xhigh`（CN 同模型是 `medium`）。
     id: 'qmodel_38max', name: 'Qwen3.8-Max', contextWindow: 1_000_000, supportsImage: true, supportsThinking: true,
-    isFree: true, priceFactor: 0.2, efforts: ['xhigh', 'low', 'medium'], defaultEffort: 'xhigh', supportsDisable: true,
+    priceFactor: 0.2, efforts: ['xhigh', 'low', 'medium'], defaultEffort: 'xhigh', supportsDisable: true,
     promotion: { active: true, discountFactor: 0.4, beforePromotionPriceFactor: 0.5, windowStart: '22:00', windowEnd: '08:00', badgeZh: '错峰 4 折' },
   },
   {
     // ⚠️ `priceFactor: 0` 是**免费**（实测），不是缺失 —— 见接口注释。
     id: 'qfmodel', name: 'Qwen3.8-Flash', contextWindow: 1_000_000, supportsImage: true, supportsThinking: true,
-    isFree: true, priceFactor: 0, originalPriceFactor: 0.1, efforts: ['xhigh', 'low', 'medium'], defaultEffort: 'medium', supportsDisable: true,
+    priceFactor: 0.1, originalPriceFactor: 0.1, efforts: ['xhigh', 'low', 'medium'], defaultEffort: 'medium', supportsDisable: true,
   },
   // ⚠️ 这两个模型目录里**只有 `disabled` + `enabled.is_default`，没有 `efforts`**
   // —— 即官方只提供「关闭思考」一个选项（用户 2026-09-28 确认：
@@ -532,10 +533,12 @@ const QODER_CN_FALLBACK_MODELS: readonly QoderFallbackModel[] = [
   // ⚠️ `q37fmodel` / `mmodel` / `auto` **连 `thinking_config` 都没有** →
   // 完全不可选（界面显示「当前模型未提供推理等级」，与 IDE 的「不支持」一致）。
   { id: 'auto', name: 'Auto', contextWindow: 200_000, supportsImage: true, supportsThinking: true, priceFactor: 0.5 },
-  // 免费额度模型（isFree=true）：e2e 探针默认用它们，以免消耗积分。
+  // ⚠️ 历史上这两条曾标 `isFree: true`，但实测 qmodel_38max 已按 x0.2（4 折）计费、
+  // qfmodel 生效价 x0.1（原价 x0.1），均**不再免费**；仅保留静态兜底表的真实倍率，
+  // 免费判定应以上游目录的 is_free 下发为准。
   {
     id: 'qmodel_38max', name: 'Qwen3.8-Max', contextWindow: 1_000_000, supportsImage: true, supportsThinking: true,
-    isFree: true, priceFactor: 0.2, efforts: ['xhigh', 'low', 'medium'], defaultEffort: 'medium', supportsDisable: true,
+    priceFactor: 0.2, efforts: ['xhigh', 'low', 'medium'], defaultEffort: 'medium', supportsDisable: true,
     promotion: { active: true, discountFactor: 0.4, beforePromotionPriceFactor: 0.5, windowStart: '22:00', windowEnd: '08:00', badgeZh: '错峰 4 折' },
   },
   {
@@ -543,7 +546,7 @@ const QODER_CN_FALLBACK_MODELS: readonly QoderFallbackModel[] = [
     // 实测最大窗口：984,000 目标 → 服务端计入 **983,490**（越界点 990,000，
     // 越界时服务端回 `Range of input length should be [1, 983616]`）。填 1M。
     id: 'qfmodel', name: 'Qwen3.8-Flash', contextWindow: 1_000_000, supportsImage: true, supportsThinking: true,
-    isFree: true, priceFactor: 0, originalPriceFactor: 0.1, efforts: ['xhigh', 'low', 'medium'], defaultEffort: 'medium', supportsDisable: true,
+    priceFactor: 0.1, originalPriceFactor: 0.1, efforts: ['xhigh', 'low', 'medium'], defaultEffort: 'medium', supportsDisable: true,
   },
   {
     // ⚠️ **没有 `efforts`，只有「关闭思考」**（见本表前的口径注释）。

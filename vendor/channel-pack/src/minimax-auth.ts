@@ -25,6 +25,7 @@ import {
 } from './minimax-product.js'
 import {
   fallbackToEntry,
+  inheritMinimaxIdentity,
   isMinimaxRefreshable,
   minimaxCredentialExpiresAtMs,
   minimaxHeaders,
@@ -32,6 +33,7 @@ import {
   type MinimaxCredential,
   type MinimaxModelEntry,
 } from './minimax.js'
+import { fetchMinimaxUserIdentity } from './minimax-identity.js'
 import {
   pollMinimaxDeviceToken,
   refreshMinimaxCredential,
@@ -183,14 +185,27 @@ export class MinimaxAuth extends Service {
   async persistLogin(
     credential: MinimaxCredential,
     options: { refName: string; nickname?: string },
-  ): Promise<{ accountId?: string }> {
+  ): Promise<{ accountId?: string; nickname?: string; userId?: string; realUserId?: string }> {
+    // 身份查询失败一律 undefined，不阻塞登录；成功后把 name/userID/realUserID
+    // 写进凭据（昵称展示 + 官方签到签名所需 user_id 的来源）。
+    const identity = options.nickname === undefined
+      ? await fetchMinimaxUserIdentity(credential, this.fetchImpl, this.product)
+      : undefined
+    const nickname = options.nickname ?? identity?.name
     const payload: MinimaxCredential = {
       ...credential,
-      ...options.nickname === undefined ? {} : { nickname: options.nickname },
+      ...nickname === undefined ? {} : { nickname },
+      ...identity?.userId === undefined ? {} : { user_id: identity.userId },
+      ...identity?.realUserId === undefined ? {} : { real_user_id: identity.realUserId },
     }
     await this.ctx.credentials.set(credentialRef(options.refName), JSON.stringify(payload))
     this.lastRefreshError = undefined
-    return { ...credential.account_id === undefined ? {} : { accountId: credential.account_id } }
+    return {
+      ...credential.account_id === undefined ? {} : { accountId: credential.account_id },
+      ...nickname === undefined ? {} : { nickname },
+      ...identity?.userId === undefined ? {} : { userId: identity.userId },
+      ...identity?.realUserId === undefined ? {} : { realUserId: identity.realUserId },
+    }
   }
 
   /** 解析默认单凭据。 */
@@ -210,11 +225,13 @@ export class MinimaxAuth extends Service {
       throw new MinimaxRefreshTokenExpiredError('凭据缺少 refresh_token，请重新登录')
     }
     try {
-      const next = await refreshMinimaxCredential(
+      const refreshed = await refreshMinimaxCredential(
         credential.refresh_token as string,
         this.fetchImpl,
         this.product,
       )
+      // 续期响应只有令牌字段：必须继承 nickname / user_id / real_user_id。
+      const next = inheritMinimaxIdentity(refreshed, credential)
       await this.ctx.credentials.set(credentialRef(this.credentialRefName), JSON.stringify(next))
       this.lastRefreshError = undefined
     } catch (error) {
@@ -338,11 +355,22 @@ export class MinimaxAuth extends Service {
       throw new MinimaxRefreshTokenExpiredError('凭据缺少 refresh_token，请重新登录')
     }
     try {
-      return await refreshMinimaxCredential(
+      const refreshed = await refreshMinimaxCredential(
         credential.refresh_token as string,
         this.fetchImpl,
         this.product,
       )
+      const merged = inheritMinimaxIdentity(refreshed, credential)
+      // 存量凭据没有身份字段（签到签名必需 real_user_id / user_id）：
+      // 续期时补查一次，查不到不影响续期。
+      if (merged.user_id === undefined && merged.real_user_id === undefined) {
+        const identity = await fetchMinimaxUserIdentity(merged, this.fetchImpl, this.product)
+        if (identity !== undefined) {
+          if (identity.userId !== undefined) merged.user_id = identity.userId
+          if (identity.realUserId !== undefined) merged.real_user_id = identity.realUserId
+        }
+      }
+      return merged
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       if (/invalid_grant|expired|revoked/i.test(message)) {
@@ -446,6 +474,68 @@ export class MinimaxAuth extends Service {
     const credential = await this.resolveModelsCredential(pool)
     if (credential === undefined) return []
     return (await this.fetchRawModels(credential)) ?? []
+  }
+
+  /**
+   * 启动自愈：为存量账号补查身份（昵称 + 签到签名所需的 user_id / real_user_id）。
+   *
+   * 幂等、逐账号容错；写盘前重读最新凭据做 CAS，避免用旧快照覆盖他处刚轮换的
+   * refresh_token；重读失败时跳过写盘（不可逆覆盖风险远大于晚一次补全）。
+   */
+  async repairAccountNicknames(pool: AccountPool): Promise<string[]> {
+    const repaired: string[] = []
+    let entries: Awaited<ReturnType<AccountPool['listAccounts']>>
+    try {
+      entries = await pool.listAccounts(this.product.id)
+    } catch {
+      return repaired
+    }
+    for (const entry of entries) {
+      try {
+        const ref = credentialRef(entry.credentialRef)
+        const resolved = await this.ctx.credentials.resolve(ref)
+        if (!resolved) continue
+        const credential = parseMinimaxCredential(resolved.value)
+        if (credential === undefined) continue
+        const identity = await fetchMinimaxUserIdentity(credential, this.fetchImpl, this.product)
+        if (identity === undefined) {
+          this.ctx.logger?.debug?.(`[${this.product.id}] 账号 ${entry.id} 补拉账号身份失败（昵称保持原样）`)
+          continue
+        }
+        if (identity.name !== undefined && identity.name !== entry.nickname) {
+          await pool.updateAccount(entry.id, { nickname: identity.name })
+          repaired.push(entry.id)
+        }
+        const needsNicknameBackfill = identity.name !== undefined && credential.nickname !== identity.name
+        const needsUserIdBackfill = identity.userId !== undefined && credential.user_id !== identity.userId
+        const needsRealUserIdBackfill = identity.realUserId !== undefined && credential.real_user_id !== identity.realUserId
+        if (needsNicknameBackfill || needsUserIdBackfill || needsRealUserIdBackfill) {
+          const latest = await this.ctx.credentials.resolve(ref)
+          const latestCredential = latest === undefined ? undefined : parseMinimaxCredential(latest.value)
+          if (latestCredential === undefined) {
+            this.ctx.logger?.debug?.(
+              `[${this.product.id}] 账号 ${entry.id} 的身份补写跳过：写盘前重读不到最新凭据`,
+            )
+          } else {
+            await this.ctx.credentials.set(
+              ref,
+              JSON.stringify({
+                ...latestCredential,
+                ...identity.name === undefined ? {} : { nickname: identity.name },
+                ...identity.userId === undefined ? {} : { user_id: identity.userId },
+                ...identity.realUserId === undefined ? {} : { real_user_id: identity.realUserId },
+              }),
+            )
+          }
+        }
+      } catch (error) {
+        this.ctx.logger?.debug?.(
+          `[${this.product.id}] 修复账号 ${entry.id} 的显示名失败（不影响使用）：`
+          + `${error instanceof Error ? error.message : String(error)}`,
+        )
+      }
+    }
+    return repaired
   }
 }
 

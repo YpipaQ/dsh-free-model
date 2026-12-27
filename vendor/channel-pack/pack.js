@@ -981,10 +981,12 @@ __export(login_exports, {
   buildPortalLoginResultUrl: () => buildPortalLoginResultUrl,
   expiresFromCredential: () => expiresFromCredential,
   generateRandomSecret: () => generateRandomSecret,
+  incognitoWindowArgs: () => incognitoWindowArgs,
   openBrowser: () => openBrowser,
   openIncognitoWindow: () => openIncognitoWindow,
   parseCredentialResponse: () => parseCredentialResponse,
   pollForCredential: () => pollForCredential,
+  prepareIncognitoProfileDir: () => prepareIncognitoProfileDir,
   runLoginFlow: () => runLoginFlow,
   runOAuthFlow: () => runOAuthFlow,
   startCallbackServer: () => startCallbackServer,
@@ -993,8 +995,10 @@ __export(login_exports, {
 });
 import { createServer } from "node:http";
 import { spawn, execFileSync } from "node:child_process";
-import { existsSync as existsSync3 } from "node:fs";
+import { existsSync as existsSync3, mkdirSync as mkdirSync3, readdirSync, rmSync, statSync } from "node:fs";
 import { getRandomValues, randomUUID, randomBytes as randomBytes2 } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join as join2 } from "node:path";
 function generateRandomSecret() {
   const bytes = getRandomValues(new Uint8Array(32));
   return Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -1332,12 +1336,39 @@ function defaultBrowserExecutable() {
   }
   return void 0;
 }
+function prepareIncognitoProfileDir(nowMs = Date.now(), baseDir = tmpdir()) {
+  const prefix = INCOGNITO_PROFILE_PREFIX;
+  const dir = join2(baseDir, `${prefix}${randomBytes2(8).toString("hex")}`);
+  try {
+    for (const entry of readdirSync(baseDir)) {
+      if (!entry.startsWith(prefix)) continue;
+      const stale = join2(baseDir, entry);
+      if (stale === dir) continue;
+      try {
+        const age = nowMs - statSync(stale).mtimeMs;
+        if (age <= STALE_PROFILE_MAX_AGE_MS) continue;
+        rmSync(stale, { recursive: true, force: true });
+      } catch {
+      }
+    }
+  } catch {
+  }
+  try {
+    mkdirSync3(dir, { recursive: true });
+  } catch {
+  }
+  return dir;
+}
+function incognitoWindowArgs(exe, url, profileDir) {
+  if (/firefox\.exe$/i.test(exe)) return ["-private-window", url];
+  return [`--user-data-dir=${profileDir}`, "--incognito", "--new-window", url];
+}
 function openIncognitoWindow(url) {
   if (process.env.NODE_ENV === "test") return false;
   const exe = defaultBrowserExecutable();
   if (exe === void 0) return false;
-  const isFirefox = /firefox\.exe$/i.test(exe);
-  const args = isFirefox ? ["-private-window", url] : ["--incognito", "--new-window", url];
+  const profileDir = prepareIncognitoProfileDir();
+  const args = incognitoWindowArgs(exe, url, profileDir);
   try {
     const child = spawn(exe, args, { detached: true, stdio: "ignore" });
     child.on("error", (error) => {
@@ -1350,7 +1381,7 @@ function openIncognitoWindow(url) {
     return false;
   }
 }
-var CODEARTS_LOGIN_BASE, HUAWEI_AUTH_BASE, CREDENTIAL_ENDPOINT, PLUGIN_NAME, PLUGIN_VERSION, CORS_HEADERS, PORTAL_AUTHORIZE_BASE, PORTAL_LOGIN_BASE, LOGIN_PLUGIN_NAME, LOGIN_PLUGIN_VERSION, OAUTH_THEME, OAUTH_LOCALE, OAUTH_CALLBACK_TIMEOUT_MS, MIN_CALLBACK_PORT;
+var CODEARTS_LOGIN_BASE, HUAWEI_AUTH_BASE, CREDENTIAL_ENDPOINT, PLUGIN_NAME, PLUGIN_VERSION, CORS_HEADERS, PORTAL_AUTHORIZE_BASE, PORTAL_LOGIN_BASE, LOGIN_PLUGIN_NAME, LOGIN_PLUGIN_VERSION, OAUTH_THEME, OAUTH_LOCALE, OAUTH_CALLBACK_TIMEOUT_MS, MIN_CALLBACK_PORT, INCOGNITO_PROFILE_PREFIX, STALE_PROFILE_MAX_AGE_MS;
 var init_login = __esm({
   "vendor/channel-pack/src/login.ts"() {
     "use strict";
@@ -1374,6 +1405,8 @@ var init_login = __esm({
     OAUTH_LOCALE = "zh-cn";
     OAUTH_CALLBACK_TIMEOUT_MS = 18e4;
     MIN_CALLBACK_PORT = 1e4;
+    INCOGNITO_PROFILE_PREFIX = "dsh-officeace-login-";
+    STALE_PROFILE_MAX_AGE_MS = 6 * 60 * 60 * 1e3;
   }
 });
 
@@ -34713,8 +34746,8 @@ function parseCredentialJson(raw) {
 }
 
 // vendor/channel-pack/src/permanent-lock-store.ts
-import { existsSync as existsSync4, mkdirSync as mkdirSync3, readFileSync as readFileSync3, renameSync as renameSync3, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join2 } from "node:path";
+import { existsSync as existsSync4, mkdirSync as mkdirSync4, readFileSync as readFileSync3, renameSync as renameSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { join as join3 } from "node:path";
 var PERMANENT_LOCKS_FILE = "permanent-locks.json";
 var MemoryLockStore = class {
   kind = "memory";
@@ -34745,7 +34778,7 @@ var FileLockStore = class {
     }
   }
   async save(locks) {
-    mkdirSync3(join2(this.path, ".."), { recursive: true });
+    mkdirSync4(join3(this.path, ".."), { recursive: true });
     const tmp = `${this.path}.tmp`;
     writeFileSync3(tmp, JSON.stringify({ schema: SCHEMA, locks }, null, 2), "utf-8");
     renameSync3(tmp, this.path);
@@ -34765,7 +34798,7 @@ function createPermanentLockStore(ctx) {
     ctx.logger?.warn?.("[channel-pack] \u65E0\u6CD5\u5B9A\u4F4D DSH home\uFF0C\u6C38\u4E45\u79EF\u5206\u9501\u5B9A\u5F00\u5173\u4EC5\u5B58\u5728\u4E8E\u5185\u5B58\u4E2D");
     return new MemoryLockStore();
   }
-  return new FileLockStore(join2(home, "channel-pack", PERMANENT_LOCKS_FILE), ctx.logger);
+  return new FileLockStore(join3(home, "channel-pack", PERMANENT_LOCKS_FILE), ctx.logger);
 }
 
 // vendor/channel-pack/src/account-pool.ts
@@ -35497,10 +35530,11 @@ var AccountPool = class {
    * @param identity - 要比对的值（空串直接返回 `''`，调用方据空串放弃去重）。
    * @returns 匹配到的账号 id；无匹配返回空串。
    */
-  async findAccountIdByIdentityField(provider, field, identity) {
+  async findAccountIdByIdentityField(provider, field, identity, excludeAccountId) {
     if (identity.length === 0) return "";
     for (const entry of this.readAccounts()) {
       if (entry.provider !== provider) continue;
+      if (excludeAccountId !== void 0 && entry.id === excludeAccountId) continue;
       const resolved = await this.resolveCredentialByRef(entry.credentialRef);
       if (resolved === void 0) continue;
       const value = resolved[field];
@@ -35898,8 +35932,9 @@ function resolveCacheKey(sessionId, fallback) {
 // vendor/channel-pack/src/model-queue.ts
 var QUEUE_BUSINESS_CODE = "10605";
 var BILLING_BUSINESS_CODE = "110";
+var BILLING_BUSINESS_CODES = ["110", "112"];
 function isBillingBusinessCode(code) {
-  return code === BILLING_BUSINESS_CODE || code === Number(BILLING_BUSINESS_CODE);
+  return BILLING_BUSINESS_CODES.some((c) => code === c || code === Number(c));
 }
 var QODER_BILLING_UTC_OFFSET_MS = 8 * 36e5;
 function nextUtc8DayStartMs(nowMs = Date.now()) {
@@ -35908,7 +35943,7 @@ function nextUtc8DayStartMs(nowMs = Date.now()) {
   return nowMs + (864e5 - msIntoDay);
 }
 function looksLikeBillingError(text) {
-  return /billing\s+daily\s+count\s+exceeded|daily\s+count\s+exceeded|billing_error/i.test(text);
+  return /billing\s+daily\s+count\s+exceeded|daily\s+count\s+exceeded|billing_error|"pricingUrl"\s*:/i.test(text);
 }
 var QUEUE_MAX_DELAY_MS = 1e4;
 var QUEUE_MAX_ATTEMPTS = 180;
@@ -36013,6 +36048,21 @@ function normalizeHarnessMessages(messages) {
     normalized.push({ role: "user", content: [block] });
   }
   return normalized;
+}
+function isBlankWireMessage(message2) {
+  const role = message2.role;
+  const content = message2.content;
+  const text = typeof content === "string" ? content : "";
+  if (role === "assistant") {
+    const toolCalls = message2.tool_calls;
+    if (Array.isArray(toolCalls) && toolCalls.length > 0) return false;
+    return text.trim().length === 0;
+  }
+  if (role === "system") return text.trim().length === 0;
+  return false;
+}
+function dropBlankWireMessages(messages) {
+  return messages.filter((message2) => !isBlankWireMessage(message2));
 }
 
 // vendor/channel-pack/src/sse.ts
@@ -36473,8 +36523,8 @@ function createDsmlMarkerNormalizer() {
 }
 
 // vendor/channel-pack/src/dead-model-store.ts
-import { existsSync as existsSync5, mkdirSync as mkdirSync4, readFileSync as readFileSync4, renameSync as renameSync4, writeFileSync as writeFileSync4 } from "node:fs";
-import { join as join3 } from "node:path";
+import { existsSync as existsSync5, mkdirSync as mkdirSync5, readFileSync as readFileSync4, renameSync as renameSync4, writeFileSync as writeFileSync4 } from "node:fs";
+import { join as join4 } from "node:path";
 var DEAD_MODELS_FILE = "dead-models.json";
 var SCHEMA2 = "dsh-codearts-auth/dead-models/v1";
 var DEFAULT_TTL_DAYS = 30;
@@ -36594,7 +36644,7 @@ var FileDeadModelStore = class {
     }
   }
   save(records) {
-    mkdirSync4(join3(this.path, ".."), { recursive: true });
+    mkdirSync5(join4(this.path, ".."), { recursive: true });
     const tmp = `${this.path}.tmp`;
     writeFileSync4(tmp, JSON.stringify({ schema: SCHEMA2, providers: records }, null, 2), "utf-8");
     renameSync4(tmp, this.path);
@@ -36611,7 +36661,7 @@ function ensureStore() {
     logger?.warn("[channel-pack] \u65E0\u6CD5\u5B9A\u4F4D DSH home\uFF0C\u5DF2\u5931\u6548\u6A21\u578B\u8BB0\u5F55\u4EC5\u5B58\u5728\u4E8E\u5185\u5B58\u4E2D");
     store = new MemoryDeadModelStore();
   } else {
-    store = new FileDeadModelStore(join3(home, "channel-pack", DEAD_MODELS_FILE), logger);
+    store = new FileDeadModelStore(join4(home, "channel-pack", DEAD_MODELS_FILE), logger);
   }
   return store;
 }
@@ -37353,7 +37403,7 @@ function serializeMessages(messages) {
       });
     }
   }
-  return wire;
+  return dropBlankWireMessages(wire);
 }
 function isDeepseekV4Model(model) {
   return /^deepseek-v4-(flash|pro)$/.test(model);
@@ -38992,7 +39042,7 @@ function serializeMessages2(messages, imageUrls, provider) {
     }
   }
   flushToolImages();
-  return wire;
+  return dropBlankWireMessages(wire);
 }
 function errorMessage2(error) {
   if (error instanceof Error) return error.message;
@@ -40913,7 +40963,7 @@ function serializeMessages3(messages, imageUrls) {
     }
   }
   flushToolImages();
-  return wire;
+  return dropBlankWireMessages(wire);
 }
 function errorMessage3(error) {
   if (error instanceof Error) return error.message;
@@ -42318,7 +42368,6 @@ var QODER_FALLBACK_MODELS = [
     contextWindow: 1e6,
     supportsImage: true,
     supportsThinking: true,
-    isFree: true,
     priceFactor: 0.2,
     efforts: ["xhigh", "low", "medium"],
     defaultEffort: "xhigh",
@@ -42332,8 +42381,7 @@ var QODER_FALLBACK_MODELS = [
     contextWindow: 1e6,
     supportsImage: true,
     supportsThinking: true,
-    isFree: true,
-    priceFactor: 0,
+    priceFactor: 0.1,
     originalPriceFactor: 0.1,
     efforts: ["xhigh", "low", "medium"],
     defaultEffort: "medium",
@@ -42448,14 +42496,15 @@ var QODER_CN_FALLBACK_MODELS = [
   // ⚠️ `q37fmodel` / `mmodel` / `auto` **连 `thinking_config` 都没有** →
   // 完全不可选（界面显示「当前模型未提供推理等级」，与 IDE 的「不支持」一致）。
   { id: "auto", name: "Auto", contextWindow: 2e5, supportsImage: true, supportsThinking: true, priceFactor: 0.5 },
-  // 免费额度模型（isFree=true）：e2e 探针默认用它们，以免消耗积分。
+  // ⚠️ 历史上这两条曾标 `isFree: true`，但实测 qmodel_38max 已按 x0.2（4 折）计费、
+  // qfmodel 生效价 x0.1（原价 x0.1），均**不再免费**；仅保留静态兜底表的真实倍率，
+  // 免费判定应以上游目录的 is_free 下发为准。
   {
     id: "qmodel_38max",
     name: "Qwen3.8-Max",
     contextWindow: 1e6,
     supportsImage: true,
     supportsThinking: true,
-    isFree: true,
     priceFactor: 0.2,
     efforts: ["xhigh", "low", "medium"],
     defaultEffort: "medium",
@@ -42471,8 +42520,7 @@ var QODER_CN_FALLBACK_MODELS = [
     contextWindow: 1e6,
     supportsImage: true,
     supportsThinking: true,
-    isFree: true,
-    priceFactor: 0,
+    priceFactor: 0.1,
     originalPriceFactor: 0.1,
     efforts: ["xhigh", "low", "medium"],
     defaultEffort: "medium",
@@ -42703,7 +42751,7 @@ function serializeMessages4(messages, imageUrls) {
     }
   }
   flushToolImages();
-  return wire;
+  return dropBlankWireMessages(wire);
 }
 function errorMessage4(error) {
   if (error instanceof Error) return error.message;
@@ -45258,7 +45306,7 @@ function serializeTraeMessages(messages, imageUrls) {
     }
   }
   flushToolImages();
-  return wire;
+  return dropBlankWireMessages(wire);
 }
 function errorDetail5(body) {
   try {
@@ -49271,6 +49319,17 @@ var MINIMAX_REQUEST_TIMEOUT_MS = 3e4;
 var MINIMAX_OAUTH_TIMEOUT_MS = 2e4;
 
 // vendor/channel-pack/src/minimax.ts
+function inheritMinimaxIdentity(refreshed, previous) {
+  const merged = { ...previous, ...refreshed };
+  merged.access_token = refreshed.access_token ?? previous.access_token;
+  if ((refreshed.refresh_token ?? previous.refresh_token) !== void 0) {
+    merged.refresh_token = refreshed.refresh_token ?? previous.refresh_token;
+  }
+  if ((refreshed.expires_at ?? previous.expires_at) !== void 0) {
+    merged.expires_at = refreshed.expires_at ?? previous.expires_at;
+  }
+  return merged;
+}
 function decodeJwtExpMs2(token) {
   const segments = token.split(".");
   if (segments.length !== 3 || segments[1] === void 0) return void 0;
@@ -55894,10 +55953,10 @@ function zcodeProductById(id) {
 
 // vendor/channel-pack/src/zcode-captcha.ts
 import { spawn as spawn2, spawnSync } from "node:child_process";
-import { existsSync as existsSync6, mkdtempSync, rmSync, writeFileSync as writeFileSync5 } from "node:fs";
+import { existsSync as existsSync6, mkdtempSync, rmSync as rmSync2, writeFileSync as writeFileSync5 } from "node:fs";
 import { createServer as createServer6 } from "node:net";
-import { homedir as homedir2, tmpdir } from "node:os";
-import { basename, isAbsolute, join as join4, posix } from "node:path";
+import { homedir as homedir2, tmpdir as tmpdir2 } from "node:os";
+import { basename, isAbsolute, join as join5, posix } from "node:path";
 var ZCODE_CAPTCHA_FALLBACK = {
   region: "cn",
   prefix: "no8xfe",
@@ -55964,21 +56023,21 @@ function windowsBrowserCandidates(env, home) {
      * 用户设了它们就说明默认路径不对。若排在 `~/scoop` 之后，会出现
      * 「旧默认路径恰好存在 → 用它，而用户实际在用的那个被忽略」。
      */
-    ...env.SCOOP !== void 0 && env.SCOOP.trim().length > 0 ? [join4(env.SCOOP.trim(), "apps", "chromium", "current", "chrome.exe")] : [],
-    ...env.SCOOP_GLOBAL !== void 0 && env.SCOOP_GLOBAL.trim().length > 0 ? [join4(env.SCOOP_GLOBAL.trim(), "apps", "chromium", "current", "chrome.exe")] : [],
+    ...env.SCOOP !== void 0 && env.SCOOP.trim().length > 0 ? [join5(env.SCOOP.trim(), "apps", "chromium", "current", "chrome.exe")] : [],
+    ...env.SCOOP_GLOBAL !== void 0 && env.SCOOP_GLOBAL.trim().length > 0 ? [join5(env.SCOOP_GLOBAL.trim(), "apps", "chromium", "current", "chrome.exe")] : [],
     // ② scoop 默认根目录（`~/scoop`）。实测可用。
-    join4(home, "scoop", "apps", "chromium", "current", "chrome.exe"),
+    join5(home, "scoop", "apps", "chromium", "current", "chrome.exe"),
     // ③ 系统 Chrome。
-    join4(programFiles, "Google", "Chrome", "Application", "chrome.exe"),
-    join4(programFilesX86, "Google", "Chrome", "Application", "chrome.exe"),
-    join4(localAppData, "Google", "Chrome", "Application", "chrome.exe"),
+    join5(programFiles, "Google", "Chrome", "Application", "chrome.exe"),
+    join5(programFilesX86, "Google", "Chrome", "Application", "chrome.exe"),
+    join5(localAppData, "Google", "Chrome", "Application", "chrome.exe"),
     // ④ Chromium。
-    join4(localAppData, "Chromium", "Application", "chrome.exe"),
-    join4(programFiles, "Chromium", "Application", "chrome.exe"),
+    join5(localAppData, "Chromium", "Application", "chrome.exe"),
+    join5(programFiles, "Chromium", "Application", "chrome.exe"),
     // ⑤ Edge（Chromium 内核，系统普遍自带）。
-    join4(programFilesX86, "Microsoft", "Edge", "Application", "msedge.exe"),
-    join4(programFiles, "Microsoft", "Edge", "Application", "msedge.exe"),
-    join4(localAppData, "Microsoft", "Edge", "Application", "msedge.exe")
+    join5(programFilesX86, "Microsoft", "Edge", "Application", "msedge.exe"),
+    join5(programFiles, "Microsoft", "Edge", "Application", "msedge.exe"),
+    join5(localAppData, "Microsoft", "Edge", "Application", "msedge.exe")
   ];
 }
 function macBrowserCandidates(home) {
@@ -56304,8 +56363,8 @@ foreach ($h in $all) {
 }
 Write-Output "hidden=$n"
 `;
-    const dir = mkdtempSync(join4(tmpdir(), "zcode-hide-"));
-    const file = join4(dir, "hide.ps1");
+    const dir = mkdtempSync(join5(tmpdir2(), "zcode-hide-"));
+    const file = join5(dir, "hide.ps1");
     dirCreated = dir;
     writeFileSync5(file, script, "ascii");
     const child = spawn2("powershell.exe", [
@@ -56395,7 +56454,7 @@ function parseWmctrlList(output, pid) {
 }
 function safeRemoveDir(dir) {
   try {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync2(dir, { recursive: true, force: true });
   } catch {
   }
 }
@@ -56464,7 +56523,7 @@ var ZcodeCaptchaBrowser = class {
       );
     }
     this.spawnFailure = void 0;
-    this.profileDir = mkdtempSync(join4(tmpdir(), "zcode-captcha-"));
+    this.profileDir = mkdtempSync(join5(tmpdir2(), "zcode-captcha-"));
     this.port = this.options.debugPort ?? await pickFreePort();
     const hide = this.options.hideWindow !== false;
     this.child = spawn2(executable, [
@@ -56956,7 +57015,7 @@ var ZcodeCaptchaBrowser = class {
       const delay2 = attempts[index];
       const run = () => {
         try {
-          rmSync(dir, { recursive: true, force: true });
+          rmSync2(dir, { recursive: true, force: true });
         } catch {
           tryRemove(index + 1);
         }
@@ -59897,8 +59956,8 @@ function buildEnvironmentSection(options) {
 function isGitRepo(cwd) {
   try {
     const { existsSync: existsSync13 } = __require("node:fs");
-    const { join: join14 } = __require("node:path");
-    return existsSync13(join14(cwd, ".git"));
+    const { join: join15 } = __require("node:path");
+    return existsSync13(join15(cwd, ".git"));
   } catch {
     return false;
   }
@@ -61265,7 +61324,7 @@ function registerZcodeLlm(ctx, options) {
 }
 
 // vendor/channel-pack/src/channel-pack-rpc.ts
-import { credentialRef as credentialRef13 } from "@deepseek-ai/dsh-credentials";
+import { credentialRef as credentialRef14 } from "@deepseek-ai/dsh-credentials";
 
 // vendor/channel-pack/src/openai-gateway/config.ts
 var DEFAULT_GATEWAY_HOST = "127.0.0.1";
@@ -61519,6 +61578,70 @@ function positiveOrZero(value) {
 }
 function rankBuddyAccountsByBalance(accounts, options = {}) {
   return accounts.map((account, index) => ({ account, index, tier: buddyBalanceTier(account, options) })).sort((a, b) => a.tier - b.tier || a.index - b.index).map((entry) => entry.account);
+}
+
+// vendor/channel-pack/src/minimax-signin.ts
+import { createHash as createHash6 } from "node:crypto";
+var MINIMAX_SIGNIN_DESKTOP_VERSION = "0.8.8";
+var MINIMAX_SIGNIN_SIGNATURE_SALT = "I*7Cf%WZ#S&%1RlZJ&C2";
+var MINIMAX_SIGNIN_USER_ID_MISSING_MESSAGE = "\u51ED\u636E\u7F3A\u5C11 user_id / real_user_id\uFF08\u5B98\u65B9\u7B7E\u5230\u7B7E\u540D\u5FC5\u9700\uFF09\uFF1A\u8BF7\u91CD\u542F\u63D2\u4EF6\u8BA9\u542F\u52A8\u81EA\u6108\u8865\u5199\u8EAB\u4EFD\uFF0C\u6216\u91CD\u65B0\u767B\u5F55\u8BE5\u8D26\u53F7";
+function md5Hex(text) {
+  return createHash6("md5").update(text).digest("hex");
+}
+function resolveTimezoneId() {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return typeof zone === "string" && zone.trim().length > 0 ? zone.trim() : "UTC";
+  } catch {
+    return "UTC";
+  }
+}
+function buildMinimaxSignedSigninRequest(product, credential, pathName, method, body, options = {}) {
+  const nowMs = options.nowMs ?? Date.now();
+  const timezoneId = options.timezoneId ?? resolveTimezoneId();
+  const region = product.id === "minimaxintl" || product.region === "en" ? "en" : "cn";
+  const lang = region === "cn" ? "zh" : "en";
+  const realUserId = typeof credential.real_user_id === "string" ? credential.real_user_id.trim() : "";
+  const fallbackUserId = typeof credential.user_id === "string" ? credential.user_id.trim() : "";
+  const userId = realUserId !== "" ? realUserId : fallbackUserId;
+  if (userId === "") throw new Error(MINIMAX_SIGNIN_USER_ID_MISSING_MESSAGE);
+  const timezoneOffsetSeconds = options.timezoneOffsetSeconds ?? -new Date(nowMs).getTimezoneOffset() * 60;
+  const url = new URL(`${product.apiHost}${pathName}`);
+  url.search = new URLSearchParams({
+    device_platform: "web",
+    biz_id: "3",
+    app_id: "3001",
+    version_code: "22201",
+    is_desktop: "1",
+    desktop_version: MINIMAX_SIGNIN_DESKTOP_VERSION,
+    unix: String(nowMs),
+    timezone_offset: String(timezoneOffsetSeconds),
+    sys_language: lang,
+    lang,
+    device_id: "0",
+    os_name: process.platform,
+    browser_name: "mcode",
+    user_id: userId,
+    client: "mcode",
+    timezone_id: timezoneId
+  }).toString();
+  const rawBody = body ?? "";
+  const yyBody = body ?? "{}";
+  const timestampSec = Math.floor(nowMs / 1e3);
+  const signedPath = `${url.pathname}${url.search}`;
+  const headers = new Headers();
+  headers.set("Accept", "application/json");
+  headers.set("Content-Type", "application/json");
+  headers.set("User-Agent", "MiniMaxCode");
+  headers.set("Authorization", `Bearer ${credential.access_token}`);
+  headers.set("yy", md5Hex(`${encodeURIComponent(signedPath)}_${yyBody}${md5Hex(String(nowMs))}ooui`));
+  headers.set("x-timestamp", String(timestampSec));
+  headers.set("x-signature", md5Hex(`${timestampSec}${MINIMAX_SIGNIN_SIGNATURE_SALT}${rawBody}`));
+  return {
+    url: url.toString(),
+    headers,
+    ...body === void 0 ? {} : { body }
+  };
 }
 
 // vendor/channel-pack/src/credits.ts
@@ -61868,11 +61991,20 @@ function unwrapEnvelopeData(payload) {
   const nested = payload.data;
   return typeof nested === "object" && nested !== null && !Array.isArray(nested) ? nested : payload;
 }
-async function requestEnvelope(url, credential, init, fetcher) {
+async function requestEnvelope(url, credential, init, fetcher, product = MINIMAX) {
   try {
-    const headers = minimaxHeaders(credential);
+    const parsedPath = new URL(url).pathname;
+    let signed;
+    if (parsedPath === MINIMAX_SIGNIN_STATUS_PATH || parsedPath === MINIMAX_SIGNIN_CLAIM_PATH) {
+      try {
+        signed = buildMinimaxSignedSigninRequest(product, credential, parsedPath, init.method, init.body);
+      } catch (error) {
+        return { ok: false, code: -1, message: error instanceof Error ? error.message : String(error) };
+      }
+    }
+    const headers = signed !== void 0 ? new Headers(signed.headers) : minimaxHeaders(credential);
     if (init.body !== void 0) headers.set("Content-Type", "application/json");
-    const response = await fetcher(url, {
+    const response = await fetcher(signed?.url ?? url, {
       method: init.method,
       headers,
       ...init.body === void 0 ? {} : { body: init.body },
@@ -61919,7 +62051,7 @@ async function fetchMinimaxSigninStatus(credential, fetcher = fetch, product = M
     MINIMAX_SIGNIN_STATUS_PATH,
     resolveMinimaxTimezoneId()
   );
-  const result = await requestEnvelope(url, credential, { method: "GET" }, fetcher);
+  const result = await requestEnvelope(url, credential, { method: "GET" }, fetcher, product);
   if (!result.ok) return null;
   const panel = parseMinimaxSigninPanel(unwrapEnvelopeData(result.payload));
   return panel === void 0 ? null : minimaxPanelToCheckinStatus(panel);
@@ -61930,7 +62062,7 @@ async function claimMinimaxDailyCheckin(credential, fetcher = fetch, product = M
     MINIMAX_SIGNIN_CLAIM_PATH,
     resolveMinimaxTimezoneId()
   );
-  const result = await requestEnvelope(url, credential, { method: "POST", body: "{}" }, fetcher);
+  const result = await requestEnvelope(url, credential, { method: "POST", body: "{}" }, fetcher, product);
   if (!result.ok) {
     return { kind: "failed", code: result.code, message: result.message };
   }
@@ -61955,9 +62087,9 @@ async function claimMinimaxDailyCheckin(credential, fetcher = fetch, product = M
 async function fetchMinimaxCreditBalance(credential, fetcher = fetch, product = MINIMAX) {
   const bareUrl = `${product.apiHost}${MINIMAX_CREDIT_DETAILS_PATH}`;
   const sizedUrl = `${bareUrl}?page_size=100`;
-  let result = await requestEnvelope(sizedUrl, credential, { method: "GET" }, fetcher);
+  let result = await requestEnvelope(sizedUrl, credential, { method: "GET" }, fetcher, product);
   if (!result.ok) {
-    result = await requestEnvelope(bareUrl, credential, { method: "GET" }, fetcher);
+    result = await requestEnvelope(bareUrl, credential, { method: "GET" }, fetcher, product);
   }
   if (!result.ok) return null;
   const data = unwrapEnvelopeData(result.payload);
@@ -62743,9 +62875,9 @@ function quotaRejectionHint(text) {
 
 // vendor/channel-pack/src/qoder-machine.ts
 import { execFileSync as execFileSync2, spawn as spawn3 } from "node:child_process";
-import { existsSync as existsSync7, readFileSync as readFileSync6, readdirSync } from "node:fs";
+import { existsSync as existsSync7, readFileSync as readFileSync6, readdirSync as readdirSync2 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
-import { join as join5 } from "node:path";
+import { join as join6 } from "node:path";
 var RUNTIME_INFO_TIMEOUT_MS = 2e4;
 var cached;
 function candidatePaths() {
@@ -62755,13 +62887,13 @@ function candidatePaths() {
   const appData = process.env.APPDATA;
   if (appData !== void 0 && appData.length > 0) {
     for (const dir of ["Qoder", "Qoder CN"]) {
-      paths.push(join5(appData, dir, "SharedClientCache", "cache", "machine_token.json"));
+      paths.push(join6(appData, dir, "SharedClientCache", "cache", "machine_token.json"));
     }
   }
   const home = homedir3();
   for (const dir of ["Qoder", "Qoder CN"]) {
-    paths.push(join5(home, "Library", "Application Support", dir, "SharedClientCache", "cache", "machine_token.json"));
-    paths.push(join5(home, ".config", dir, "SharedClientCache", "cache", "machine_token.json"));
+    paths.push(join6(home, "Library", "Application Support", dir, "SharedClientCache", "cache", "machine_token.json"));
+    paths.push(join6(home, ".config", dir, "SharedClientCache", "cache", "machine_token.json"));
   }
   return paths;
 }
@@ -62807,16 +62939,16 @@ var QODER_DATA_DIR_NAMES = [".qoder", ".qoder-cn"];
 function findRuntimeInfoExecutable(home, dataDirNames = QODER_DATA_DIR_NAMES) {
   const exeName = process.platform === "win32" ? "runtime-info.exe" : "runtime-info";
   for (const dirName of dataDirNames) {
-    const binDir = join5(home, dirName, ".bin");
+    const binDir = join6(home, dirName, ".bin");
     let entries;
     try {
-      entries = readdirSync(binDir);
+      entries = readdirSync2(binDir);
     } catch {
       continue;
     }
     const dir = entries.find((name2) => name2.startsWith("umid-"));
     if (dir === void 0) continue;
-    const exe = join5(binDir, dir, exeName);
+    const exe = join6(binDir, dir, exeName);
     if (existsSync7(exe)) return exe;
   }
   return void 0;
@@ -63831,7 +63963,7 @@ function roundCredits3(value) {
 }
 
 // vendor/channel-pack/src/account-probe.ts
-import { credentialRef as credentialRef10 } from "@deepseek-ai/dsh-credentials";
+import { credentialRef as credentialRef11 } from "@deepseek-ai/dsh-credentials";
 import { createUserMessage, LlmError as LlmError16 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/gemini-adapter.ts
@@ -64701,6 +64833,1338 @@ function registerGeminiLlm(ctx, options) {
   return adapter;
 }
 
+// vendor/channel-pack/src/officeace-adapter.ts
+import { LlmAdapter as LlmAdapter11 } from "@deepseek-ai/dsh-llm";
+
+// vendor/channel-pack/src/officeace-auth.ts
+var officeace_auth_exports = {};
+__export(officeace_auth_exports, {
+  OFFICEACE: () => OFFICEACE,
+  REDIS_CRED_TARGET: () => REDIS_CRED_TARGET,
+  basicAuthorization: () => basicAuthorization,
+  claimDailyBonus: () => claimDailyBonus,
+  clearStoredCredential: () => clearStoredCredential,
+  completeLogin: () => completeLogin,
+  fetchModelTokenRates: () => fetchModelTokenRates,
+  fetchSubscriptionSummary: () => fetchSubscriptionSummary,
+  isExpiring: () => isExpiring,
+  maybeClaimBonus: () => maybeClaimBonus,
+  normalizeOfficeAceSubscription: () => normalizeOfficeAceSubscription,
+  persistLogin: () => persistLogin,
+  pollLoginCode: () => pollLoginCode,
+  probeOfficeAce: () => probeOfficeAce,
+  readCredential: () => readCredential,
+  readOfficeAceCredential: () => readOfficeAceCredential,
+  readSessionCookie: () => readSessionCookie,
+  readStoredCredential: () => readStoredCredential,
+  refreshAccountCredential: () => refreshAccountCredential,
+  refreshAccountList: () => refreshAccountList,
+  refreshAll: () => refreshAll,
+  refreshStoredCredential: () => refreshStoredCredential,
+  startLogin: () => startLogin
+});
+import { createHash as createHash7, createHmac as createHmac2, randomBytes as randomBytes9, webcrypto } from "node:crypto";
+import { execFile, execFileSync as execFileSync3 } from "node:child_process";
+import * as fs from "node:fs";
+import * as https from "node:https";
+import * as net from "node:net";
+import * as os from "node:os";
+import * as path2 from "node:path";
+import { credentialRef as credentialRef10 } from "@deepseek-ai/dsh-credentials";
+var CLAW_BASE = "https://agentarts.cn-southwest-2.myhuaweicloud.com";
+var TOKEN_URL = "https://sts.cn-north-4.myhuaweicloud.com/v1/oauth2/tokens";
+var CLIENT_ID2 = "pdp5_for_agentarts";
+var REDIRECT_URI = `${CLAW_BASE}/v1/claw/auth/callback`;
+function officeaceHome() {
+  const override = process.env.DSH_OFFICEACE_HOME;
+  if (override !== void 0 && override.trim().length > 0) return override.trim();
+  return path2.join(os.homedir(), ".dsh-officeace");
+}
+function officeAceClientHome() {
+  const override = process.env.DSH_OFFICEACE_HOME;
+  if (override !== void 0 && override.trim().length > 0) {
+    return path2.join(override.trim(), ".office-claw");
+  }
+  return path2.join(os.homedir(), ".office-claw");
+}
+function storeFile() {
+  return path2.join(officeaceHome(), "session.json");
+}
+function storeFileFor(ref) {
+  if (ref === void 0 || ref.length === 0) return storeFile();
+  const safe = ref.replace(/[^A-Za-z0-9._-]/g, "_");
+  return path2.join(officeaceHome(), `session-${safe}.json`);
+}
+function credentialUsable(credential) {
+  return credential !== void 0 && typeof credential.access === "string" && credential.access.length > 0 && typeof credential.securityToken === "string" && credential.securityToken.length > 0;
+}
+function readStoredCredential(ref) {
+  try {
+    const raw = fs.readFileSync(storeFileFor(ref), "utf8").replace(/^\uFEFF/, "");
+    const j = JSON.parse(raw);
+    if (typeof j.modelAppKey !== "string" || j.modelAppKey.length === 0) return void 0;
+    return j;
+  } catch {
+    return void 0;
+  }
+}
+function writeStoredCredential(credential, ref) {
+  const target = storeFileFor(ref);
+  fs.mkdirSync(officeaceHome(), { recursive: true });
+  const payload = { ...credential, savedAt: (/* @__PURE__ */ new Date()).toISOString() };
+  const tmp = `${target}.tmp-${process.pid}`;
+  fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), "utf8");
+  fs.renameSync(tmp, target);
+}
+function clearStoredCredential(ref) {
+  try {
+    fs.rmSync(storeFileFor(ref), { force: true });
+  } catch {
+  }
+}
+function b64(buf) {
+  return Buffer.from(buf).toString("base64url");
+}
+async function generateDpopKeyPair2() {
+  const kp = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  return {
+    privateJwk: await webcrypto.subtle.exportKey("jwk", kp.privateKey),
+    publicJwk: await webcrypto.subtle.exportKey("jwk", kp.publicKey)
+  };
+}
+async function importDpopPrivateKey(jwk) {
+  return webcrypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+}
+async function generateDpopJwt(privateKey, publicJwk, htm, htu, nowMs = Date.now()) {
+  const header = { typ: "dpop+jwt", alg: "ES256", jwk: { kty: publicJwk.kty, x: publicJwk.x, y: publicJwk.y, crv: publicJwk.crv } };
+  const payload = { htm, htu, iat: Math.floor(nowMs / 1e3), jti: randomBytes9(16).toString("hex") };
+  const input = `${b64(Buffer.from(JSON.stringify(header)))}.${b64(Buffer.from(JSON.stringify(payload)))}`;
+  const sig2 = await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privateKey, Buffer.from(input));
+  return `${input}.${b64(new Uint8Array(sig2))}`;
+}
+async function startLogin() {
+  const stateRes = await fetch(`${CLAW_BASE}/v1/claw/auth/state`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+    signal: AbortSignal.timeout(15e3)
+  });
+  if (!stateRes.ok) {
+    throw new Error(`\u534E\u4E3A\u4E91 state \u6CE8\u518C\u5931\u8D25\uFF1AHTTP ${stateRes.status}`);
+  }
+  const state = (await stateRes.json()).state;
+  if (typeof state !== "string" || state.length === 0) {
+    throw new Error("\u534E\u4E3A\u4E91\u672A\u8FD4\u56DE state");
+  }
+  const codeVerifier = b64(randomBytes9(32));
+  const codeChallenge = createHash7("sha256").update(codeVerifier).digest("base64url");
+  const { privateJwk, publicJwk } = await generateDpopKeyPair2();
+  const params = new URLSearchParams({
+    client_id: CLIENT_ID2,
+    code_challenge: codeChallenge,
+    code_challenge_method: "SHA-256",
+    state,
+    scope: "openid",
+    redirect_uri: REDIRECT_URI,
+    response_type: "code"
+  });
+  const authorizeUrl = `https://auth.huaweicloud.com/authui/login.html?service=${encodeURIComponent(
+    `https://auth.huaweicloud.com/authui/v1/oauth2/authorize?${params.toString()}`
+  )}`;
+  return { authorizeUrl, state, _internal: { codeVerifier, dpopPrivateJwk: privateJwk } };
+}
+async function pollLoginCode(state) {
+  const r = await fetch(`${CLAW_BASE}/v1/claw/auth/code?state=${encodeURIComponent(state)}`, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(15e3)
+  });
+  if (!r.ok) return void 0;
+  try {
+    const j = await r.json();
+    const code = j.code ?? j.data?.code;
+    return typeof code === "string" && code.length > 0 ? code : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function signHuaweiRequest(method, url, headers, bodyText, accessKey, secretKey) {
+  const u = new URL(url);
+  const now = /* @__PURE__ */ new Date();
+  const pad = (n) => n >= 10 ? String(n) : `0${n}`;
+  const xdate = String(now.getUTCFullYear()) + pad(now.getUTCMonth() + 1) + pad(now.getUTCDate()) + "T" + pad(now.getUTCHours()) + pad(now.getUTCMinutes()) + pad(now.getUTCSeconds()) + "Z";
+  const urlEncode = (s) => encodeURIComponent(s);
+  const canonicalUri0 = u.pathname.split("/").map((seg) => urlEncode(seg)).join("/");
+  const canonicalUri = canonicalUri0.endsWith("/") ? canonicalUri0 : `${canonicalUri0}/`;
+  const queryPairs = [];
+  for (const key of [...u.searchParams.keys()].sort()) {
+    queryPairs.push(`${urlEncode(key)}=${urlEncode(u.searchParams.get(key) ?? "")}`);
+  }
+  const canonicalQuery = queryPairs.join("&");
+  const lower = {};
+  for (const [k, v] of Object.entries(headers)) lower[k.toLowerCase()] = v.trim();
+  lower.host = u.host;
+  lower["x-sdk-date"] = xdate;
+  const signedHeaders = Object.keys(lower).sort();
+  let canonicalHeaders = "";
+  for (const h of signedHeaders) canonicalHeaders += `${h}:${lower[h]}
+`;
+  const bodyHash = method === "PUT" || method === "PATCH" || method === "POST" ? createHash7("sha256").update(bodyText).digest("hex") : createHash7("sha256").update("").digest("hex");
+  const canonicalRequest = [method, canonicalUri, canonicalQuery, canonicalHeaders, signedHeaders.join(";"), bodyHash].join("\n");
+  const stringToSign = ["SDK-HMAC-SHA256", xdate, createHash7("sha256").update(canonicalRequest).digest("hex")].join("\n");
+  const sig2 = createHmac2("sha256", secretKey).update(stringToSign).digest("hex");
+  return {
+    ...headers,
+    "X-Sdk-Date": xdate,
+    Authorization: `SDK-HMAC-SHA256 Access=${accessKey}, SignedHeaders=${signedHeaders.join(";")}, Signature=${sig2}`
+  };
+}
+async function exchangeToken(code, codeVerifier, dpopPrivateJwk) {
+  const privateKey = await importDpopPrivateKey(dpopPrivateJwk);
+  const publicJwk = { kty: "EC", crv: "P-256", x: dpopPrivateJwk.x, y: dpopPrivateJwk.y };
+  const dpopJwt = await generateDpopJwt(privateKey, publicJwk, "POST", TOKEN_URL);
+  const body = new URLSearchParams({
+    client_id: CLIENT_ID2,
+    code,
+    code_verifier: codeVerifier,
+    grant_type: "authorization_code",
+    redirect_uri: REDIRECT_URI
+  });
+  const r = await fetch(TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", DPoP: dpopJwt },
+    body: body.toString(),
+    signal: AbortSignal.timeout(3e4)
+  });
+  const text = await r.text();
+  if (!r.ok) {
+    throw new Error(`\u534E\u4E3A\u4E91 token \u4EA4\u6362\u5931\u8D25\uFF1AHTTP ${r.status} ${text.slice(0, 200)}`);
+  }
+  return JSON.parse(text);
+}
+async function fetchModelInfo(credential) {
+  const url = `${CLAW_BASE}/v1/claw/client-permission-validate`;
+  const headers = {
+    "content-type": "application/json",
+    "x-security-token": credential.securityToken
+  };
+  if (credential.projectId) headers["x-project-id"] = credential.projectId;
+  const signed = signHuaweiRequest("GET", url, headers, "", credential.access, credential.secret);
+  const r = await fetch(url, { method: "GET", headers: signed, signal: AbortSignal.timeout(3e4) });
+  const text = await r.text();
+  if (!r.ok) {
+    throw new Error(`\u534E\u4E3A\u4E91\u6743\u9650\u6821\u9A8C\u5931\u8D25\uFF1AHTTP ${r.status} ${text.slice(0, 200)}`);
+  }
+  const j = JSON.parse(text);
+  const modelInfo = j.subscription?.model_info;
+  const auth = modelInfo?.model_auth_info;
+  if (typeof auth?.model_app_key !== "string" || typeof auth?.model_app_secret !== "string") {
+    throw new Error(
+      "\u534E\u4E3A\u4E91\u672A\u8FD4\u56DE MaaS \u51ED\u636E\uFF1A\u8BE5\u8D26\u53F7\u672A\u5F00\u901A OfficeAce \u5957\u9910\u3002\u8BF7\u5728 OfficeAce \u5BA2\u6237\u7AEF\u4E2D\u7528\u6B64\u8D26\u53F7\u70B9\u300C\u5F00\u901A\u300D\u5E76\u540C\u610F\u6388\u6743\uFF0C\u6216\u5230\u534E\u4E3A\u4E91\u63A7\u5236\u53F0\u5F00\u901A ModelArts MaaS \u540E\u91CD\u65B0\u767B\u5F55"
+    );
+  }
+  credential.modelAppKey = auth.model_app_key;
+  credential.modelAppSecret = auth.model_app_secret;
+  const baseUrl = modelInfo?.model_api_url_base;
+  credential.maasBaseUrl = typeof baseUrl === "string" && baseUrl.length > 0 ? `https://${baseUrl.replace(/^https?:\/\//, "")}` : OFFICEACE.defaultBaseUrl;
+  credential.accountId = j.account_id ?? credential.accountId;
+}
+async function fetchModelTokenRates() {
+  const out = /* @__PURE__ */ new Map();
+  try {
+    const credential = readStoredCredential();
+    if (!credentialUsable(credential)) {
+      return out;
+    }
+    const raw = await signAndGet(
+      `${OFFICEACE.defaultBaseUrl.replace(/\/+$/, "")}/v1/model-token-rates`,
+      credential
+    );
+    if (raw.length === 0) return out;
+    const j = JSON.parse(raw);
+    for (const m of j.models ?? []) {
+      const name2 = typeof m.model_name === "string" ? m.model_name : typeof m.modelName === "string" ? m.modelName : void 0;
+      const coeff = typeof m.cost_coefficient === "number" ? m.cost_coefficient : typeof m.costCoefficient === "number" ? m.costCoefficient : void 0;
+      if (name2 !== void 0 && coeff !== void 0) out.set(name2, coeff);
+    }
+  } catch {
+  }
+  return out;
+}
+function readSessionCookie() {
+  try {
+    const file = path2.join(officeAceClientHome(), "session.cookie");
+    const raw = fs.readFileSync(file, "utf8").trim();
+    if (!raw.startsWith("OC-DPAPI-1")) return void 0;
+    const bare = raw.replace(/^OC-DPAPI-1\s*/, "");
+    const script = `(Add-Type -AssemblyName System.Security);[Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String("${bare}"),$null,"CurrentUser"))`;
+    const clear = execFileSync3("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+      timeout: 15e3,
+      encoding: "utf8"
+    }).trim();
+    const parsed = JSON.parse(clear);
+    return typeof parsed.value === "string" && parsed.value.length > 0 ? parsed.value : void 0;
+  } catch {
+    return void 0;
+  }
+}
+async function completeLogin(code, codeVerifier, dpopPrivateJwk) {
+  const token = await exchangeToken(code, codeVerifier, dpopPrivateJwk);
+  const c = token.credentials;
+  const credential = {
+    modelAppKey: "",
+    modelAppSecret: "",
+    maasBaseUrl: OFFICEACE.defaultBaseUrl,
+    access: c.access_key_id,
+    secret: c.secret_access_key,
+    securityToken: c.security_token,
+    projectId: c.project_id ?? "",
+    expiresAt: c.expiration,
+    refreshToken: token.refresh_token ?? "",
+    dpopPrivateJwk
+  };
+  await fetchModelInfo(credential);
+  return credential;
+}
+async function persistLogin(credential, options) {
+  await options.credentials.set(credentialRef10(options.refName), JSON.stringify(credential));
+  try {
+    writeStoredCredential(credential, options.refName);
+  } catch {
+  }
+  return credential.accountId === void 0 ? {} : { accountId: credential.accountId };
+}
+async function readCredential(ref, credentials) {
+  if (credentials !== void 0) {
+    try {
+      const resolved = await credentials.resolve(credentialRef10(ref));
+      if (resolved !== void 0 && resolved.value.length > 0) {
+        const parsed = JSON.parse(resolved.value);
+        if (typeof parsed.modelAppKey === "string" && parsed.modelAppKey.length > 0) return parsed;
+      }
+    } catch {
+    }
+  }
+  return readStoredCredential(ref);
+}
+var refreshInFlight = /* @__PURE__ */ new Map();
+function refreshStoredCredential(ref) {
+  const key = ref ?? "";
+  const pending2 = refreshInFlight.get(key);
+  if (pending2 !== void 0) return pending2;
+  const task = doRefreshStoredCredential(ref).finally(() => {
+    refreshInFlight.delete(key);
+  });
+  refreshInFlight.set(key, task);
+  return task;
+}
+async function doRefreshStoredCredential(ref) {
+  const current = readStoredCredential(ref);
+  if (current === void 0 || current.refreshToken.length === 0) return void 0;
+  const next = await doRefreshCredential(current);
+  if (next === void 0) return void 0;
+  writeStoredCredential(next, ref);
+  return next;
+}
+async function doRefreshCredential(current) {
+  if (current.refreshToken.length === 0) return void 0;
+  const privateKey = await importDpopPrivateKey(current.dpopPrivateJwk);
+  const publicJwk = { kty: "EC", crv: "P-256", x: current.dpopPrivateJwk.x, y: current.dpopPrivateJwk.y };
+  const dpopJwt = await generateDpopJwt(privateKey, publicJwk, "POST", TOKEN_URL);
+  const body = new URLSearchParams({
+    grant_type: "refresh_token",
+    refresh_token: current.refreshToken,
+    client_id: CLIENT_ID2
+  });
+  const r = await fetch(TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", DPoP: dpopJwt },
+    body: body.toString(),
+    signal: AbortSignal.timeout(3e4)
+  });
+  if (!r.ok) {
+    const detail = await r.text().catch(() => "");
+    console.warn(
+      `[officeace] STS \u7EED\u671F\u5931\u8D25 HTTP ${r.status}\uFF1A${detail.slice(0, 200)}\uFF08refresh_token \u662F\u4E00\u6B21\u6027\u7684\uFF1A\u82E5\u62A5 STS5.1806 \u5DF2\u88AB\u6D88\u8D39\uFF0C\u5FC5\u987B\u91CD\u65B0\u767B\u5F55\u624D\u80FD\u6062\u590D\u4E91\u7AEF API\uFF09`
+    );
+    return void 0;
+  }
+  const token = await r.json();
+  const c = token.credentials;
+  const next = {
+    ...current,
+    access: c.access_key_id,
+    secret: c.secret_access_key,
+    securityToken: c.security_token,
+    projectId: c.project_id ?? current.projectId,
+    expiresAt: c.expiration,
+    refreshToken: token.refresh_token ?? current.refreshToken
+  };
+  try {
+    await fetchModelInfo(next);
+  } catch {
+  }
+  return next;
+}
+async function refreshAccountCredential(refName, pool, accountId, credentials) {
+  await queueFor(refName).run(async () => {
+    const current = await readCredential(refName, credentials);
+    if (current === void 0) {
+      const legacy = await refreshStoredCredential(refName).catch(() => void 0);
+      await writebackExpiry(legacy, pool, accountId);
+      return;
+    }
+    if (!shouldRefreshNow(officeaceExpiresAtMs(current))) {
+      await writebackExpiry(current, pool, accountId);
+      return;
+    }
+    const next = await doRefreshCredential(current);
+    if (next === void 0) {
+      const elsewhere = await latestAfterFailedRefresh(refName, credentials, current);
+      await writebackExpiry(elsewhere, pool, accountId);
+      return;
+    }
+    if (credentials !== void 0) {
+      try {
+        await credentials.set(credentialRef10(refName), JSON.stringify(next));
+      } catch {
+      }
+    } else {
+      writeStoredCredential(next, refName);
+    }
+    await writebackExpiry(next, pool, accountId);
+  });
+}
+var refreshQueues = /* @__PURE__ */ new Map();
+function queueFor(refName) {
+  const existing = refreshQueues.get(refName);
+  if (existing !== void 0) return existing;
+  const created = new SerialQueue();
+  if (refreshQueues.size >= 64) {
+    const oldest = refreshQueues.keys().next();
+    if (!oldest.done) refreshQueues.delete(oldest.value);
+  }
+  refreshQueues.set(refName, created);
+  return created;
+}
+function officeaceExpiresAtMs(credential) {
+  const parsed = Date.parse(credential.expiresAt);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : void 0;
+}
+async function latestAfterFailedRefresh(refName, credentials, attempted) {
+  const latest = await readCredential(refName, credentials).catch(() => void 0);
+  if (latest === void 0) return void 0;
+  if (latest.refreshToken === attempted.refreshToken) return void 0;
+  const exp = officeaceExpiresAtMs(latest);
+  if (exp === void 0 || Date.now() >= exp) return void 0;
+  return latest;
+}
+async function writebackExpiry(next, pool, accountId) {
+  if (next === void 0) return;
+  const p = pool;
+  try {
+    await p?.updateAccount?.(accountId, { expiresAt: new Date(next.expiresAt).getTime() });
+  } catch {
+  }
+}
+async function refreshAccountList(pool, refreshOne, fallbackRefresh = refreshStoredCredential) {
+  let accounts;
+  try {
+    const listed = pool?.listAccountsByProvider?.("officeace");
+    const resolved = await listed;
+    accounts = Array.isArray(resolved) ? resolved : [];
+  } catch {
+    accounts = [];
+  }
+  if (accounts.length === 0) {
+    await fallbackRefresh().catch(() => void 0);
+    return;
+  }
+  for (const account of accounts) {
+    await refreshOne(account);
+  }
+}
+async function refreshAll(pool) {
+  await refreshAccountList(pool, (account) => refreshAccountCredential(account.credentialRef, pool, account.id));
+}
+function subscriptionCacheFile(ref) {
+  if (ref === void 0 || ref.length === 0) {
+    return path2.join(officeaceHome(), "subscription-cache.json");
+  }
+  return path2.join(officeaceHome(), `subscription-cache-${ref.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
+}
+function readSubscriptionCache(ref) {
+  try {
+    const j = JSON.parse(fs.readFileSync(subscriptionCacheFile(ref), "utf8").replace(/^\uFEFF/, ""));
+    if (typeof j.totalCredits !== "number") return void 0;
+    return j;
+  } catch {
+    return void 0;
+  }
+}
+function writeSubscriptionCache(summary, ref) {
+  try {
+    fs.mkdirSync(officeaceHome(), { recursive: true });
+    const payload = { ...summary, cachedAt: (/* @__PURE__ */ new Date()).toISOString() };
+    const target = subscriptionCacheFile(ref);
+    const tmp = `${target}.tmp-${process.pid}`;
+    fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), "utf8");
+    fs.renameSync(tmp, target);
+  } catch {
+  }
+}
+async function fetchSubscriptionSummary(staleHours = 48, ref, credential, credentials) {
+  if (ref !== void 0 && ref.length > 0) {
+    try {
+      const own2 = credential ?? await readCredential(ref, credentials);
+      if (own2 !== void 0) {
+        await maybeClaimBonus(own2, ref);
+        const cloud = await fetchCloudSubscriptionFor(own2);
+        if (cloud !== void 0) {
+          writeSubscriptionCache(cloud, ref);
+          return cloud;
+        }
+      }
+    } catch {
+    }
+    const own = readSubscriptionCache(ref);
+    if (own !== void 0) return { ...own, stale: true };
+    return void 0;
+  }
+  try {
+    const sidValue = readSessionCookie();
+    if (sidValue !== void 0) {
+      const caCandidates = [
+        // ⚠️ 同上：受 `DSH_OFFICEACE_HOME` 覆盖，避免单测读用户真实证书目录。
+        path2.join(officeAceClientHome(), "certs", "root-ca.pem"),
+        "D:\\Users\\Z\\AppData\\Local\\Programs\\OfficeAce\\.office-claw\\certs\\root-ca.pem"
+      ];
+      let ca;
+      for (const p of caCandidates) {
+        try {
+          ca = fs.readFileSync(p);
+          break;
+        } catch {
+        }
+      }
+      if (ca !== void 0) {
+        const body = await new Promise((resolve2) => {
+          const req = https.request(
+            { host: "127.0.0.1", port: 3004, path: "/api/subscription/current", method: "GET", headers: { cookie: `oc_sid=${sidValue}`, accept: "application/json" }, ca },
+            (x) => {
+              let d = "";
+              x.on("data", (c) => d += c);
+              x.on("end", () => resolve2(d));
+            }
+          );
+          req.on("error", () => resolve2(""));
+          req.setTimeout(15e3, () => {
+            req.destroy();
+            resolve2("");
+          });
+          req.end();
+        });
+        if (body.length > 0) {
+          const j = JSON.parse(body);
+          if (typeof j.totalCredits === "number") {
+            const summary = {
+              planName: j.planName,
+              totalCredits: j.totalCredits,
+              usedCredits: j.usedCredits ?? 0,
+              creditGroups: Array.isArray(j.creditGroups) ? j.creditGroups : []
+            };
+            writeSubscriptionCache(summary);
+            return summary;
+          }
+        }
+      }
+    }
+  } catch {
+  }
+  try {
+    const cloud = await fetchCloudSubscription();
+    if (cloud !== void 0) {
+      writeSubscriptionCache(cloud);
+      return cloud;
+    }
+  } catch {
+  }
+  const cached2 = readSubscriptionCache();
+  if (cached2 === void 0) return void 0;
+  void staleHours;
+  return { ...cached2, stale: true };
+}
+async function signAndRequest(url, credential, method, body) {
+  const region = "cn-southwest-2";
+  const service = "apic";
+  const pad = (n) => n >= 10 ? String(n) : `0${n}`;
+  const now = /* @__PURE__ */ new Date();
+  const xdate = String(now.getUTCFullYear()) + pad(now.getUTCMonth() + 1) + pad(now.getUTCDate()) + "T" + pad(now.getUTCHours()) + pad(now.getUTCMinutes()) + pad(now.getUTCSeconds()) + "Z";
+  const urlEncode = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  const u = new URL(url);
+  const canonicalUri0 = u.pathname.split("/").map((s) => urlEncode(decodeURIComponent(s))).join("/");
+  const canonicalUri = canonicalUri0.endsWith("/") ? canonicalUri0 : `${canonicalUri0}/`;
+  const queryPairs = [];
+  u.searchParams.forEach((v, n) => queryPairs.push([n, v]));
+  queryPairs.sort(([a, b], [c, d]) => a === c ? b.localeCompare(d) : a.localeCompare(c));
+  const canonicalQuery = queryPairs.map(([k, v]) => `${urlEncode(k)}=${urlEncode(v)}`).join("&");
+  const contentType = "application/json;charset=utf8";
+  const original = {
+    "x-subscription-type": "v2",
+    "X-Sdk-Date": xdate,
+    "X-Security-Token": credential.securityToken.trim(),
+    Host: u.host
+  };
+  if (method === "POST") original["Content-Type"] = contentType;
+  if (credential.projectId) original["X-Project-ID"] = credential.projectId;
+  const lower = {};
+  for (const [k, v] of Object.entries(original)) lower[k.toLowerCase()] = v.trim().replace(/\s+/g, " ");
+  const signedHeaders = Object.keys(lower).sort();
+  let canonicalHeaders = "";
+  for (const h of signedHeaders) canonicalHeaders += `${h}:${lower[h]}
+`;
+  const payloadHash = createHash7("sha256").update(body ?? "", "utf8").digest("hex");
+  const canonicalRequest = [
+    method,
+    canonicalUri,
+    canonicalQuery,
+    canonicalHeaders,
+    signedHeaders.join(";"),
+    payloadHash
+  ].join("\n");
+  const scope = `${xdate.slice(0, 8)}/${region}/${service}`;
+  const stringToSign = ["V11-HMAC-SHA256", xdate, scope, createHash7("sha256").update(canonicalRequest).digest("hex")].join("\n");
+  const u1 = createHmac2("sha256", credential.access).update(credential.secret).digest();
+  const derivedKey = createHmac2("sha256", u1).update(Buffer.concat([Buffer.from(scope, "utf8"), Buffer.from([1])])).digest().subarray(0, 32).toString("hex");
+  const signature = createHmac2("sha256", Buffer.from(derivedKey, "utf8")).update(stringToSign).digest("hex");
+  const r = await fetch(url, {
+    method,
+    headers: {
+      ...original,
+      Authorization: `V11-HMAC-SHA256 Credential=${credential.access}/${scope}, SignedHeaders=${signedHeaders.join(";")}, Signature=${signature}`
+    },
+    ...body === void 0 ? {} : { body },
+    signal: AbortSignal.timeout(3e4)
+  });
+  return r.ok ? await r.text() : "";
+}
+async function signAndGet(url, credential) {
+  return signAndRequest(url, credential, "GET");
+}
+async function fetchCloudSubscription(ref) {
+  const credential = readStoredCredential(ref);
+  if (credential === void 0) return void 0;
+  await maybeClaimBonus(credential, ref ?? "__default__");
+  return fetchCloudSubscriptionFor(credential);
+}
+async function fetchCloudSubscriptionFor(credential) {
+  if (!credentialUsable(credential)) {
+    return void 0;
+  }
+  const body = await signAndGet(
+    `${OFFICEACE.defaultBaseUrl.replace(/\/+$/, "")}/v1/subscription`,
+    credential
+  );
+  if (body.length === 0) return void 0;
+  return normalizeOfficeAceSubscription(JSON.parse(body));
+}
+function normalizeOfficeAceSubscription(payload) {
+  const j = typeof payload === "object" && payload !== null ? payload : {};
+  const now2 = Date.now();
+  const creditGroups = [];
+  for (const sku of j.skus ?? []) {
+    for (const q of sku.quotas ?? []) {
+      if (q.sku_attr_code !== "officeace_points") continue;
+      const total = Number(q.sku_value);
+      const used = Number(q.current_value);
+      const expiredAt = typeof q.expired_time === "string" && q.expired_time.length > 0 ? q.expired_time : null;
+      const isTrial = String(sku.sku_code ?? "").endsWith(".trial");
+      creditGroups.push({
+        key: `plan-${String(sku.sku_code ?? "")}`,
+        name: typeof sku.sku_name === "string" ? sku.sku_name : "\u5957\u9910",
+        kind: "plan",
+        remaining: Math.max(0, total - used),
+        total,
+        used,
+        expiresAt: isTrial ? void 0 : expiredAt ?? void 0,
+        expired: !isTrial && expiredAt !== null && new Date(expiredAt).getTime() <= now2
+      });
+    }
+  }
+  for (const bonus of j.bonus_skus ?? []) {
+    const points = Number(bonus.points);
+    const used = Number(bonus.current_value);
+    if (!Number.isFinite(points)) continue;
+    creditGroups.push({
+      key: `bonus-${String(bonus.activity_id ?? "")}`,
+      name: typeof bonus.activity_name === "string" ? bonus.activity_name : "\u6D3B\u52A8\u5956\u52B1",
+      kind: "bonus",
+      remaining: Math.max(0, points - used),
+      total: points,
+      used,
+      expiresAt: typeof bonus.expired_time === "string" ? bonus.expired_time : void 0,
+      expired: typeof bonus.expired_time === "string" && new Date(bonus.expired_time).getTime() <= now2
+    });
+  }
+  if (creditGroups.length === 0) {
+    return { totalCredits: 0, usedCredits: 0, unsubscribed: true, creditGroups: [] };
+  }
+  const totalCredits = creditGroups.filter((g) => !g.expired).reduce((sum, g) => sum + g.remaining, 0);
+  return {
+    planName: creditGroups.find((g) => g.kind === "plan")?.name,
+    totalCredits,
+    usedCredits: creditGroups.reduce((sum, g) => sum + (g.used ?? 0), 0),
+    creditGroups
+  };
+}
+async function claimDailyBonus(credential) {
+  if (!credentialUsable(credential)) {
+    throw new Error("\u51ED\u636E\u7F3A\u5931\uFF08access \u6216 securityToken \u7F3A\u5931\u6216\u4E3A\u7A7A\uFF09\uFF0C\u672A\u53D1\u8D77\u7B7E\u5230\u8BF7\u6C42");
+  }
+  try {
+    const body = await signAndRequest(
+      `${OFFICEACE.defaultBaseUrl.replace(/\/+$/, "")}/v1/subscription/bonus/claim`,
+      credential,
+      "POST"
+    );
+    if (body.length === 0) return [];
+    const j = JSON.parse(body);
+    return (j.bonus_skus ?? []).map((s) => ({
+      activityId: String(s.activity_id ?? ""),
+      activityName: typeof s.activity_name === "string" ? s.activity_name : "\u6D3B\u52A8\u5956\u52B1",
+      points: Number(s.points) || 0
+    }));
+  } catch (error) {
+    throw new Error(
+      `\u7B7E\u5230\u8BF7\u6C42\u5931\u8D25\uFF1A${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+}
+var lastClaimAt = /* @__PURE__ */ new Map();
+function maybeClaimBonus(credential, ref) {
+  const now = /* @__PURE__ */ new Date();
+  const hourKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}`;
+  if (lastClaimAt.get(ref) === hourKey) return Promise.resolve([]);
+  lastClaimAt.set(ref, hourKey);
+  const releaseSlot = () => {
+    if (lastClaimAt.get(ref) === hourKey) lastClaimAt.delete(ref);
+  };
+  return claimDailyBonus(credential).then((skus) => {
+    return skus;
+  }).catch((error) => {
+    console.warn(
+      `[officeace] \u6BCF\u65E5\u7B7E\u5230\u5931\u8D25\uFF08ref=${ref}\uFF09\uFF0C\u5DF2\u64A4\u9500\u672C\u5C0F\u65F6\u5360\u5751\u5141\u8BB8\u91CD\u8BD5\uFF1A${error instanceof Error ? error.message : String(error)}`
+    );
+    releaseSlot();
+    return [];
+  });
+}
+function basicAuthorization(credential) {
+  return "Basic " + Buffer.from(`${credential.modelAppKey}:${credential.modelAppSecret}`).toString("base64");
+}
+function isExpiring(credential, leadMs = 10 * 60 * 1e3) {
+  const exp = Date.parse(credential.expiresAt);
+  if (!Number.isFinite(exp)) return true;
+  return exp - Date.now() < leadMs;
+}
+async function probeOfficeAce() {
+  try {
+    return readStoredCredential() !== void 0;
+  } catch {
+    return false;
+  }
+}
+async function readOfficeAceCredential() {
+  const own = readStoredCredential();
+  if (own !== void 0) return own;
+  return readFromOfficeAceRedis();
+}
+function credRead(target) {
+  const script = `
+$ErrorActionPreference='Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public class OC_CM {
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+  public struct CREDENTIAL {
+    public int Flags; public int Type; public string TargetName; public string Comment;
+    public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
+    public int CredentialBlobSize; public IntPtr CredentialBlob; public int Persist;
+    public int AttributeCount; public IntPtr Attributes; public string TargetAlias; public string UserName;
+  }
+  [DllImport("advapi32.dll", EntryPoint="CredReadW", CharSet=CharSet.Unicode, SetLastError=true)]
+  public static extern bool CredRead(string t, int ty, int f, out IntPtr p);
+  [DllImport("advapi32.dll")] public static extern void CredFree(IntPtr c);
+}
+'@
+$ptr=[IntPtr]::Zero
+if(-not [OC_CM]::CredRead('${target.replace(/'/g, "''")}',1,0,[ref]$ptr)){ Write-Output 'OC_NX'; exit }
+$c=[Runtime.InteropServices.Marshal]::PtrToStructure($ptr,[type][OC_CM+CREDENTIAL])
+$b=New-Object byte[] $c.CredentialBlobSize
+[Runtime.InteropServices.Marshal]::Copy($c.CredentialBlob,$b,0,$c.CredentialBlobSize)
+[OC_CM]::CredFree($ptr)|Out-Null
+Write-Output ('OC_U16[' + [Text.Encoding]::Unicode.GetString($b) + ']OC_ASC[x]')
+`;
+  return new Promise((resolve2) => {
+    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { timeout: 15e3 }, (err, stdout) => {
+      if (err) {
+        resolve2(void 0);
+        return;
+      }
+      const text = String(stdout);
+      if (!text.includes("OC_U16[")) {
+        resolve2(void 0);
+        return;
+      }
+      resolve2({ utf16: text.slice(text.indexOf("OC_U16[") + 7, text.indexOf("]OC_ASC[")), ascii: "" });
+    });
+  });
+}
+function enc(args) {
+  let out = `*${args.length}\r
+`;
+  for (const a of args) out += `$${Buffer.byteLength(a)}\r
+${a}\r
+`;
+  return out;
+}
+function redisExec(port, commands, timeoutMs) {
+  return new Promise((resolve2) => {
+    const sock = net.connect(port, "127.0.0.1");
+    let buf = "";
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      try {
+        sock.destroy();
+      } catch {
+      }
+      resolve2(buf);
+    };
+    const expect = commands.length;
+    const countTopLevel = () => {
+      let count2 = 0;
+      for (const line2 of buf.split("\r\n")) {
+        if (/^[+\-:$*]/.test(line2)) count2++;
+      }
+      return count2;
+    };
+    sock.on("data", (c) => {
+      buf += c.toString("utf8");
+      if (countTopLevel() >= expect) done();
+    });
+    sock.setTimeout(timeoutMs, done);
+    sock.on("error", done);
+    let payload = "";
+    for (const cmd of commands) payload += enc(cmd);
+    sock.write(payload);
+  });
+}
+function respFirst(reply2) {
+  for (const line2 of reply2.split("\r\n")) {
+    if (line2.startsWith("$") && line2 !== "$-1") {
+      const idx = reply2.split("\r\n").indexOf(line2);
+      return reply2.split("\r\n")[idx + 1];
+    }
+  }
+  return void 0;
+}
+async function readFromOfficeAceRedis() {
+  try {
+    const pw = await credRead("OfficeClaw/redis/password");
+    if (pw === void 0) return void 0;
+    const password = pw.utf16.trim();
+    if (password.length === 0) return void 0;
+    const keysReply = await redisExec(6399, [["AUTH", password], ["KEYS", "office-claw:oc:session:user:*"]], 8e3);
+    if (!keysReply.includes("+OK")) return void 0;
+    const lines = keysReply.split("\r\n");
+    const keyLines = [];
+    for (let i = 1; i < lines.length; i++) {
+      if (lines[i].startsWith("$") && lines[i] !== "$-1") keyLines.push(lines[i + 1]);
+    }
+    const sessionKey = keyLines.find((k) => k && !k.startsWith("+"));
+    if (sessionKey === void 0) return void 0;
+    const valueReply = await redisExec(6399, [["AUTH", password], ["GET", sessionKey]], 8e3);
+    const json = respFirst(valueReply);
+    if (json === void 0) return void 0;
+    const parsed = JSON.parse(json);
+    const auth = parsed?.providerState?.modelInfo?.model_auth_info;
+    const appKey = auth?.model_app_key;
+    const appSecret = auth?.model_app_secret;
+    if (typeof appKey !== "string" || typeof appSecret !== "string" || appKey.length === 0) return void 0;
+    const baseUrl = parsed?.providerState?.modelInfo?.model_api_url_base;
+    return {
+      modelAppKey: appKey,
+      modelAppSecret: appSecret,
+      maasBaseUrl: typeof baseUrl === "string" && baseUrl.length > 0 ? `https://${baseUrl}` : OFFICEACE.defaultBaseUrl,
+      access: "",
+      secret: "",
+      securityToken: "",
+      projectId: "",
+      expiresAt: "",
+      refreshToken: "",
+      dpopPrivateJwk: { kty: "EC", crv: "P-256", x: "", y: "" },
+      displayName: typeof parsed.displayName === "string" ? parsed.displayName : void 0
+    };
+  } catch {
+    return void 0;
+  }
+}
+var REDIS_CRED_TARGET = "OfficeClaw/redis/password";
+
+// vendor/channel-pack/src/dsml.ts
+var DSML_TOOL_CALLS_OPEN2 = "<\uFF5CDSML\uFF5Ctool_calls>";
+var DSML_TOOL_CALLS_CLOSE2 = "</\uFF5CDSML\uFF5Ctool_calls>";
+function isDeepseekV4Model2(model) {
+  return /^deepseek-v4-(flash|pro)$/i.test(model);
+}
+function needsDsmlToolMode2(model, _toolNames) {
+  return isDeepseekV4Model2(model) || /^deepseek-v4\.\d+-(flash|pro)$/i.test(model);
+}
+function buildDsmlSystemPrompt2(tools) {
+  const toolJson = JSON.stringify(tools.map((tool) => ({
+    name: tool.function.name,
+    description: tool.function.description,
+    parameters: tool.function.parameters
+  })), null, 2);
+  return [
+    "\u4EE5\u4E0B\u662F\u4F60\u53EF\u7528\u7684\u5DE5\u5177\u53CA\u5176 JSON Schema\u3002\u5F53\u9700\u8981\u8C03\u7528\u5DE5\u5177\u5B8C\u6210\u4EFB\u52A1\u65F6\uFF0C",
+    "\u5FC5\u987B\u4F7F\u7528\u539F\u751F DSML \u5DE5\u5177\u8C03\u7528\u8BED\u6CD5\u8F93\u51FA\uFF0C\u683C\u5F0F\u5982\u4E0B\uFF1A",
+    `${DSML_TOOL_CALLS_OPEN2}<\uFF5CDSML\uFF5Cinvoke name="\u5DE5\u5177\u540D"><\uFF5CDSML\uFF5Cparameter name="\u53C2\u6570\u540D" string="true">\u53C2\u6570\u503C</\uFF5CDSML\uFF5Cparameter></\uFF5CDSML\uFF5Cinvoke>${DSML_TOOL_CALLS_CLOSE2}`,
+    "",
+    "\u89C4\u5219\uFF1A",
+    "- \u5DE5\u5177\u540D\u5FC5\u987B\u662F\u4E0B\u9762\u5217\u8868\u4E2D\u7684 name\u3002",
+    "- \u6BCF\u4E2A\u53C2\u6570\u7528\u4E00\u4E2A <\uFF5CDSML\uFF5Cparameter> \u6807\u7B7E\u5305\u88F9\uFF0C\u53C2\u6570\u503C\u653E\u5728\u6807\u7B7E\u4E4B\u95F4\u3002",
+    '- \u5B57\u7B26\u4E32\u53C2\u6570\u52A0 string="true" \u5C5E\u6027\uFF1B\u5BF9\u8C61/\u6570\u7EC4/\u6570\u5B57/\u5E03\u5C14\u53C2\u6570\u4E0D\u8981\u52A0\u8BE5\u5C5E\u6027\u3002',
+    "- \u4E00\u6B21\u53EF\u4EE5\u8F93\u51FA\u591A\u4E2A <\uFF5CDSML\uFF5Cinvoke> \u8C03\u7528\uFF08\u5DE5\u5177\u53EF\u4EE5\u5E76\u884C\uFF09\u3002",
+    "- \u6587\u4EF6\u5185\u5BB9\u8BF7\u4E00\u6B21\u6027\u5B8C\u6574\u5199\u5165\u5355\u4E2A write \u8C03\u7528\u7684 content \u53C2\u6570\uFF0C\u4E0D\u8981\u62C6\u5206\u6216\u7701\u7565\u3002",
+    "",
+    "\u5DE5\u5177\u5217\u8868\uFF08JSON Schema\uFF09\uFF1A",
+    toolJson
+  ].join("\n");
+}
+
+// vendor/channel-pack/src/officeace-credential-health.ts
+import { createHash as createHash8 } from "node:crypto";
+var DSH_OFFICEACE_BREAKER_MINUTES = "DSH_OFFICEACE_BREAKER_MINUTES";
+var OFFICEACE_BREAKER_DEFAULT_MINUTES = 10;
+var OFFICEACE_BREAKER_THRESHOLD = 2;
+function officeaceBreakerMinutes(env = process.env) {
+  const raw = env[DSH_OFFICEACE_BREAKER_MINUTES];
+  if (typeof raw !== "string" || raw.trim().length === 0) return OFFICEACE_BREAKER_DEFAULT_MINUTES;
+  const parsed = Number(raw.trim());
+  if (!Number.isFinite(parsed) || parsed < 0) return OFFICEACE_BREAKER_DEFAULT_MINUTES;
+  return parsed;
+}
+function officeaceBreakerMs(env = process.env) {
+  return officeaceBreakerMinutes(env) * 60 * 1e3;
+}
+function officeaceCredentialFingerprint(credential) {
+  const key = typeof credential?.modelAppKey === "string" ? credential.modelAppKey : "";
+  const secret = typeof credential?.modelAppSecret === "string" ? credential.modelAppSecret : "";
+  if (key.length === 0 || secret.length === 0) return "";
+  return createHash8("sha256").update(`${key}\0${secret}`).digest("hex").slice(0, 16);
+}
+var rejections = /* @__PURE__ */ new Map();
+function noteOfficeaceRejection(credential, body = "", now = Date.now(), env = process.env) {
+  const fingerprint2 = officeaceCredentialFingerprint(credential);
+  if (fingerprint2.length === 0) return { open: false, consecutive: 0 };
+  const previous = rejections.get(fingerprint2);
+  const consecutive = (previous?.consecutive ?? 0) + 1;
+  const minutes = officeaceBreakerMinutes(env);
+  const shouldOpen = minutes > 0 && consecutive >= OFFICEACE_BREAKER_THRESHOLD;
+  const record = {
+    consecutive,
+    // ⚠️ **半开语义**：到期后若又失败，计数仍在阈值上 ⇒ 立刻重新熔断（见模块头第 3 条）。
+    until: shouldOpen ? now + minutes * 60 * 1e3 : 0,
+    lastReason: body.slice(0, 200)
+  };
+  rejections.set(fingerprint2, record);
+  return { open: shouldOpen, consecutive };
+}
+function noteOfficeaceSuccess(credential) {
+  const fingerprint2 = officeaceCredentialFingerprint(credential);
+  if (fingerprint2.length === 0) return;
+  rejections.delete(fingerprint2);
+}
+function officeaceBreakerState(credential, now = Date.now(), env = process.env) {
+  const closed = { open: false, remainingMs: 0, consecutive: 0, lastReason: "" };
+  const fingerprint2 = officeaceCredentialFingerprint(credential);
+  if (fingerprint2.length === 0) return closed;
+  const record = rejections.get(fingerprint2);
+  if (record === void 0) return closed;
+  if (officeaceBreakerMs(env) <= 0) return { ...closed, consecutive: record.consecutive, lastReason: record.lastReason };
+  if (record.until <= now) return { ...closed, consecutive: record.consecutive, lastReason: record.lastReason };
+  return {
+    open: true,
+    remainingMs: record.until - now,
+    consecutive: record.consecutive,
+    lastReason: record.lastReason
+  };
+}
+function isBasicCredentialRejection(status, body) {
+  if (!(status >= 400 && status < 500)) return false;
+  return /APIG\.1009/i.test(body) || /AppKey or AppSecret/i.test(body);
+}
+
+// vendor/channel-pack/src/officeace-adapter.ts
+function basicAuthFingerprint(credential) {
+  return `${credential.modelAppKey}\0${credential.modelAppSecret}\0${maasBaseUrlOf(credential)}`;
+}
+function maasBaseUrlOf(credential) {
+  const raw = typeof credential.maasBaseUrl === "string" ? credential.maasBaseUrl.trim() : "";
+  const base = raw.length > 0 ? raw : OFFICEACE.defaultBaseUrl;
+  return base.replace(/\/+$/, "");
+}
+function isMultimodalModel(model) {
+  return OFFICEACE_MODELS.some((m) => m.id === model && m.multimodal === true);
+}
+var OfficeAceAdapter = class extends LlmAdapter11 {
+  constructor(options = {}) {
+    super();
+    this.options = options;
+  }
+  /** 目录是否已广播过（只广播一次）。 */
+  announced = false;
+  /** 倍率缓存（listModels 时填充，resolveModel 复用——保持两处名字一致）。 */
+  rateCache = /* @__PURE__ */ new Map();
+  /**
+   * 取当前可用凭据；STS 临期（10 分钟内）先静默刷新。
+   *
+   * ⚠️ 刷新失败（refresh_token 已消费）返回旧凭据 —— 推理可能仍可用
+   *（MaaS Basic 凭据与 STS 生命周期不同步）；真正失效由 stream 的 401 报错兜底。
+   */
+  async resolveCredential() {
+    if (this.options.credentialProvider) return this.options.credentialProvider();
+    let credential = await readOfficeAceCredential();
+    if (credential !== void 0 && isExpiring(credential)) {
+      credential = await refreshStoredCredential().catch(() => void 0) ?? credential;
+    }
+    return credential;
+  }
+  /**
+   * 目录专用凭据：**锁定永久积分也必须能读目录**（见 `probeCredential` 的注释）。
+   *
+   * ⚠️ 未注入 `probeCredential` 时回落 `resolveCredential()`：既有嵌入方与单测
+   *    的行为逐字不变（只有宿主装配层会注入它）。
+   */
+  async probeCredential() {
+    return this.options.probeCredential !== void 0 ? this.options.probeCredential() : this.resolveCredential();
+  }
+  providerInfo(provider) {
+    const id = typeof provider === "string" && provider.length > 0 ? provider : OFFICEACE.id;
+    return { id, name: OFFICEACE.displayName };
+  }
+  /** ⚠️ 必须同步（Jet Hub `ModelCatalogSource` 不 await，同 minimax 教训）。 */
+  listAllModels() {
+    return OFFICEACE_MODELS.map((m) => ({ id: m.id, name: m.name }));
+  }
+  /**
+   * 目录：凭据可读 + `/v2/models` 可达才暴露（隐藏不可恢复的分组，
+   * 与 AutoClaw 同一约定：空目录 = 隐藏，而不是报错）。
+   */
+  async listModels(_provider) {
+    const disabled = this.options.disabledModels?.() ?? /* @__PURE__ */ new Set();
+    const credential = await this.probeCredential();
+    if (credential === void 0) return [];
+    try {
+      const probe = await this.probe(credential);
+      if (!probe) return [];
+    } catch {
+      return [];
+    }
+    this.announceLater();
+    const rates = await fetchModelTokenRates();
+    this.rateCache = rates;
+    return OFFICEACE_MODELS.filter((m) => !disabled.has(m.id)).map((m) => {
+      const coeff = rates.get(m.id);
+      return {
+        provider: OFFICEACE.id,
+        id: m.id,
+        name: coeff !== void 0 ? `${m.name} \xB7 x${coeff}` : m.name,
+        // ⚠️ **图片准入闸门**（实测表见 `OFFICEACE_MODELS` 的 `multimodal` 注）：
+        //    不声明 `image` 时附件在入库阶段就被拒（用户看到「当前模型不支持
+        //    图片」）—— 这是对 6 个纯文本模型的**诚实**行为。
+        inputModalities: isMultimodalModel(m.id) ? ["text", "image"] : ["text"]
+      };
+    });
+  }
+  announceLater() {
+    if (this.announced) return;
+    this.announced = true;
+    setTimeout(() => {
+      try {
+        this.options.onCatalogLoaded?.();
+      } catch {
+      }
+    }, 0);
+  }
+  async resolveModel(provider, model, _signal) {
+    const known = OFFICEACE_MODELS.find((m) => m.id === model);
+    const coeff = this.rateCache.get(model);
+    const baseName = known?.name ?? model;
+    return {
+      provider,
+      id: model,
+      name: coeff !== void 0 ? `${baseName} \xB7 x${coeff}` : baseName,
+      // 与 listModels 同源：准入闸门两处都要说真话（实测表见 OFFICEACE_MODELS）。
+      inputModalities: isMultimodalModel(model) ? ["text", "image"] : ["text"],
+      // ⚠️ **未知 id 不编造 `context`**：目录外的模型本插件不知道它的上下文窗口，
+      //    拿一个猜测值（131072）会让自动压缩按错误阈值决策 —— 如实 `undefined`
+      //    比编一个数诚实（`model-catalog-parity.spec.ts` 会红并点名这种编造）。
+      ...known === void 0 ? {} : { context: { contextWindow: known.contextWindow } }
+    };
+  }
+  /** 探测：模型端点 200 且 JSON（凭据有效即通过）。 */
+  async probe(credential) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8e3);
+    try {
+      const f = this.options.fetchImpl ?? fetch;
+      const r = await f(`${maasBaseUrlOf(credential)}${OFFICEACE.modelsPath}`, {
+        headers: { Authorization: basicAuthorization(credential) },
+        signal: ctrl.signal
+      });
+      const ct = r.headers.get("content-type") ?? "";
+      return r.ok && ct.includes("application/json");
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  async prepareCall(provider, model, signal) {
+    return {
+      model: await this.resolveModel(provider, model, signal),
+      stream: (options) => this.stream(options)
+    };
+  }
+  /** ⚠️ 单参数 `stream(options)`（`LlmAdapter` 基类契约）。 */
+  async *stream(options) {
+    const model = options.model;
+    const credential = await this.resolveCredential();
+    if (credential === void 0) {
+      throw new Error(
+        "\u672A\u627E\u5230 OfficeAce \u51ED\u636E\uFF1A\u8BF7\u542F\u52A8 OfficeAce \u5E76\u767B\u5F55\u534E\u4E3A\u4E91\u8D26\u53F7\uFF08\u51ED\u636E\u7F13\u5B58\u4E8E\u672C\u673A Redis\uFF09\uFF0C\u6216\u786E\u8BA4 Redis 6399 \u4E0E Windows \u51ED\u636E\u7BA1\u7406\u5668\u6761\u76EE\u53EF\u8BFB"
+      );
+    }
+    const f = this.options.fetchImpl ?? fetch;
+    const breaker = officeaceBreakerState(credential);
+    if (breaker.open) {
+      const minutes = Math.max(1, Math.ceil(breaker.remainingMs / 6e4));
+      throw new Error(
+        `OfficeAce\uFF1A\u8BE5\u8D26\u53F7\u7684 Basic \u51ED\u636E\u5DF2\u88AB\u534E\u4E3A MaaS \u8FDE\u7EED\u62D2\u7EDD ${breaker.consecutive} \u6B21\uFF08\u6700\u8FD1\u4E00\u6B21\uFF1A${breaker.lastReason.slice(0, 120)}\uFF09\uFF0C\u5DF2\u4E34\u65F6\u8DF3\u8FC7\u672C\u6E20\u9053\uFF0C\u7EA6 ${minutes} \u5206\u949F\u540E\u81EA\u52A8\u91CD\u8BD5\u3002\u26A0\uFE0F \u8FD9\u4E0E\u989D\u5EA6\u65E0\u5173\uFF0C**\u4E0D\u8981**\u53BB\u89E3\u9501\u6C38\u4E45\u79EF\u5206\uFF1B\u91CD\u65B0\u767B\u5F55\u4E5F\u6539\u53D8\u4E0D\u4E86\uFF08\u4E91\u4FA7\u4E0B\u53D1\u7684 \`modelAppKey\`/\`modelAppSecret\` \u4E0D\u4F1A\u53D8\uFF09\u3002`
+      );
+    }
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    options.signal?.addEventListener("abort", onAbort);
+    const MAX_TOKENS_FLOOR = 4096;
+    const maxTokens = options.maxTokens !== void 0 && options.maxTokens >= MAX_TOKENS_FLOOR ? options.maxTokens : void 0;
+    const imageRefs = /* @__PURE__ */ new Map();
+    for (const message2 of options.messages) {
+      const content = Array.isArray(message2.content) ? message2.content : [];
+      collectImages3(content, imageRefs);
+    }
+    let imageUrls;
+    if (imageRefs.size > 0) {
+      if (!isMultimodalModel(model)) {
+        throw new Error(
+          `OfficeAce: \u6A21\u578B "${model}" \u4E0D\u652F\u6301\u56FE\u7247\u8F93\u5165\u3002\u5DF2\u5B9E\u6D4B\u652F\u6301\uFF1ADeepSeek-V4.1-Flash\u3001Kimi-K2.6\uFF08\u89C1 OFFICEACE_MODELS \u7684 multimodal \u6CE8\uFF09`
+        );
+      }
+      if (this.options.readImage === void 0) {
+        throw new Error(
+          "OfficeAce: \u56FE\u7247\u8F93\u5165\u9700\u8981\u9644\u4EF6\u670D\u52A1\u6865\u63A5\uFF08readImage\uFF09\uFF1B\u8BF7\u786E\u8BA4\u5F53\u524D profile \u5DF2\u88C5\u8F7D @deepseek-ai/dsh-attachment-local"
+        );
+      }
+      imageUrls = /* @__PURE__ */ new Map();
+      for (const [id, ref] of imageRefs) {
+        const image = await this.options.readImage(ref);
+        if (image === void 0) continue;
+        imageUrls.set(id, `data:${image.mediaType};base64,${Buffer.from(image.data).toString("base64")}`);
+      }
+    }
+    const wireMessages = serializeMessages4(options.messages, imageUrls);
+    const wireTools = options.tools?.map((tool) => ({
+      type: "function",
+      function: {
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.parameters
+      }
+    }));
+    let toolsPayload = wireTools;
+    let dsmlMode = false;
+    if (process.env.OFFICEACE_DSML === "1" && wireTools !== void 0 && wireTools.length > 0 && needsDsmlToolMode2(model, wireTools.map((tool) => tool.function.name))) {
+      dsmlMode = true;
+      wireMessages.splice(
+        wireMessages.findIndex((m) => m.role === "system") + 1,
+        0,
+        { role: "system", content: buildDsmlSystemPrompt2(wireTools) }
+      );
+      toolsPayload = void 0;
+    }
+    const payload = JSON.stringify({
+      model,
+      messages: wireMessages,
+      stream: true,
+      ...toolsPayload !== void 0 && toolsPayload.length > 0 ? { tools: toolsPayload } : {},
+      ...maxTokens === void 0 ? {} : { max_tokens: maxTokens },
+      ...options.temperature === void 0 ? {} : { temperature: options.temperature }
+    });
+    try {
+      const response = await f(`${maasBaseUrlOf(credential)}${OFFICEACE.chatPath}`, {
+        method: "POST",
+        headers: {
+          Authorization: basicAuthorization(credential),
+          "Content-Type": "application/json",
+          Accept: "text/event-stream"
+        },
+        body: payload,
+        signal: controller.signal
+      });
+      if (!response.ok) {
+        const text = await response.text().catch(() => "");
+        let finalStatus = response.status;
+        let finalText2 = text;
+        const credentialRejected = isBasicCredentialRejection(response.status, text);
+        let rejected = credential;
+        let renewal = "not-attempted";
+        if ((response.status === 401 || credentialRejected) && this.options.refresh !== void 0) {
+          const before = basicAuthFingerprint(credential);
+          await this.options.refresh().catch(() => void 0);
+          const renewed = await this.resolveCredential();
+          if (renewed === void 0) {
+            renewal = "unreadable";
+          } else if (basicAuthFingerprint(renewed) !== before) {
+            renewal = "changed";
+            rejected = renewed;
+            const retry = await f(`${maasBaseUrlOf(renewed)}${OFFICEACE.chatPath}`, {
+              method: "POST",
+              headers: {
+                Authorization: basicAuthorization(renewed),
+                "Content-Type": "application/json",
+                Accept: "text/event-stream"
+              },
+              body: payload,
+              signal: controller.signal
+            });
+            if (retry.ok) {
+              noteOfficeaceSuccess(renewed);
+              yield* consumeOpenAiSse(
+                retry,
+                { signal: controller.signal },
+                {
+                  label: OFFICEACE.id,
+                  firstTokenTimeoutMs: OFFICEACE.headerTimeoutMs,
+                  chunkTimeoutMs: OFFICEACE.chunkTimeoutMs,
+                  ...maxTokens === void 0 ? {} : { maxTokens },
+                  ...dsmlMode ? { dsmlToolMode: true } : {}
+                }
+              );
+              return;
+            }
+            finalStatus = retry.status;
+            finalText2 = await retry.text().catch(() => "");
+          } else {
+            renewal = "unchanged";
+          }
+        }
+        if (isBasicCredentialRejection(finalStatus, finalText2)) {
+          noteOfficeaceRejection(rejected, finalText2);
+        }
+        throw new Error(
+          `OfficeAce (\u534E\u4E3AMaaS) \u8FD4\u56DE HTTP ${finalStatus}\uFF1A${finalText2.slice(0, 200)}\uFF08${this.diagnose(finalStatus, finalText2, renewal)}\uFF09`
+        );
+      }
+      noteOfficeaceSuccess(credential);
+      yield* consumeOpenAiSse(
+        response,
+        { signal: controller.signal },
+        {
+          label: OFFICEACE.id,
+          firstTokenTimeoutMs: OFFICEACE.headerTimeoutMs,
+          chunkTimeoutMs: OFFICEACE.chunkTimeoutMs,
+          ...maxTokens === void 0 ? {} : { maxTokens },
+          ...dsmlMode ? { dsmlToolMode: true } : {}
+        }
+      );
+    } finally {
+      options.signal?.removeEventListener("abort", onAbort);
+      controller.abort();
+    }
+  }
+  /**
+   * 把 HTTP 失败翻译成「用户下一步该做什么」。
+   *
+   * ## ⚠️ 401 那一格曾经**写死了被证伪的指引**（Gitee issue IKLTHB 第 ② 条）
+   *
+   * 改前的实现是一句无条件的断言：
+   *
+   * > `Basic 凭据失效：OfficeAce 会话已过期，请重新登录 OfficeAce 客户端`
+   *
+   * 那句在实测里**是错的**，而且**有反证**：用户按它去重新登录，
+   * 结果 `modelAppKey`/`modelAppSecret` **逐字节不变**（取证见 `stream()` 里
+   * `basicAuthFingerprint` 的注释）⇒ 重新登录在结构上就不可能修好这个 401，
+   * 却被指引去做了一遍又一遍（264+ 次失败里有相当一部分是这么来的）。
+   *
+   * 现在改为**按报文与续期结果分派**：
+   *
+   * | 情形 | 文案指向 |
+   * |---|---|
+   * | 报文是 `APIG.1009` 且**续期没换掉 Basic 三元组** | 华为侧认定的 key 与本地不一致，**重新登录改变不了**；去华为云控制台/订阅处核对 |
+   * | 报文是 `APIG.1009` 且**刚换过**凭据 | 新凭据也被拒 ⇒ 权限/订阅面 |
+   * | 其它 401 形状 | 形状未知 ⇒ 如实说「不是已知的凭据失效形状」，提示核对 endpoint 与出口 |
+   *
+   * ⚠️ **分派必须先判形状、再判状态码**：`APIG.1009` 那几行的条件里**不得**出现
+   *    `status === 401` —— 华为官方文档把它定义为 **400**、真机回 **401**，
+   *    钉死 401 会让「文档那一侧」的实测彻底拿不到归因（第二轮审计实测缺口）。
+   *    状态码只用于**兜底文案**（403 未订阅 / 404 / 429 / 5xx）。
+   *
+   * ⚠️ 与 `diagnose` 的调用方约定：本方法的返回值会被**拼进错误 message**，
+   *    故错误本身**不得**带 `AUTH` / `QUOTA` / `ACCOUNT_QUOTA` 这类会被 DSH 客户端
+   *    整段替换的码（`stream()` 抛的是**裸 `Error`**，无 `code`）。
+   *
+   * @param status - 终态 HTTP 状态（重发过的话是重发的那个）。
+   * @param body - 终态响应正文。
+   * @param refreshedUnchanged - 本次已续期，但 Basic 三元组**一个字节都没变**。
+   */
+  diagnose(status, body = "", renewal = "not-attempted") {
+    if (isBasicCredentialRejection(status, body)) {
+      if (renewal === "unreadable") {
+        return "\u534E\u4E3A APIG.1009\uFF1AMaaS \u4FA7\u4E0D\u8BA4\u8FD9\u5BF9 AppKey/AppSecret\u3002\u672C\u6B21\u5DF2\u53D1\u8D77\u7EED\u671F\uFF0C\u4F46**\u7EED\u671F\u540E\u8BFB\u4E0D\u5230\u65B0\u51ED\u636E**\uFF08\u51ED\u636E\u5E93/\u767B\u5F55\u6001\u5F02\u5E38\uFF09\u21D2 \u8BF7\u5148\u786E\u8BA4\u8D26\u53F7\u7684\u51ED\u636E\u80FD\u6B63\u5E38\u8BFB\u51FA\uFF08Jet Hub \u7684 OfficeAce \u8D26\u53F7\u5361\u7247\uFF09\uFF0C\u518D\u5224\u65AD\u662F\u5426\u9700\u8981\u91CD\u65B0\u767B\u5F55\u3002";
+      }
+      if (renewal === "changed") {
+        return "\u534E\u4E3A APIG.1009\uFF1AMaaS \u4FA7\u4E0D\u8BA4\u8FD9\u5BF9 AppKey/AppSecret\uFF08\u672C\u6B21\u51ED\u636E\u521A\u7EED\u671F\u4E14\u5DF2\u53D8\u5316\uFF0C\u4ECD\u88AB\u62D2\uFF09\u21D2 \u66F4\u53EF\u80FD\u662F\u8BE5\u8D26\u53F7\u7684 MaaS \u5E94\u7528\u51ED\u636E\u6216\u6A21\u578B\u8BA2\u9605\u5728\u534E\u4E3A\u4E91\u4FA7\u88AB\u64A4\u9500\uFF0C\u8BF7\u5728\u534E\u4E3A\u4E91\u63A7\u5236\u53F0\u6838\u5BF9\u3002";
+      }
+      if (renewal === "unchanged") {
+        return "\u534E\u4E3A APIG.1009\uFF1AMaaS \u4FA7\u4E0D\u8BA4\u8FD9\u5BF9 AppKey/AppSecret\u3002\u672C\u6B21**\u5DF2\u7ECF\u53D1\u8D77\u8FC7\u7EED\u671F**\uFF0C\u4F46\u51ED\u636E\u91CC\u7684 `modelAppKey`/`modelAppSecret`/\u63A8\u7406\u7F51\u5173**\u4E00\u4E2A\u90FD\u6CA1\u53D8** \u2014\u2014 \u6240\u4EE5**\u91CD\u65B0\u767B\u5F55 OfficeAce \u6539\u4E0D\u4E86\u8FD9\u4E2A\u7ED3\u679C**\uFF08\u91CD\u65B0\u767B\u5F55\u53EA\u4F1A\u6362\u6389\u8D26\u53F7\u4E0E STS\uFF0CBasic \u8FD9\u5BF9 key \u7531\u4E91\u4FA7\u6309\u8D26\u53F7\u4E0B\u53D1\uFF09\u3002\u8BF7\u5230\u534E\u4E3A\u4E91\u63A7\u5236\u53F0\u6838\u5BF9\u8FD9\u4E2A\u8D26\u53F7\u7684 MaaS \u5E94\u7528\u51ED\u636E/\u6A21\u578B\u8BA2\u9605\uFF0C\u6216\u5728 Jet Hub \u91CC\u5220\u9664\u8BE5\u8D26\u53F7\u540E\u7528\u53E6\u4E00\u4E2A\u534E\u4E3A\u4E91\u8D26\u53F7\u91CD\u65B0\u767B\u5F55\u3002";
+      }
+      return `\u534E\u4E3A APIG.1009\uFF1AMaaS \u4FA7\u4E0D\u8BA4\u8FD9\u5BF9 AppKey/AppSecret\u3002\u672C\u6B21**\u6CA1\u6709\u7EED\u671F**\uFF08\u672A\u63A5\u5165\u7EED\u671F\uFF0C\u6216 ${status} \u4E0D\u662F\u7EED\u671F\u91CD\u8BD5\u8DEF\u5F84\uFF09\u21D2 \u53EF\u5148\u5728 Jet Hub \u7684OfficeAce \u8D26\u53F7\u5361\u7247\u70B9\u4E00\u6B21\u300C\u5237\u65B0\u300D\u770B\u51ED\u636E\u662F\u5426\u4F1A\u53D8\uFF1B\u82E5\u4E0D\u53D8\uFF0C\u91CD\u65B0\u767B\u5F55\u540C\u6837\u65E0\u6548\uFF08Basic \u8FD9\u5BF9 key \u7531\u4E91\u4FA7\u6309\u8D26\u53F7\u4E0B\u53D1\uFF09\u3002`;
+    }
+    if (status === 401) {
+      return "HTTP 401\uFF0C\u4F46\u62A5\u6587\u4E0D\u662F\u5DF2\u77E5\u7684\u300CAppKey/AppSecret \u65E0\u6548\u300D\u5F62\u72B6 \u2014\u2014 \u53EF\u80FD\u662F\u7F51\u5173/\u4EE3\u7406\u5C42\u7684\u9274\u6743\u6216\u767B\u5F55\u6001\u95EE\u9898\uFF1A\u8BF7\u6838\u5BF9\u51ED\u636E\u91CC\u7684\u63A8\u7406\u7F51\u5173\u5730\u5740\uFF08`maasBaseUrl`\uFF09\u4E0E\u7F51\u7EDC\u51FA\u53E3\uFF0C\u800C\u4E0D\u662F\u76F4\u63A5\u91CD\u65B0\u767B\u5F55\u3002";
+    }
+    if (status === 403) return "\u8BE5\u8D26\u53F7\u672A\u8BA2\u9605\u6B64\u6A21\u578B\uFF08ModelArts.81004\uFF09\uFF1A\u8BF7\u5728 OfficeAce \u6216\u534E\u4E3A\u4E91\u63A7\u5236\u53F0\u8BA2\u9605";
+    if (status === 404) return "\u6A21\u578B\u4E0D\u5B58\u5728\uFF1A\u68C0\u67E5\u6A21\u578B id \u662F\u5426\u5728\u76EE\u5F55\u4E2D";
+    if (status === 429) return "\u9650\u6D41\uFF1A\u7A0D\u540E\u91CD\u8BD5";
+    if (status >= 500) return "\u534E\u4E3A\u4E91\u670D\u52A1\u7AEF\u9519\u8BEF\uFF1A\u7A0D\u540E\u91CD\u8BD5";
+    return "\u8BF7\u786E\u8BA4 OfficeAce \u5DF2\u767B\u5F55\u4E14\u8D26\u53F7\u6709\u53EF\u7528\u989D\u5EA6";
+  }
+};
+function registerOfficeAceLlm(ctx, options = {}) {
+  const adapter = new OfficeAceAdapter(options);
+  registerAdapterIdempotent(
+    ctx.llm,
+    [OFFICEACE.id],
+    adapter,
+    (message2) => ctx.logger?.warn?.(message2)
+  );
+  return adapter;
+}
+
 // vendor/channel-pack/src/account-probe.ts
 var TRAE_PROVIDER_ID = "trae";
 var PROBE_PROMPT = "\u53EA\u56DE\u7B54\u4E24\u4E2A\u5B57\uFF1A\u6536\u5230";
@@ -64715,7 +66179,7 @@ function isRateLimitFailure(error) {
 }
 async function probeWithAdapter(entry, credential, modelId, timeoutMs) {
   const signal = AbortSignal.timeout(timeoutMs);
-  const ref = credentialRef10(entry.credentialRef);
+  const ref = credentialRef11(entry.credentialRef);
   const buddyProduct = productById(entry.provider);
   const lobsteraiProduct = lobsteraiProductById(entry.provider);
   const qoderProduct = qoderProductById(entry.provider);
@@ -64778,6 +66242,12 @@ async function probeWithAdapter(entry, credential, modelId, timeoutMs) {
       sessionLane: GEMINI_SESSION_LANE_SMOKE,
       project: GEMINI_DEFAULT_PROJECT,
       product: GEMINI
+    });
+  } else if (entry.provider === OFFICEACE.id) {
+    adapter = new OfficeAceAdapter({
+      credentialProvider: async () => credential,
+      refresh: async () => {
+      }
     });
   } else {
     adapter = new CodeArtsAdapter({
@@ -64876,10 +66346,22 @@ async function retestAllAccounts(pool, provider, deps = {}) {
     clearedCount: accounts.reduce((sum, a) => sum + a.cleared.length, 0)
   };
 }
+var PREFERRED_TEST_MODELS = {
+  qoder: ["qfmodel", "qmodel_38max"],
+  qodercn: ["qfmodel", "qmodel_38max"],
+  officeace: ["glm-5.2", "deepseek-v4.1-flash", "deepseek-v4-flash"],
+  minimax: ["MiniMax-M3.1-Flash-Preview", "MiniMax-M3"]
+};
 function pickTestModel(entry, catalogIds, requested) {
   if (typeof requested === "string" && requested !== "") return requested;
   const marked = Object.keys(entry.modelRateLimits ?? {})[0];
   if (marked !== void 0) return marked;
+  const preferred = PREFERRED_TEST_MODELS[entry.provider];
+  if (preferred !== void 0) {
+    for (const id of preferred) {
+      if (catalogIds.includes(id)) return id;
+    }
+  }
   return catalogIds[0] ?? "";
 }
 async function testAccount(pool, accountId, modelId, deps = {}) {
@@ -64923,7 +66405,7 @@ async function resetAllAccounts(pool, provider) {
 }
 
 // vendor/channel-pack/src/backup.ts
-import { credentialRef as credentialRef11 } from "@deepseek-ai/dsh-credentials";
+import { credentialRef as credentialRef12 } from "@deepseek-ai/dsh-credentials";
 
 // vendor/channel-pack/src/types.ts
 var BACKUP_FORMAT = "dsh-codearts-auth/backup";
@@ -64938,7 +66420,7 @@ async function exportBackup(pool, credentials) {
   const warnings = [];
   for (const entry of state.accounts) {
     try {
-      const resolved = await credentials.resolve(credentialRef11(entry.credentialRef));
+      const resolved = await credentials.resolve(credentialRef12(entry.credentialRef));
       if (resolved === void 0) {
         warnings.push(`${entry.id}: \u51ED\u636E\u672A\u914D\u7F6E`);
       } else {
@@ -65014,7 +66496,7 @@ async function importBackup(credentials, pool, raw) {
       continue;
     }
     try {
-      await credentials.set(credentialRef11(refName), value);
+      await credentials.set(credentialRef12(refName), value);
       credentialsImported++;
     } catch (error) {
       skipped.push(refName);
@@ -65039,8 +66521,8 @@ async function importBackup(credentials, pool, raw) {
 }
 
 // vendor/channel-pack/src/opencode-rpc.ts
-import { credentialRef as credentialRef12 } from "@deepseek-ai/dsh-credentials";
-import { randomBytes as randomBytes11 } from "node:crypto";
+import { credentialRef as credentialRef13 } from "@deepseek-ai/dsh-credentials";
+import { randomBytes as randomBytes12 } from "node:crypto";
 
 // vendor/channel-pack/src/opencode-product.ts
 var OPENCODE = {
@@ -65141,22 +66623,22 @@ function classifyOpencodeError(status, body, headers) {
 }
 
 // vendor/channel-pack/src/opencode-auth.ts
-import { randomBytes as randomBytes10 } from "node:crypto";
+import { randomBytes as randomBytes11 } from "node:crypto";
 
 // vendor/channel-pack/src/opencode.ts
-import { createHash as createHash6, randomBytes as randomBytes9 } from "node:crypto";
+import { createHash as createHash9, randomBytes as randomBytes10 } from "node:crypto";
 var BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 var SESSION_TAIL_LENGTH = 26;
 var SESSION_RANDOM_LENGTH = SESSION_TAIL_LENGTH - 12;
 function randomBase62(length) {
-  const bytes = randomBytes9(length);
+  const bytes = randomBytes10(length);
   let out = "";
   for (let i = 0; i < length; i++) out += BASE62[bytes[i] % BASE62.length];
   return out;
 }
 function deriveProjectId(identity, generation) {
-  const inner = createHash6("sha256").update(`${identity} ${generation}`).digest("hex");
-  return createHash6("sha1").update(`git-remote:opencode/${inner}`).digest("hex");
+  const inner = createHash9("sha256").update(`${identity} ${generation}`).digest("hex");
+  return createHash9("sha1").update(`git-remote:opencode/${inner}`).digest("hex");
 }
 function deriveSessionId() {
   const time = Buffer.alloc(6);
@@ -65168,7 +66650,7 @@ function deriveSessionId() {
   return `ses_${time.toString("hex")}${randomBase62(SESSION_RANDOM_LENGTH)}`;
 }
 function deriveRequestId() {
-  return `req_${randomBytes9(16).toString("hex")}`;
+  return `req_${randomBytes10(16).toString("hex")}`;
 }
 function opencodeUserAgent(override) {
   const value = override?.trim();
@@ -65254,8 +66736,8 @@ function isAnonymousCredential(apiKey) {
 async function ensureDefaultAnonymousSlot(addEntry, writeCredential, listEntries, alreadyHasAnonymous) {
   try {
     if (alreadyHasAnonymous()) return "";
-    const id = `${OPENCODE.id}-anon-${randomBytes10(3).toString("hex")}`;
-    const refName = `OPENCODE_ANON_${randomBytes10(4).toString("hex").toUpperCase()}`;
+    const id = `${OPENCODE.id}-anon-${randomBytes11(3).toString("hex")}`;
+    const refName = `OPENCODE_ANON_${randomBytes11(4).toString("hex").toUpperCase()}`;
     await writeCredential(refName, JSON.stringify({
       api_key: OPENCODE.anonymousKey,
       nickname: "\u533F\u540D\u901A\u9053"
@@ -65465,7 +66947,7 @@ async function handleOpencodeRpc(ctx, pool, method, payload) {
           return done({ accountId: id, existed: true });
         }
         const nickname = typeof req.nickname === "string" && req.nickname.trim().length > 0 ? req.nickname.trim() : `OpenCode ${apiKey.slice(-6)}`;
-        await ctx.credentials.set(credentialRef12(refName), JSON.stringify({
+        await ctx.credentials.set(credentialRef13(refName), JSON.stringify({
           api_key: apiKey,
           nickname,
           // 指纹在此**首次固化**，之后由池里的代次权威重算（见 index.ts 接线注释）。
@@ -65486,11 +66968,11 @@ async function handleOpencodeRpc(ctx, pool, method, payload) {
       }
       case "opencode.addAnonymous": {
         const req = call.payload;
-        const id = `${OPENCODE.id}-anon-${randomBytes11(3).toString("hex")}`;
-        const refName = `OPENCODE_ANON_${randomBytes11(4).toString("hex").toUpperCase()}`;
+        const id = `${OPENCODE.id}-anon-${randomBytes12(3).toString("hex")}`;
+        const refName = `OPENCODE_ANON_${randomBytes12(4).toString("hex").toUpperCase()}`;
         const count2 = pool.listAccountsByProvider(OPENCODE.id).filter((a) => a.id.startsWith(`${OPENCODE.id}-anon-`)).length;
         const nickname = typeof req?.nickname === "string" && req.nickname.trim().length > 0 ? req.nickname.trim() : `\u533F\u540D\u901A\u9053 ${count2 + 1}`;
-        await ctx.credentials.set(credentialRef12(refName), JSON.stringify({
+        await ctx.credentials.set(credentialRef13(refName), JSON.stringify({
           api_key: OPENCODE.anonymousKey,
           nickname
         }));
@@ -65568,8 +67050,8 @@ async function handleOpencodeRpc(ctx, pool, method, payload) {
 }
 
 // vendor/channel-pack/src/badge-preferences.ts
-import { existsSync as existsSync8, mkdirSync as mkdirSync5, readFileSync as readFileSync7, renameSync as renameSync5, writeFileSync as writeFileSync6 } from "node:fs";
-import { join as join6 } from "node:path";
+import { existsSync as existsSync8, mkdirSync as mkdirSync7, readFileSync as readFileSync8, renameSync as renameSync6, writeFileSync as writeFileSync7 } from "node:fs";
+import { join as join8 } from "node:path";
 var BADGE_PREFERENCES_FILE = "ui-preferences.json";
 var BADGE_PREFERENCES = ["auto", "subscription", "credits"];
 var DEFAULT_BADGE_PREFERENCE = "auto";
@@ -65595,7 +67077,7 @@ var FilePreferenceStore = class {
   load() {
     try {
       if (!existsSync8(this.path)) return DEFAULT_BADGE_PREFERENCE;
-      const parsed = JSON.parse(readFileSync7(this.path, "utf-8"));
+      const parsed = JSON.parse(readFileSync8(this.path, "utf-8"));
       return sanitizeBadgePreference(preferenceFieldOf(parsed));
     } catch (error) {
       this.logger?.warn(`[channel-pack] \u8BFB\u53D6 ${this.path} \u5931\u8D25\uFF0C\u7528\u91CF\u5FBD\u6807\u504F\u597D\u6309\u9ED8\u8BA4\u503C\u5904\u7406: ${String(error)}`);
@@ -65603,10 +67085,10 @@ var FilePreferenceStore = class {
     }
   }
   async save(preference) {
-    mkdirSync5(join6(this.path, ".."), { recursive: true });
+    mkdirSync7(join8(this.path, ".."), { recursive: true });
     const tmp = `${this.path}.tmp`;
-    writeFileSync6(tmp, JSON.stringify({ schema: SCHEMA3, badgePreference: preference }, null, 2), "utf-8");
-    renameSync5(tmp, this.path);
+    writeFileSync7(tmp, JSON.stringify({ schema: SCHEMA3, badgePreference: preference }, null, 2), "utf-8");
+    renameSync6(tmp, this.path);
   }
 };
 var SCHEMA3 = "dsh-codearts-auth/ui-preferences/v1";
@@ -65621,7 +67103,7 @@ function createBadgePreferenceStore(ctx) {
     ctx.logger?.warn?.("[channel-pack] \u65E0\u6CD5\u5B9A\u4F4D DSH home\uFF0C\u7528\u91CF\u5FBD\u6807\u504F\u597D\u4EC5\u5B58\u5728\u4E8E\u5185\u5B58\u4E2D");
     return new MemoryPreferenceStore();
   }
-  return new FilePreferenceStore(join6(home, "channel-pack", BADGE_PREFERENCES_FILE), ctx.logger);
+  return new FilePreferenceStore(join8(home, "channel-pack", BADGE_PREFERENCES_FILE), ctx.logger);
 }
 
 // vendor/channel-pack/src/badge-subscription.ts
@@ -65802,8 +67284,8 @@ function isAllFailed(snapshot) {
 }
 
 // vendor/channel-pack/src/auto-checkin.ts
-import { existsSync as existsSync9, mkdirSync as mkdirSync6, readFileSync as readFileSync8, renameSync as renameSync6, writeFileSync as writeFileSync7 } from "node:fs";
-import { join as join7 } from "node:path";
+import { existsSync as existsSync9, mkdirSync as mkdirSync8, readFileSync as readFileSync9, renameSync as renameSync7, writeFileSync as writeFileSync8 } from "node:fs";
+import { join as join9 } from "node:path";
 var AUTO_CHECKIN_FILE = "auto-checkin.json";
 var SCHEMA4 = "dsh-codearts-auth/auto-checkin/v1";
 var DEFAULT_AUTO_CHECKIN = {
@@ -65876,16 +67358,16 @@ var FileAutoCheckinStore = class {
   load() {
     try {
       if (!existsSync9(this.path)) return { ...DEFAULT_AUTO_CHECKIN };
-      return sanitizeAutoCheckin(JSON.parse(readFileSync8(this.path, "utf-8")));
+      return sanitizeAutoCheckin(JSON.parse(readFileSync9(this.path, "utf-8")));
     } catch (error) {
       this.logger?.warn(`[channel-pack] \u8BFB\u53D6 ${this.path} \u5931\u8D25\uFF0C\u81EA\u52A8\u7B7E\u5230\u6309\u9ED8\u8BA4\u8BBE\u7F6E\uFF08\u5F00\u542F\uFF09\u5904\u7406: ${String(error)}`);
       return { ...DEFAULT_AUTO_CHECKIN };
     }
   }
   async save(doc) {
-    mkdirSync6(join7(this.path, ".."), { recursive: true });
+    mkdirSync8(join9(this.path, ".."), { recursive: true });
     const tmp = `${this.path}.tmp`;
-    writeFileSync7(tmp, JSON.stringify({
+    writeFileSync8(tmp, JSON.stringify({
       schema: SCHEMA4,
       enabled: doc.enabled,
       lastDate: doc.lastDate,
@@ -65894,7 +67376,7 @@ var FileAutoCheckinStore = class {
       channels: doc.channels,
       dismissedRunAt: doc.dismissedRunAt
     }, null, 2), "utf-8");
-    renameSync6(tmp, this.path);
+    renameSync7(tmp, this.path);
   }
 };
 function createAutoCheckinStore(ctx) {
@@ -65903,7 +67385,7 @@ function createAutoCheckinStore(ctx) {
     ctx.logger?.warn?.("[channel-pack] \u65E0\u6CD5\u5B9A\u4F4D DSH home\uFF0C\u81EA\u52A8\u7B7E\u5230\u5F00\u5173\u4EC5\u5B58\u5728\u4E8E\u5185\u5B58\u4E2D");
     return new MemoryAutoCheckinStore();
   }
-  return new FileAutoCheckinStore(join7(home, "channel-pack", AUTO_CHECKIN_FILE), ctx.logger);
+  return new FileAutoCheckinStore(join9(home, "channel-pack", AUTO_CHECKIN_FILE), ctx.logger);
 }
 function emptyTotals2() {
   return { providers: 0, claimed: 0, totalCredit: 0, totalByUnit: { token: 0, credit: 0 }, alreadyClaimed: 0, inactive: 0, failed: 0, coversToday: 0, skipped: 0, errors: 0 };
@@ -66234,7 +67716,7 @@ async function collectCreditsStatus(accounts, product, deps) {
   for (const entry of accounts) {
     let status = null;
     try {
-      const resolved = await deps.resolve(credentialRef13(entry.credentialRef));
+      const resolved = await deps.resolve(credentialRef14(entry.credentialRef));
       if (resolved !== void 0) {
         const credential = parseCredentialJson(resolved.value);
         status = await fetchStatus(credential, product);
@@ -66265,7 +67747,7 @@ async function collectClaimResults(accounts, product, deps) {
   for (const entry of accounts) {
     let outcome;
     try {
-      const resolved = await deps.resolve(credentialRef13(entry.credentialRef));
+      const resolved = await deps.resolve(credentialRef14(entry.credentialRef));
       if (resolved === void 0) {
         outcome = { kind: "failed", code: -1, message: "\u51ED\u636E\u672A\u914D\u7F6E" };
       } else {
@@ -66310,7 +67792,7 @@ async function collectCreditBalances(accounts, product, deps) {
     let error;
     let extra;
     try {
-      const resolved = await deps.resolve(credentialRef13(entry.credentialRef));
+      const resolved = await deps.resolve(credentialRef14(entry.credentialRef));
       if (resolved === void 0) {
         error = "\u51ED\u636E\u672A\u914D\u7F6E";
       } else {
@@ -66522,7 +68004,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
     const out = [];
     for (const account of accounts) {
       try {
-        const resolved = await ctx.credentials.resolve(credentialRef13(account.credentialRef));
+        const resolved = await ctx.credentials.resolve(credentialRef14(account.credentialRef));
         if (!resolved) {
           out.push(account);
           continue;
@@ -66599,7 +68081,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
         (error) => ({ ok: false, error })
       );
       if (!exchanged.ok) {
-        const persisted = await ctx.credentials.resolve(credentialRef13(entry.credentialRef)).catch(() => void 0);
+        const persisted = await ctx.credentials.resolve(credentialRef14(entry.credentialRef)).catch(() => void 0);
         pendingOfficeAceState.delete(accountId);
         if (persisted !== void 0) {
           pendingLoginFailures.delete(accountId);
@@ -66624,8 +68106,82 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
       }
       pendingOfficeAceState.delete(accountId);
       pendingLoginFailures.delete(accountId);
+      const cloudId = typeof exchanged.credential.accountId === "string" ? exchanged.credential.accountId : "";
+      let existingDuplicateId = "";
+      if (cloudId.length > 0) {
+        try {
+          existingDuplicateId = await pool.findAccountIdByIdentityField(
+            OFFICEACE.id,
+            "accountId",
+            cloudId,
+            accountId
+          );
+        } catch (error) {
+          ctx.logger.warn(`[channel-pack] OfficeAce \u67E5\u91CD\u5931\u8D25\uFF08\u6309 accountId \u8BFB\u8D26\u53F7\u6C60\uFF09\uFF0C\u672C\u6B21\u4E0D\u505A\u53BB\u91CD\uFF1A${String(error)}`);
+        }
+      }
+      const label = cloudId.slice(0, 8);
+      if (existingDuplicateId.length > 0 && existingDuplicateId !== accountId) {
+        const existingEntry = pool.findAccount(existingDuplicateId);
+        const existingDuplicateRef = existingEntry?.credentialRef ?? "";
+        const existingDisabled = existingEntry !== void 0 && existingEntry.enabled === false;
+        const handoverRef = existingDisabled ? pending2.credentialRef : existingDuplicateRef;
+        let handedOver = false;
+        if (handoverRef.length > 0) {
+          try {
+            await officeace.persistLogin(exchanged.credential, {
+              refName: handoverRef,
+              credentials: ctx.credentials
+            });
+            handedOver = true;
+            await pool.updateAccount(existingDisabled ? accountId : existingDuplicateId, {
+              refreshable: true,
+              expiresAt: new Date(exchanged.credential.expiresAt).getTime()
+            });
+          } catch (error) {
+            ctx.logger.warn(
+              `[channel-pack] OfficeAce \u91CD\u590D\u8D26\u53F7\uFF1A\u65B0\u51ED\u636E\u8F6C\u5199\u56DE ${handoverRef} \u5931\u8D25\uFF08\u4FDD\u7559\u91CD\u590D\u6761\u76EE\u81EA\u5DF1\u7684\u51ED\u636E\uFF0C\u4E0D\u505A\u4E0D\u53EF\u9006\u6E05\u7406\uFF09\uFF1A${String(error)}`
+            );
+          }
+        }
+        if (handedOver && handoverRef !== pending2.credentialRef) {
+          try {
+            await ctx.credentials.unset(credentialRef14(pending2.credentialRef));
+          } catch (error) {
+            ctx.logger.warn(
+              `[channel-pack] OfficeAce \u91CD\u590D\u8D26\u53F7\uFF1A\u6E05\u91CD\u590D\u51ED\u636E ${pending2.credentialRef} \u5931\u8D25\uFF1A${String(error)}`
+            );
+          }
+        }
+        if (existingDisabled) {
+          await pool.updateAccount(existingDuplicateId, {
+            nickname: `OfficeAce ${label}\uFF08\u91CD\u590D\uFF0C\u5DF2\u505C\u7528\uFF09`,
+            enabled: false
+          }).catch((error) => {
+            ctx.logger.warn(`[channel-pack] OfficeAce \u539F\u5361\u7247\u6539\u6807\u5931\u8D25\uFF08${existingDuplicateId}\uFF09\uFF1A${String(error)}`);
+          });
+          await pool.updateAccount(accountId, {
+            nickname: `OfficeAce ${label}`,
+            enabled: true
+          }).catch((error) => {
+            ctx.logger.warn(`[channel-pack] OfficeAce \u65B0\u5361\u7247\u542F\u7528\u5931\u8D25\uFF08${accountId}\uFF09\uFF1A${String(error)}`);
+          });
+          return { done: true, success: true };
+        }
+        await pool.updateAccount(accountId, {
+          nickname: `OfficeAce ${label}\uFF08\u91CD\u590D\uFF0C\u5DF2\u505C\u7528\uFF09`,
+          enabled: false
+        }).catch((error) => {
+          ctx.logger.warn(`[channel-pack] OfficeAce \u91CD\u590D\u6761\u76EE\u505C\u7528\u5931\u8D25\uFF08${accountId}\uFF09\uFF1A${String(error)}`);
+        });
+        return { done: true, success: true };
+      }
       try {
-        await pool.updateAccount(accountId, { refreshable: true });
+        await pool.updateAccount(accountId, {
+          ...cloudId.length > 0 ? { nickname: `OfficeAce ${label}` } : {},
+          refreshable: true,
+          expiresAt: new Date(exchanged.credential.expiresAt).getTime()
+        });
       } catch (error) {
         ctx.logger.warn(`[channel-pack] OfficeAce \u8D26\u53F7\u56DE\u586B\u5931\u8D25\uFF08\u51ED\u636E\u5DF2\u843D\u5E93\uFF0C\u767B\u5F55\u4ECD\u7B97\u6210\u529F\uFF09\uFF1A${String(error)}`);
       }
@@ -66658,7 +68214,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
             const reason = error instanceof Error ? error.message : String(error);
             throw new Error(`\u65E0\u6CD5\u83B7\u53D6 ${product.displayName} \u767B\u5F55\u5730\u5740\uFF08Host \u7F51\u7EDC\u8BF7\u6C42\u5931\u8D25\uFF09\uFF1A${reason}`);
           }
-          const ref = credentialRef13(refName);
+          const ref = credentialRef14(refName);
           await pool.addAccount({
             id,
             provider: product.id,
@@ -66755,7 +68311,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
               nickname = await fetchQoderUserNickname(credential, product2);
               if (nickname !== void 0 && loginResult.access.length > 0) {
                 const updated = withQoderNickname(credential, nickname);
-                await ctx.credentials.set(credentialRef13(refName), JSON.stringify(updated));
+                await ctx.credentials.set(credentialRef14(refName), JSON.stringify(updated));
               }
             }
             await pool.updateAccount(id, {
@@ -66922,12 +68478,8 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
           minimaxStarted.result.then(async (credential) => {
             const result = await minimax.persistLogin(credential, { refName });
             await pool.updateAccount(id, {
-              // ⚠️ `persistLogin` 的 `accountId` 对真实凭据**恒为 `undefined`** ——
-              // MiniMax 的 `access_token` **不是 JWT**（`mmoat_` 前缀、60 字符、
-              // 0 个点），故 `decodeJwtSub` 恒不命中、`account_id` 不会被写入。
-              // 这是**预期行为**（账号 id 由本层生成），不是缺陷：此时退化为 `id`。
-              // 一旦上游改发 JWT，这里会自动用上服务端的 account_id。
-              nickname: result.accountId === void 0 ? id : `MiniMax ${result.accountId.slice(0, 8)}`,
+              // 优先用身份查询得到的真实昵称；拿不到再退回 `accountId` / 池 id。
+              nickname: result.nickname ?? (result.accountId === void 0 ? id : `MiniMax ${result.accountId.slice(0, 8)}`),
               // ⚠️ **必须用 `minimaxCredentialExpiresAtMs`**（优先 `expires_at`，
               // 它由 OAuth 响应的 `expires_in` 自算）—— 不能指望从 token 解 JWT，
               // 那样会得到 `undefined`，UI 永远显示「未知」。
@@ -67223,7 +68775,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
           })();
           return { ok: true, value: await task };
         }
-        const ref = credentialRef13(entry.credentialRef);
+        const ref = credentialRef14(entry.credentialRef);
         const resolved = await ctx.credentials.resolve(ref);
         if (!resolved) return { ok: true, value: { done: false } };
         if (entry.provider === ZCODE.id) {
@@ -67323,7 +68875,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
         if (account === void 0) {
           return { ok: false, error: { code: "bad-request", message: "\u8D26\u53F7\u4E0D\u5B58\u5728" } };
         }
-        const resolved = await ctx.credentials.resolve(credentialRef13(account.credentialRef));
+        const resolved = await ctx.credentials.resolve(credentialRef14(account.credentialRef));
         if (!resolved) {
           return { ok: false, error: { code: "bad-request", message: "\u51ED\u636E\u672A\u914D\u7F6E" } };
         }
@@ -67427,7 +68979,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
         if (account === void 0) {
           return { ok: false, error: { code: "bad-request", message: "\u8D26\u53F7\u4E0D\u5B58\u5728" } };
         }
-        const resolved = await ctx.credentials.resolve(credentialRef13(account.credentialRef));
+        const resolved = await ctx.credentials.resolve(credentialRef14(account.credentialRef));
         if (!resolved) {
           return { ok: false, error: { code: "bad-request", message: "\u51ED\u636E\u672A\u914D\u7F6E" } };
         }
@@ -67683,7 +69235,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
         if (req.provider === LOOMY.id) {
           const values = [];
           for (const account of accounts) {
-            const resolved = await ctx.credentials.resolve(credentialRef13(account.credentialRef));
+            const resolved = await ctx.credentials.resolve(credentialRef14(account.credentialRef));
             if (!resolved) {
               values.push({
                 accountId: account.id,
@@ -67754,7 +69306,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
           const results = [];
           const outcomes = [];
           for (const account of accounts) {
-            const resolved = await ctx.credentials.resolve(credentialRef13(account.credentialRef));
+            const resolved = await ctx.credentials.resolve(credentialRef14(account.credentialRef));
             let accountOutcomes;
             if (!resolved) {
               accountOutcomes = [{ kind: "failed", code: -1, message: "\u51ED\u636E\u672A\u914D\u7F6E" }];
@@ -67839,7 +69391,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
           const { product: product2 } = requireQoderFamily(req.provider);
           const values2 = [];
           for (const account of accounts) {
-            const resolved = await ctx.credentials.resolve(credentialRef13(account.credentialRef));
+            const resolved = await ctx.credentials.resolve(credentialRef14(account.credentialRef));
             if (!resolved) {
               values2.push({
                 accountId: account.id,
@@ -67944,7 +69496,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
         if (req.provider === CLINE.id) {
           const values2 = [];
           for (const account of accounts) {
-            const resolved = await ctx.credentials.resolve(credentialRef13(account.credentialRef));
+            const resolved = await ctx.credentials.resolve(credentialRef14(account.credentialRef));
             if (!resolved) {
               values2.push({
                 accountId: account.id,
@@ -67982,7 +69534,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
         if (req.provider === LOOMY.id) {
           const values2 = [];
           for (const account of accounts) {
-            const resolved = await ctx.credentials.resolve(credentialRef13(account.credentialRef));
+            const resolved = await ctx.credentials.resolve(credentialRef14(account.credentialRef));
             if (!resolved) {
               values2.push({
                 accountId: account.id,
@@ -68018,7 +69570,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
         if (req.provider === RACCOON.id) {
           const values2 = [];
           for (const account of accounts) {
-            const resolved = await ctx.credentials.resolve(credentialRef13(account.credentialRef));
+            const resolved = await ctx.credentials.resolve(credentialRef14(account.credentialRef));
             if (!resolved) {
               values2.push({
                 accountId: account.id,
@@ -68055,7 +69607,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
         if (req.provider === ZCODE.id) {
           const values2 = [];
           for (const account of accounts) {
-            const resolved = await ctx.credentials.resolve(credentialRef13(account.credentialRef));
+            const resolved = await ctx.credentials.resolve(credentialRef14(account.credentialRef));
             if (!resolved) {
               values2.push({
                 accountId: account.id,
@@ -68143,6 +69695,15 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
               });
               continue;
             }
+            if (subscription.unsubscribed === true) {
+              values2.push({
+                accountId: account.id,
+                nickname: account.nickname,
+                balance: null,
+                error: "\u8BE5\u8D26\u53F7\u672A\u5F00\u901A OfficeAce \u5957\u9910\uFF080 \u79EF\u5206\u6876\uFF09\uFF1A\u8BF7\u5728 OfficeAce \u5BA2\u6237\u7AEF\u6216\u534E\u4E3A\u4E91\u63A7\u5236\u53F0\u5F00\u901A\u540E\u91CD\u8BD5"
+              });
+              continue;
+            }
             values2.push({
               accountId: account.id,
               nickname: account.nickname,
@@ -68179,7 +69740,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
         if (req.provider === ACCIO.id) {
           const values2 = [];
           for (const account of accounts) {
-            const resolved = await ctx.credentials.resolve(credentialRef13(account.credentialRef));
+            const resolved = await ctx.credentials.resolve(credentialRef14(account.credentialRef));
             if (!resolved) {
               values2.push({
                 accountId: account.id,
@@ -68254,7 +69815,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
         const accounts = await pool.listAccounts(req.provider);
         const values = [];
         for (const account of accounts) {
-          const resolved = await ctx.credentials.resolve(credentialRef13(account.credentialRef));
+          const resolved = await ctx.credentials.resolve(credentialRef14(account.credentialRef));
           if (!resolved) {
             values.push({
               accountId: account.id,
@@ -69005,23 +70566,23 @@ function reply(rpcId, result) {
 // vendor/channel-pack/src/openai-gateway/server.ts
 import { createServer as createServer7 } from "node:http";
 import { randomUUID as randomUUID13 } from "node:crypto";
-import { homedir as homedir4 } from "node:os";
-import { join as join9 } from "node:path";
+import { homedir as homedir5 } from "node:os";
+import { join as join11 } from "node:path";
 
 // vendor/channel-pack/src/openai-gateway/auth.ts
-import { mkdirSync as mkdirSync7, readFileSync as readFileSync9, renameSync as renameSync7, writeFileSync as writeFileSync8, existsSync as existsSync10 } from "node:fs";
-import { randomBytes as randomBytes12 } from "node:crypto";
-import { join as join8 } from "node:path";
+import { mkdirSync as mkdirSync9, readFileSync as readFileSync10, renameSync as renameSync8, writeFileSync as writeFileSync9, existsSync as existsSync10 } from "node:fs";
+import { randomBytes as randomBytes13 } from "node:crypto";
+import { join as join10 } from "node:path";
 var KEY_FILE = "api-key";
 var KEY_PATTERN2 = /^[A-Za-z0-9_-]{43}$/;
 function loadOrCreateApiKey(home, env = process.env) {
   const configured = env.DSH_OPENAI_GATEWAY_API_KEY?.trim();
   if (configured) return { value: configured, fromEnv: true, path: null };
-  const directory = join8(home, "openai-gateway");
-  const path4 = join8(directory, KEY_FILE);
+  const directory = join10(home, "openai-gateway");
+  const path4 = join10(directory, KEY_FILE);
   let stored;
   try {
-    stored = readFileSync9(path4, "utf8").trim();
+    stored = readFileSync10(path4, "utf8").trim();
   } catch {
   }
   if (stored) {
@@ -69030,15 +70591,15 @@ function loadOrCreateApiKey(home, env = process.env) {
       `\u7F51\u5173\u5BC6\u94A5\u6587\u4EF6\u5185\u5BB9\u5F02\u5E38\uFF08\u4E0D\u662F\u672C\u63D2\u4EF6\u751F\u6210\u7684\u5F62\u6001\uFF09\uFF1A${path4}\u3002\u53EF\u80FD\u662F\u88AB\u624B\u5DE5\u7F16\u8F91\u6216\u88AB\u5176\u5B83\u7A0B\u5E8F\u6539\u5199\uFF1B\u672C\u63D2\u4EF6\u4E0D\u4F1A\u9759\u9ED8\u66F4\u6362\u5B83\uFF0C\u5426\u5219\u5DF2\u914D\u7F6E\u7684\u5BA2\u6237\u7AEF\u4F1A\u5168\u90E8\u5931\u6548\u3002\u5982\u9700\u66F4\u6362\uFF1A\u5220\u9664\u8BE5\u6587\u4EF6\u540E\u91CD\u542F DSH\uFF08\u4F1A\u91CD\u65B0\u751F\u6210\uFF09\uFF0C\u6216\u6539\u7528 DSH_OPENAI_GATEWAY_API_KEY \u73AF\u5883\u53D8\u91CF\u3002`
     );
   }
-  const key = randomBytes12(32).toString("base64url");
-  mkdirSync7(directory, { recursive: true });
+  const key = randomBytes13(32).toString("base64url");
+  mkdirSync9(directory, { recursive: true });
   const temporary = `${path4}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync8(temporary, key, { encoding: "utf8", mode: 384 });
+  writeFileSync9(temporary, key, { encoding: "utf8", mode: 384 });
   try {
-    renameSync7(temporary, path4);
+    renameSync8(temporary, path4);
   } catch (error) {
     if (existsSync10(path4)) {
-      const existing = readFileSync9(path4, "utf8").trim();
+      const existing = readFileSync10(path4, "utf8").trim();
       if (KEY_PATTERN2.test(existing)) return { value: existing, fromEnv: false, path: path4 };
     }
     throw error;
@@ -69400,7 +70961,7 @@ function findCaseInsensitiveSuggestion(requested, catalog) {
 }
 
 // vendor/channel-pack/src/openai-gateway/responses.ts
-import { createHash as createHash7, randomUUID as randomUUID12 } from "node:crypto";
+import { createHash as createHash10, randomUUID as randomUUID12 } from "node:crypto";
 import { ReasoningEffortId as ReasoningEffortId13 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/openai-gateway/stream.ts
@@ -69717,7 +71278,7 @@ function chatPartsFromResponses(content) {
 function flatNamespaceToolName(namespace, name2) {
   const flat = `${namespace}__${name2}`;
   if (flat.length <= 64) return flat;
-  const digest = createHash7("sha256").update(flat).digest("hex").slice(0, 8);
+  const digest = createHash10("sha256").update(flat).digest("hex").slice(0, 8);
   return `${flat.slice(0, 55)}_${digest}`;
 }
 function responsesNamespaceToolMap(body) {
@@ -70424,7 +71985,7 @@ function authorized(request3, key) {
   return typeof value === "string" && value === `Bearer ${key}`;
 }
 function getHome(options) {
-  return options.home ?? options.env?.DSH_HOME ?? process.env.DSH_HOME ?? join9(homedir4(), ".dsh");
+  return options.home ?? options.env?.DSH_HOME ?? process.env.DSH_HOME ?? join11(homedir5(), ".dsh");
 }
 function createOpenAiGateway(options) {
   const env = options.env ?? process.env;
@@ -70871,8 +72432,8 @@ function installLoopResume(ctx) {
 }
 
 // vendor/channel-pack/src/token-ledger-store.ts
-import { existsSync as existsSync11, mkdirSync as mkdirSync8, readFileSync as readFileSync10, renameSync as renameSync8, writeFileSync as writeFileSync9 } from "node:fs";
-import { join as join10 } from "node:path";
+import { existsSync as existsSync11, mkdirSync as mkdirSync10, readFileSync as readFileSync11, renameSync as renameSync9, writeFileSync as writeFileSync10 } from "node:fs";
+import { join as join12 } from "node:path";
 var TOKEN_LEDGER_FILE = "token-ledger.json";
 var TOKEN_LEDGER_DAYS = 90;
 var TOKEN_LEDGER_FLUSH_MS = 2e3;
@@ -70922,7 +72483,7 @@ var FileLedgerStore = class {
     const out = /* @__PURE__ */ new Map();
     try {
       if (!existsSync11(this.path)) return out;
-      const parsed = JSON.parse(readFileSync10(this.path, "utf-8"));
+      const parsed = JSON.parse(readFileSync11(this.path, "utf-8"));
       if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return out;
       const record = parsed;
       if (typeof record.days !== "object" || record.days === null || Array.isArray(record.days)) return out;
@@ -71013,7 +72574,7 @@ var FileLedgerStore = class {
    */
   flush() {
     try {
-      mkdirSync8(join10(this.path, ".."), { recursive: true });
+      mkdirSync10(join12(this.path, ".."), { recursive: true });
       const merged = this.readFile();
       let hasDelta = false;
       for (const [day, buckets] of this.days) {
@@ -71041,8 +72602,8 @@ var FileLedgerStore = class {
         days[day] = Object.fromEntries(buckets);
       }
       const tmp = `${this.path}.tmp`;
-      writeFileSync9(tmp, JSON.stringify({ schema: SCHEMA5, days }, null, 2), "utf-8");
-      renameSync8(tmp, this.path);
+      writeFileSync10(tmp, JSON.stringify({ schema: SCHEMA5, days }, null, 2), "utf-8");
+      renameSync9(tmp, this.path);
       this.written = cloneDays(this.days);
     } catch (error) {
       this.logger?.warn(`[channel-pack] \u5199\u5165 ${this.path} \u5931\u8D25\uFF08\u672C\u6B21\u7EDF\u8BA1\u4E0D\u5165\u76D8\uFF09: ${String(error)}`);
@@ -71102,7 +72663,7 @@ function createTokenLedgerStore(ctx) {
     ctx.logger?.warn?.("[channel-pack] \u65E0\u6CD5\u5B9A\u4F4D DSH home\uFF0CToken \u7528\u91CF\u5386\u53F2\u4EC5\u5B58\u5728\u4E8E\u5185\u5B58\u4E2D");
     return new MemoryLedgerStore();
   }
-  return new FileLedgerStore(join10(home, "channel-pack", TOKEN_LEDGER_FILE), ctx.logger);
+  return new FileLedgerStore(join12(home, "channel-pack", TOKEN_LEDGER_FILE), ctx.logger);
 }
 
 // vendor/channel-pack/src/buddy-balance-selector.ts
@@ -71269,10 +72830,67 @@ async function pickBuddyAccount(selector, candidates, options) {
 
 // vendor/channel-pack/src/minimax-auth.ts
 import { Service as Service10 } from "@deepseek-ai/cordis";
-import { credentialRef as credentialRef14 } from "@deepseek-ai/dsh-credentials";
+import { credentialRef as credentialRef15 } from "@deepseek-ai/dsh-credentials";
+
+// vendor/channel-pack/src/minimax-identity.ts
+var MINIMAX_USERINFO_PATH = "/v1/api/user/info";
+var USERINFO_QUERY = "?device_platform=web&biz_id=3";
+var MINIMAX_USERINFO_TIMEOUT_MS = 8e3;
+function nonEmptyString3(value) {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : void 0;
+}
+function recordOf(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value : void 0;
+}
+function parseMinimaxUserIdentity(payload) {
+  const root = recordOf(payload);
+  if (root === void 0) return void 0;
+  const status = recordOf(root.statusInfo) ?? recordOf(root.base_resp) ?? recordOf(root.baseResp);
+  if (status !== void 0) {
+    const code = status.code ?? status.status_code;
+    if (typeof code === "number" && code !== 0) return void 0;
+    if (typeof code === "string" && code.trim() !== "" && code.trim() !== "0") return void 0;
+  }
+  const data = recordOf(root.data);
+  const userInfo = recordOf(data?.userInfo) ?? recordOf(root.userInfo);
+  if (userInfo === void 0) return void 0;
+  const name2 = nonEmptyString3(userInfo.name);
+  const userId = nonEmptyString3(userInfo.userID);
+  const realUserId = nonEmptyString3(userInfo.realUserID);
+  const trustedRealUserId = realUserId !== void 0 && realUserId !== "0";
+  if (name2 === void 0 && !trustedRealUserId) return void 0;
+  return {
+    ...name2 === void 0 ? {} : { name: name2 },
+    ...userId === void 0 ? {} : { userId },
+    ...trustedRealUserId ? { realUserId } : {}
+  };
+}
+async function fetchMinimaxUserIdentity(credential, fetcher = fetch, product) {
+  const url = `${product.apiHost}${MINIMAX_USERINFO_PATH}${USERINFO_QUERY}`;
+  try {
+    const headers = new Headers();
+    headers.set("Authorization", `Bearer ${credential.access_token}`);
+    headers.set("Accept", "application/json");
+    const response = await fetcher(url, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(MINIMAX_USERINFO_TIMEOUT_MS)
+    });
+    if (!response.ok) return void 0;
+    let payload;
+    try {
+      payload = JSON.parse(await response.text());
+    } catch {
+      return void 0;
+    }
+    return parseMinimaxUserIdentity(payload);
+  } catch {
+    return void 0;
+  }
+}
 
 // vendor/channel-pack/src/minimax-oauth.ts
-import { createHash as createHash8, randomBytes as randomBytes13 } from "node:crypto";
+import { createHash as createHash11, randomBytes as randomBytes14 } from "node:crypto";
 var MinimaxLoginCancelledError = class extends Error {
   constructor(message2 = "\u7528\u6237\u53D6\u6D88\u4E86 MiniMax \u6388\u6743") {
     super(message2);
@@ -71285,7 +72903,7 @@ var MinimaxLoginExpiredError = class extends Error {
     this.name = "MinimaxLoginExpiredError";
   }
 };
-function nonEmptyString3(value) {
+function nonEmptyString4(value) {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : void 0;
 }
 function positiveNumber2(value) {
@@ -71320,9 +72938,9 @@ function buildMinimaxRefreshBody(refreshToken2, product = MINIMAX) {
 function parseMinimaxDeviceAuthorization(payload) {
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return void 0;
   const record = payload;
-  const deviceCode = nonEmptyString3(record.device_code);
-  const userCode = nonEmptyString3(record.user_code);
-  const verificationUri = nonEmptyString3(record.verification_uri) ?? nonEmptyString3(record.verification_url);
+  const deviceCode = nonEmptyString4(record.device_code);
+  const userCode = nonEmptyString4(record.user_code);
+  const verificationUri = nonEmptyString4(record.verification_uri) ?? nonEmptyString4(record.verification_url);
   const expiresInSec = positiveNumber2(record.expires_in);
   if (deviceCode === void 0 || userCode === void 0 || verificationUri === void 0 || expiresInSec === void 0) {
     return void 0;
@@ -71333,7 +72951,7 @@ function parseMinimaxDeviceAuthorization(payload) {
     codeVerifier: "",
     userCode,
     verificationUri,
-    verificationUriComplete: nonEmptyString3(record.verification_uri_complete) ?? verificationUri,
+    verificationUriComplete: nonEmptyString4(record.verification_uri_complete) ?? verificationUri,
     expiresInSec,
     intervalSec
   };
@@ -71343,9 +72961,9 @@ function parseMinimaxTokenGrant(payload, previousRefreshToken, product = MINIMAX
     throw new Error("MiniMax \u4EE4\u724C\u54CD\u5E94\u4E0D\u662F\u5BF9\u8C61");
   }
   const record = payload;
-  const accessToken = nonEmptyString3(record.access_token);
-  const refreshToken2 = nonEmptyString3(record.refresh_token) ?? previousRefreshToken;
-  const tokenType = nonEmptyString3(record.token_type);
+  const accessToken = nonEmptyString4(record.access_token);
+  const refreshToken2 = nonEmptyString4(record.refresh_token) ?? previousRefreshToken;
+  const tokenType = nonEmptyString4(record.token_type);
   const expiresInSec = positiveNumber2(record.expires_in);
   if (accessToken === void 0) throw new Error("MiniMax \u4EE4\u724C\u54CD\u5E94\u7F3A\u5C11 access_token");
   if (refreshToken2 === void 0) throw new Error("MiniMax \u4EE4\u724C\u54CD\u5E94\u7F3A\u5C11 refresh_token");
@@ -71371,8 +72989,8 @@ function parseMinimaxTokenGrant(payload, previousRefreshToken, product = MINIMAX
   };
 }
 function createMinimaxPkce() {
-  const codeVerifier = randomBytes13(32).toString("base64url");
-  const codeChallenge = createHash8("sha256").update(codeVerifier, "ascii").digest("base64url");
+  const codeVerifier = randomBytes14(32).toString("base64url");
+  const codeChallenge = createHash11("sha256").update(codeVerifier, "ascii").digest("base64url");
   return { codeVerifier, codeChallenge };
 }
 async function startMinimaxDeviceAuthorization(fetcher = fetch, product = MINIMAX) {
@@ -71413,8 +73031,8 @@ async function pollMinimaxDeviceToken(auth, options = {}) {
     });
     const body = await response.json().catch(() => void 0);
     const record = typeof body === "object" && body !== null && !Array.isArray(body) ? body : {};
-    const status = nonEmptyString3(record.status);
-    const error = nonEmptyString3(record.error);
+    const status = nonEmptyString4(record.status);
+    const error = nonEmptyString4(record.error);
     if (response.ok && status === "pending") {
       await sleep5(intervalMs);
       continue;
@@ -71457,7 +73075,7 @@ async function refreshMinimaxCredential(refreshToken2, fetcher = fetch, product 
   const body = await response.json().catch(() => void 0);
   if (!response.ok) {
     const record = typeof body === "object" && body !== null ? body : {};
-    const error = nonEmptyString3(record.error) ?? `HTTP ${response.status}`;
+    const error = nonEmptyString4(record.error) ?? `HTTP ${response.status}`;
     throw new Error(`MiniMax \u7EED\u671F\u5931\u8D25\uFF1A${error}`);
   }
   return parseMinimaxTokenGrant(body, refreshToken2, product);
@@ -71536,17 +73154,26 @@ var MinimaxAuth = class extends Service10 {
    * ⚠️ 返回 `accountId` 供调用方构造展示名。
    */
   async persistLogin(credential, options) {
+    const identity = options.nickname === void 0 ? await fetchMinimaxUserIdentity(credential, this.fetchImpl, this.product) : void 0;
+    const nickname = options.nickname ?? identity?.name;
     const payload = {
       ...credential,
-      ...options.nickname === void 0 ? {} : { nickname: options.nickname }
+      ...nickname === void 0 ? {} : { nickname },
+      ...identity?.userId === void 0 ? {} : { user_id: identity.userId },
+      ...identity?.realUserId === void 0 ? {} : { real_user_id: identity.realUserId }
     };
-    await this.ctx.credentials.set(credentialRef14(options.refName), JSON.stringify(payload));
+    await this.ctx.credentials.set(credentialRef15(options.refName), JSON.stringify(payload));
     this.lastRefreshError = void 0;
-    return { ...credential.account_id === void 0 ? {} : { accountId: credential.account_id } };
+    return {
+      ...credential.account_id === void 0 ? {} : { accountId: credential.account_id },
+      ...nickname === void 0 ? {} : { nickname },
+      ...identity?.userId === void 0 ? {} : { userId: identity.userId },
+      ...identity?.realUserId === void 0 ? {} : { realUserId: identity.realUserId }
+    };
   }
   /** 解析默认单凭据。 */
   async resolveDefaultCredential() {
-    const resolved = await this.ctx.credentials.resolve(credentialRef14(this.credentialRefName));
+    const resolved = await this.ctx.credentials.resolve(credentialRef15(this.credentialRefName));
     if (!resolved) return void 0;
     return parseMinimaxCredential(resolved.value);
   }
@@ -71560,12 +73187,13 @@ var MinimaxAuth = class extends Service10 {
       throw new MinimaxRefreshTokenExpiredError("\u51ED\u636E\u7F3A\u5C11 refresh_token\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
     }
     try {
-      const next = await refreshMinimaxCredential(
+      const refreshed = await refreshMinimaxCredential(
         credential.refresh_token,
         this.fetchImpl,
         this.product
       );
-      await this.ctx.credentials.set(credentialRef14(this.credentialRefName), JSON.stringify(next));
+      const next = inheritMinimaxIdentity(refreshed, credential);
+      await this.ctx.credentials.set(credentialRef15(this.credentialRefName), JSON.stringify(next));
       this.lastRefreshError = void 0;
     } catch (error) {
       const message2 = error instanceof Error ? error.message : String(error);
@@ -71581,7 +73209,7 @@ var MinimaxAuth = class extends Service10 {
    * 也把池值对账（见 `refreshAll` 的注释）。
    */
   async refreshAccountCredential(refName, pool, accountId) {
-    const ref = credentialRef14(refName);
+    const ref = credentialRef15(refName);
     const resolved = await this.ctx.credentials.resolve(ref);
     if (!resolved) throw new Error("\u51ED\u636E\u672A\u914D\u7F6E");
     const credential = parseMinimaxCredential(resolved.value);
@@ -71624,7 +73252,7 @@ var MinimaxAuth = class extends Service10 {
     for (const entry of accounts) {
       if (!entry.refreshable) continue;
       try {
-        const ref = credentialRef14(entry.credentialRef);
+        const ref = credentialRef15(entry.credentialRef);
         const resolved = await this.ctx.credentials.resolve(ref);
         if (!resolved) {
           await pool.updateAccount(entry.id, { refreshable: false });
@@ -71675,11 +73303,20 @@ var MinimaxAuth = class extends Service10 {
       throw new MinimaxRefreshTokenExpiredError("\u51ED\u636E\u7F3A\u5C11 refresh_token\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
     }
     try {
-      return await refreshMinimaxCredential(
+      const refreshed = await refreshMinimaxCredential(
         credential.refresh_token,
         this.fetchImpl,
         this.product
       );
+      const merged = inheritMinimaxIdentity(refreshed, credential);
+      if (merged.user_id === void 0 && merged.real_user_id === void 0) {
+        const identity = await fetchMinimaxUserIdentity(merged, this.fetchImpl, this.product);
+        if (identity !== void 0) {
+          if (identity.userId !== void 0) merged.user_id = identity.userId;
+          if (identity.realUserId !== void 0) merged.real_user_id = identity.realUserId;
+        }
+      }
+      return merged;
     } catch (error) {
       const message2 = error instanceof Error ? error.message : String(error);
       if (/invalid_grant|expired|revoked/i.test(message2)) {
@@ -71769,6 +73406,66 @@ var MinimaxAuth = class extends Service10 {
     if (credential === void 0) return [];
     return await this.fetchRawModels(credential) ?? [];
   }
+  /**
+   * 启动自愈：为存量账号补查身份（昵称 + 签到签名所需的 user_id / real_user_id）。
+   *
+   * 幂等、逐账号容错；写盘前重读最新凭据做 CAS，避免用旧快照覆盖他处刚轮换的
+   * refresh_token；重读失败时跳过写盘（不可逆覆盖风险远大于晚一次补全）。
+   */
+  async repairAccountNicknames(pool) {
+    const repaired = [];
+    let entries;
+    try {
+      entries = await pool.listAccounts(this.product.id);
+    } catch {
+      return repaired;
+    }
+    for (const entry of entries) {
+      try {
+        const ref = credentialRef15(entry.credentialRef);
+        const resolved = await this.ctx.credentials.resolve(ref);
+        if (!resolved) continue;
+        const credential = parseMinimaxCredential(resolved.value);
+        if (credential === void 0) continue;
+        const identity = await fetchMinimaxUserIdentity(credential, this.fetchImpl, this.product);
+        if (identity === void 0) {
+          this.ctx.logger?.debug?.(`[${this.product.id}] \u8D26\u53F7 ${entry.id} \u8865\u62C9\u8D26\u53F7\u8EAB\u4EFD\u5931\u8D25\uFF08\u6635\u79F0\u4FDD\u6301\u539F\u6837\uFF09`);
+          continue;
+        }
+        if (identity.name !== void 0 && identity.name !== entry.nickname) {
+          await pool.updateAccount(entry.id, { nickname: identity.name });
+          repaired.push(entry.id);
+        }
+        const needsNicknameBackfill = identity.name !== void 0 && credential.nickname !== identity.name;
+        const needsUserIdBackfill = identity.userId !== void 0 && credential.user_id !== identity.userId;
+        const needsRealUserIdBackfill = identity.realUserId !== void 0 && credential.real_user_id !== identity.realUserId;
+        if (needsNicknameBackfill || needsUserIdBackfill || needsRealUserIdBackfill) {
+          const latest = await this.ctx.credentials.resolve(ref);
+          const latestCredential = latest === void 0 ? void 0 : parseMinimaxCredential(latest.value);
+          if (latestCredential === void 0) {
+            this.ctx.logger?.debug?.(
+              `[${this.product.id}] \u8D26\u53F7 ${entry.id} \u7684\u8EAB\u4EFD\u8865\u5199\u8DF3\u8FC7\uFF1A\u5199\u76D8\u524D\u91CD\u8BFB\u4E0D\u5230\u6700\u65B0\u51ED\u636E`
+            );
+          } else {
+            await this.ctx.credentials.set(
+              ref,
+              JSON.stringify({
+                ...latestCredential,
+                ...identity.name === void 0 ? {} : { nickname: identity.name },
+                ...identity.userId === void 0 ? {} : { user_id: identity.userId },
+                ...identity.realUserId === void 0 ? {} : { real_user_id: identity.realUserId }
+              })
+            );
+          }
+        }
+      } catch (error) {
+        this.ctx.logger?.debug?.(
+          `[${this.product.id}] \u4FEE\u590D\u8D26\u53F7 ${entry.id} \u7684\u663E\u793A\u540D\u5931\u8D25\uFF08\u4E0D\u5F71\u54CD\u4F7F\u7528\uFF09\uFF1A${error instanceof Error ? error.message : String(error)}`
+        );
+      }
+    }
+    return repaired;
+  }
 };
 function parseMinimaxModelsPayload(payload) {
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return [];
@@ -71800,7 +73497,7 @@ function parseMinimaxModelsPayload(payload) {
 }
 
 // vendor/channel-pack/src/minimax-adapter.ts
-import { LlmAdapter as LlmAdapter11, LlmError as LlmError18, ReasoningEffortId as ReasoningEffortId14 } from "@deepseek-ai/dsh-llm";
+import { LlmAdapter as LlmAdapter12, LlmError as LlmError18, ReasoningEffortId as ReasoningEffortId14 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/minimax-messages.ts
 import { ToolCallId as ToolCallId8 } from "@deepseek-ai/dsh-llm";
@@ -72157,7 +73854,7 @@ function minimaxReasoningInfo(entry) {
   const defaultEffort = entry.defaultEffort !== void 0 && ids.includes(entry.defaultEffort) ? ReasoningEffortId14(entry.defaultEffort) : void 0;
   return { efforts, ...defaultEffort === void 0 ? {} : { defaultEffort } };
 }
-var MinimaxAdapter = class extends LlmAdapter11 {
+var MinimaxAdapter = class extends LlmAdapter12 {
   constructor(options) {
     super();
     this.options = options;
@@ -72367,8 +74064,9 @@ var MinimaxAdapter = class extends LlmAdapter11 {
     if (!response.ok) {
       const text = await response.text().catch(() => "");
       const code = response.status === 402 ? "QUOTA_EXCEEDED" : httpErrorCode4(response.status);
+      const quotaHint = response.status === 402 ? "\uFF08\u4F59\u989D\u4E0D\u8DB3\uFF0C\u6216\u8BE5\u6A21\u578B\u4E0D\u5728\u5F53\u524D\u8D26\u53F7\u7684\u514D\u8D39/\u5957\u9910\u6743\u76CA\u5185\uFF1B\u8BF7\u68C0\u67E5\u6A21\u578B\u9009\u62E9\u6216\u5230 MiniMax \u63A7\u5236\u53F0\u786E\u8BA4\u6743\u76CA\uFF09" : "";
       throw new LlmError18(
-        `minimax: HTTP ${response.status}${text === "" ? "" : ` \u2014 ${text.slice(0, 500)}`}`,
+        `minimax: HTTP ${response.status}${quotaHint}${text === "" ? "" : ` \u2014 ${text.slice(0, 500)}`}`,
         code,
         { status: response.status }
       );
@@ -72388,22 +74086,22 @@ function registerMinimaxLlm(ctx, options) {
 
 // vendor/channel-pack/src/gemini-auth.ts
 import { Service as Service11 } from "@deepseek-ai/cordis";
-import { credentialRef as credentialRef15 } from "@deepseek-ai/dsh-credentials";
+import { credentialRef as credentialRef16 } from "@deepseek-ai/dsh-credentials";
 
 // vendor/channel-pack/src/channel-fetch.ts
 var import_undici2 = __toESM(require_undici(), 1);
-import { execFile } from "node:child_process";
+import { execFile as execFile2 } from "node:child_process";
 import { promisify } from "node:util";
-import path2 from "node:path";
+import path3 from "node:path";
 function parseWindowsProxy(output) {
   const value = (name2) => new RegExp(`^\\s*${name2}\\s+REG_\\w+\\s+(.+)$`, "mi").exec(output)?.[1]?.trim() ?? "";
   if (Number(value("ProxyEnable")) !== 1 || value("ProxyServer") === "") return void 0;
   return { server: value("ProxyServer"), bypass: value("ProxyOverride") };
 }
 async function readWindowsProxy() {
-  const executable = path2.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "reg.exe");
+  const executable = path3.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "reg.exe");
   try {
-    const { stdout } = await promisify(execFile)(executable, [
+    const { stdout } = await promisify(execFile2)(executable, [
       "query",
       "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"
     ], { windowsHide: true, timeout: 2e3, maxBuffer: 64 * 1024, encoding: "utf8" });
@@ -72538,7 +74236,7 @@ function createChannelFetch(options = {}) {
 
 // vendor/channel-pack/src/gemini-oauth.ts
 import { createServer as createServer8 } from "node:http";
-import { randomBytes as randomBytes14 } from "node:crypto";
+import { randomBytes as randomBytes15 } from "node:crypto";
 var GEMINI_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 var GEMINI_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 var GEMINI_USERINFO_ENDPOINT = "https://www.googleapis.com/oauth2/v2/userinfo";
@@ -72778,7 +74476,7 @@ async function listenCallback(handler, preferredPort) {
   return attempt(preferredPort);
 }
 async function startGeminiOAuthFlow(options = {}) {
-  const state = randomBytes14(16).toString("hex");
+  const state = randomBytes15(16).toString("hex");
   let resolveCode = () => {
   };
   let rejectCode = () => {
@@ -72902,7 +74600,7 @@ var GeminiAuth = class extends Service11 {
     return queue;
   }
   async readCredential(refName) {
-    const resolved = await this.ctx.credentials.resolve(credentialRef15(refName));
+    const resolved = await this.ctx.credentials.resolve(credentialRef16(refName));
     if (!resolved) return void 0;
     return parseGeminiCredential(resolved.value);
   }
@@ -72942,7 +74640,7 @@ var GeminiAuth = class extends Service11 {
    * 展示名走 `geminiAccountLabel`（邮箱优先，回退 `sub`）。
    */
   async persistLogin(credential, options) {
-    await this.ctx.credentials.set(credentialRef15(options.refName), JSON.stringify(credential));
+    await this.ctx.credentials.set(credentialRef16(options.refName), JSON.stringify(credential));
     return credential.sub === void 0 ? {} : { accountId: credential.sub };
   }
   /** 解析默认单凭据。 */
@@ -72959,7 +74657,7 @@ var GeminiAuth = class extends Service11 {
       throw new GeminiRefreshTokenExpiredError("\u51ED\u636E\u7F3A\u5C11 refresh_token\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
     }
     const next = await this.refreshCredential(credential);
-    await this.ctx.credentials.set(credentialRef15(this.credentialRefName), JSON.stringify(next));
+    await this.ctx.credentials.set(credentialRef16(this.credentialRefName), JSON.stringify(next));
   }
   /**
    * 续期**指定 ref**（RPC `account.refresh` / 定时器）。
@@ -72975,7 +74673,7 @@ var GeminiAuth = class extends Service11 {
       if (!isGeminiRefreshable(credential)) {
         throw new GeminiRefreshTokenExpiredError("\u51ED\u636E\u7F3A\u5C11 refresh_token\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55");
       }
-      const ref = credentialRef15(refName);
+      const ref = credentialRef16(refName);
       if (pool === void 0) {
         const next = await this.refreshCredential(credential);
         await this.ctx.credentials.set(ref, JSON.stringify(next));
@@ -73010,7 +74708,7 @@ var GeminiAuth = class extends Service11 {
   async refreshAll(pool) {
     const accounts = await pool.listAccounts(this.product.id);
     for (const entry of accounts) {
-      const ref = credentialRef15(entry.credentialRef);
+      const ref = credentialRef16(entry.credentialRef);
       let credential;
       try {
         const resolved = await this.ctx.credentials.resolve(ref);
@@ -73113,7 +74811,7 @@ var GeminiAuth = class extends Service11 {
     }
     for (const entry of entries) {
       try {
-        const ref = credentialRef15(entry.credentialRef);
+        const ref = credentialRef16(entry.credentialRef);
         const resolved = await this.ctx.credentials.resolve(ref);
         if (!resolved) continue;
         let credential = parseGeminiCredential(resolved.value);
@@ -73185,10 +74883,10 @@ var GeminiAuth = class extends Service11 {
 // vendor/channel-pack/src/accio-auth.ts
 import { createServer as createServer9 } from "node:http";
 import { Service as Service12 } from "@deepseek-ai/cordis";
-import { credentialRef as credentialRef16 } from "@deepseek-ai/dsh-credentials";
+import { credentialRef as credentialRef17 } from "@deepseek-ai/dsh-credentials";
 
 // vendor/channel-pack/src/accio.ts
-import { createHash as createHash9, randomBytes as randomBytes15, randomUUID as randomUUID14 } from "node:crypto";
+import { createHash as createHash12, randomBytes as randomBytes16, randomUUID as randomUUID14 } from "node:crypto";
 function accioExpiresAtMs(raw) {
   const n = typeof raw === "number" ? raw : Number(raw);
   if (!Number.isFinite(n) || n <= 0) return void 0;
@@ -73209,10 +74907,10 @@ function accioRequestId() {
   return `req-${Date.now()}-${randomUUID14().slice(0, 8)}`;
 }
 function accioSgK(requestId) {
-  return createHash9("md5").update(requestId, "utf8").digest("hex");
+  return createHash12("md5").update(requestId, "utf8").digest("hex");
 }
 function accioMessageId(requestId) {
-  return createHash9("md5").update(`${requestId}:${randomBytes15(16).toString("hex")}`, "utf8").digest("hex");
+  return createHash12("md5").update(`${requestId}:${randomBytes16(16).toString("hex")}`, "utf8").digest("hex");
 }
 function accioToSnake(value) {
   if (Array.isArray(value)) return value.map((v) => accioToSnake(v));
@@ -73288,15 +74986,15 @@ function accioHeaders(options) {
 }
 
 // vendor/channel-pack/src/accio-oauth.ts
-import { createHash as createHash10, randomBytes as randomBytes16 } from "node:crypto";
-import { execFile as execFile2 } from "node:child_process";
+import { createHash as createHash13, randomBytes as randomBytes17 } from "node:crypto";
+import { execFile as execFile3 } from "node:child_process";
 function createAccioPkcePair() {
-  const verifier = randomBytes16(48).toString("base64url");
-  const challenge = createHash10("sha256").update(verifier).digest("base64url");
+  const verifier = randomBytes17(48).toString("base64url");
+  const challenge = createHash13("sha256").update(verifier).digest("base64url");
   return { verifier, challenge };
 }
 function createAccioState() {
-  return randomBytes16(32).toString("hex");
+  return randomBytes17(32).toString("hex");
 }
 function buildAccioAuthUrl(options) {
   const params = new URLSearchParams({
@@ -73305,7 +75003,7 @@ function buildAccioAuthUrl(options) {
     code_challenge: options.codeChallenge,
     code_challenge_method: "S256",
     client_id: ACCIO.clientId,
-    ttid: `ttid_${randomBytes16(16).toString("hex")}`,
+    ttid: `ttid_${randomBytes17(16).toString("hex")}`,
     language: "zh"
   });
   return `${ACCIO.loginBaseUrlOf(options.region)}/login?${params.toString()}`;
@@ -73313,12 +75011,12 @@ function buildAccioAuthUrl(options) {
 function openBrowser2(url) {
   try {
     if (process.platform === "win32") {
-      execFile2("rundll32.exe", ["url.dll,FileProtocolHandler", url], () => {
+      execFile3("rundll32.exe", ["url.dll,FileProtocolHandler", url], () => {
       });
       return;
     }
     const cmd = process.platform === "darwin" ? "open" : "xdg-open";
-    execFile2(cmd, [url], () => {
+    execFile3(cmd, [url], () => {
     });
   } catch {
   }
@@ -73528,7 +75226,7 @@ var AccioAuth = class extends Service12 {
   }
   /** 读取某个凭据 ref 下的当前凭据；缺失或不可解析时 undefined。 */
   async readCredential(refName) {
-    const resolved = await this.ctx.credentials.resolve(credentialRef16(refName));
+    const resolved = await this.ctx.credentials.resolve(credentialRef17(refName));
     if (!resolved) return void 0;
     return parseCredential8(resolved.value);
   }
@@ -73781,7 +75479,7 @@ var AccioAuth = class extends Service12 {
    */
   async persistLogin(credential, refName) {
     this.active = true;
-    await this.ctx.credentials.set(credentialRef16(refName), JSON.stringify(credential));
+    await this.ctx.credentials.set(credentialRef17(refName), JSON.stringify(credential));
   }
   /**
    * 登录成功后回填账号池（占位条目的昵称 / 有效期 / 可续期标记）。
@@ -73831,7 +75529,7 @@ var AccioAuth = class extends Service12 {
       }
       const refreshed = await this.refreshCredential(credential);
       if (!this.active) return;
-      await this.ctx.credentials.set(credentialRef16(refName), JSON.stringify(refreshed));
+      await this.ctx.credentials.set(credentialRef17(refName), JSON.stringify(refreshed));
       await this.syncExpiry(pool, refreshed, accountId, void 0);
     });
   }
@@ -73913,7 +75611,7 @@ var AccioAuth = class extends Service12 {
   async refreshAll(pool) {
     const accounts = await pool.listAccounts(ACCIO.id);
     for (const entry of accounts) {
-      const ref = credentialRef16(entry.credentialRef);
+      const ref = credentialRef17(entry.credentialRef);
       let credential;
       try {
         const resolved = await this.ctx.credentials.resolve(ref);
@@ -74017,7 +75715,7 @@ var AccioAuth = class extends Service12 {
   /** 移除已存储的凭据（账号条目由调用方决定是否删除）。 */
   async logout() {
     this.active = false;
-    await this.ctx.credentials.unset(credentialRef16(this.credentialRefName));
+    await this.ctx.credentials.unset(credentialRef17(this.credentialRefName));
   }
   /**
    * 停止服务：置 inactive，阻止在途续期回写已登出的凭据。
@@ -74031,7 +75729,7 @@ var AccioAuth = class extends Service12 {
 };
 
 // vendor/channel-pack/src/accio-adapter.ts
-import { LlmAdapter as LlmAdapter12, LlmError as LlmError20, ReasoningEffortId as ReasoningEffortId15 } from "@deepseek-ai/dsh-llm";
+import { LlmAdapter as LlmAdapter13, LlmError as LlmError20, ReasoningEffortId as ReasoningEffortId15 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/model-catalog.ts
 function createModelCatalog(deps, config) {
@@ -74671,7 +76369,7 @@ function toAccioWireMessages(messages) {
       wire.push({ role: "user", content: [{ type: "text", text: TOOL_RESULT_IMAGE_TEXT5 }, ...pending2] });
     }
   }
-  return wire;
+  return dropBlankWireMessages(wire);
 }
 function imageBlocksOf(content) {
   return content.filter(
@@ -74945,7 +76643,7 @@ function accioToolCallMergeTransform() {
     }
   });
 }
-var AccioAdapter = class extends LlmAdapter12 {
+var AccioAdapter = class extends LlmAdapter13 {
   constructor(options) {
     super();
     this.options = options;
@@ -75400,13 +77098,13 @@ function registerAccioLlm(ctx, options) {
 }
 
 // vendor/channel-pack/src/doubao-adapter.ts
-import { LlmAdapter as LlmAdapter13, LlmError as LlmError21 } from "@deepseek-ai/dsh-llm";
+import { LlmAdapter as LlmAdapter14, LlmError as LlmError21 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/doubao-upstream.ts
 import { randomUUID as randomUUID15 } from "node:crypto";
 
 // vendor/channel-pack/src/doubao.ts
-import { createHash as createHash11 } from "node:crypto";
+import { createHash as createHash14 } from "node:crypto";
 function parseDoubaoCredential(raw) {
   if (typeof raw !== "string" || raw.length === 0) return void 0;
   let parsed;
@@ -75435,7 +77133,7 @@ function seededStream2(seed, salt, nbytes) {
     counterBuf[1] = counter >> 16 & 255;
     counterBuf[2] = counter >> 8 & 255;
     counterBuf[3] = counter & 255;
-    const h = createHash11("sha256");
+    const h = createHash14("sha256");
     h.update(prefix, "utf8");
     h.update(counterBuf);
     for (const b of h.digest()) {
@@ -75942,7 +77640,7 @@ var DoubaoTextTracker = class {
     out.push(kind === "reasoning" ? { type: "reasoning-delta", index: block.index, text } : { type: "text-delta", index: block.index, text });
   }
 };
-var DoubaoAdapter = class extends LlmAdapter13 {
+var DoubaoAdapter = class extends LlmAdapter14 {
   options;
   catalogGate;
   catalog;
@@ -76005,6 +77703,15 @@ var DoubaoAdapter = class extends LlmAdapter13 {
   }
   async refresh() {
     await this.catalog.refresh?.();
+  }
+  /**
+   * 每日目录刷新入口（`index.ts` 的 `refreshCatalogsOnce` 按此方法名调用）。
+   *
+   * 豆包没有静态目录文件，远端模型列表是唯一来源；漏掉这个入口会让豆包在
+   * 「每日自动刷新」里被整家跳过，目录一直停在启动时的快照。
+   */
+  async refreshCatalog() {
+    await this.refreshRemoteModels(true);
   }
   listAllModels() {
     return this.catalog.listAllModels();
@@ -76143,15 +77850,15 @@ function registerDoubaoLlm(ctx, options) {
 }
 
 // vendor/channel-pack/src/gemini-sigstore.ts
-import { createHash as createHash12 } from "node:crypto";
-import { existsSync as existsSync12, mkdirSync as mkdirSync9, readFileSync as readFileSync11, renameSync as renameSync9, writeFileSync as writeFileSync10 } from "node:fs";
-import { dirname as dirname2, join as join11 } from "node:path";
+import { createHash as createHash15 } from "node:crypto";
+import { existsSync as existsSync12, mkdirSync as mkdirSync11, readFileSync as readFileSync12, renameSync as renameSync10, writeFileSync as writeFileSync11 } from "node:fs";
+import { dirname as dirname2, join as join13 } from "node:path";
 var GEMINI_SIG_FILE = "gemini-sigs.json";
 var GEMINI_SIG_MAX_ENTRIES = 2e3;
 var SIG_KEY_BODY_LIMIT = 512;
 function geminiSigKey(role, text) {
   const body = text.length > SIG_KEY_BODY_LIMIT ? text.slice(0, SIG_KEY_BODY_LIMIT) : text;
-  return createHash12("sha256").update(`${role}\0${body}`, "utf8").digest("hex").slice(0, 16);
+  return createHash15("sha256").update(`${role}\0${body}`, "utf8").digest("hex").slice(0, 16);
 }
 function geminiToolSigKey(name2, argsJson) {
   return geminiSigKey(`tool:${name2}`, argsJson);
@@ -76254,10 +77961,10 @@ var GeminiSigStore = class {
       2
     );
     try {
-      mkdirSync9(dirname2(this.path), { recursive: true });
+      mkdirSync11(dirname2(this.path), { recursive: true });
       const tmp = `${this.path}.tmp`;
-      writeFileSync10(tmp, payload, "utf-8");
-      renameSync9(tmp, this.path);
+      writeFileSync11(tmp, payload, "utf-8");
+      renameSync10(tmp, this.path);
     } catch (error) {
       this.logger?.warn(`[gemini] \u7B7E\u540D\u7F13\u5B58\u5199\u5165\u5931\u8D25\uFF08\u4E0D\u5F71\u54CD\u63A8\u7406\uFF09: ${String(error)}`);
     }
@@ -76268,7 +77975,7 @@ var GeminiSigStore = class {
     if (this.path === void 0) return out;
     try {
       if (!existsSync12(this.path)) return out;
-      const parsed = JSON.parse(readFileSync11(this.path, "utf-8"));
+      const parsed = JSON.parse(readFileSync12(this.path, "utf-8"));
       if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return out;
       for (const [key, value] of Object.entries(parsed)) {
         if (typeof value !== "object" || value === null) continue;
@@ -76292,1331 +77999,7 @@ function createGeminiSigStore(ctx) {
     ctx.logger?.warn?.("[gemini] \u65E0\u6CD5\u5B9A\u4F4D DSH home\uFF0C\u7B7E\u540D\u7F13\u5B58\u4EC5\u5B58\u5728\u4E8E\u5185\u5B58\u4E2D\uFF08\u547D\u4E2D\u7387\u4F1A\u5728\u91CD\u542F\u540E\u5F52\u96F6\uFF09");
     return new GeminiSigStore(void 0, ctx.logger);
   }
-  return new GeminiSigStore(join11(home, "channel-pack", GEMINI_SIG_FILE), ctx.logger);
-}
-
-// vendor/channel-pack/src/officeace-adapter.ts
-import { LlmAdapter as LlmAdapter14 } from "@deepseek-ai/dsh-llm";
-
-// vendor/channel-pack/src/officeace-auth.ts
-var officeace_auth_exports = {};
-__export(officeace_auth_exports, {
-  OFFICEACE: () => OFFICEACE,
-  REDIS_CRED_TARGET: () => REDIS_CRED_TARGET,
-  basicAuthorization: () => basicAuthorization,
-  claimDailyBonus: () => claimDailyBonus,
-  clearStoredCredential: () => clearStoredCredential,
-  completeLogin: () => completeLogin,
-  fetchModelTokenRates: () => fetchModelTokenRates,
-  fetchSubscriptionSummary: () => fetchSubscriptionSummary,
-  isExpiring: () => isExpiring,
-  maybeClaimBonus: () => maybeClaimBonus,
-  persistLogin: () => persistLogin,
-  pollLoginCode: () => pollLoginCode,
-  probeOfficeAce: () => probeOfficeAce,
-  readCredential: () => readCredential,
-  readOfficeAceCredential: () => readOfficeAceCredential,
-  readSessionCookie: () => readSessionCookie,
-  readStoredCredential: () => readStoredCredential,
-  refreshAccountCredential: () => refreshAccountCredential,
-  refreshAccountList: () => refreshAccountList,
-  refreshAll: () => refreshAll,
-  refreshStoredCredential: () => refreshStoredCredential,
-  startLogin: () => startLogin
-});
-import { createHash as createHash13, createHmac as createHmac2, randomBytes as randomBytes17, webcrypto } from "node:crypto";
-import { execFile as execFile3, execFileSync as execFileSync3 } from "node:child_process";
-import * as fs from "node:fs";
-import * as https from "node:https";
-import * as net from "node:net";
-import * as os from "node:os";
-import * as path3 from "node:path";
-import { credentialRef as credentialRef17 } from "@deepseek-ai/dsh-credentials";
-var CLAW_BASE = "https://agentarts.cn-southwest-2.myhuaweicloud.com";
-var TOKEN_URL = "https://sts.cn-north-4.myhuaweicloud.com/v1/oauth2/tokens";
-var CLIENT_ID2 = "pdp5_for_agentarts";
-var REDIRECT_URI = `${CLAW_BASE}/v1/claw/auth/callback`;
-function officeaceHome() {
-  const override = process.env.DSH_OFFICEACE_HOME;
-  if (override !== void 0 && override.trim().length > 0) return override.trim();
-  return path3.join(os.homedir(), ".dsh-officeace");
-}
-function officeAceClientHome() {
-  const override = process.env.DSH_OFFICEACE_HOME;
-  if (override !== void 0 && override.trim().length > 0) {
-    return path3.join(override.trim(), ".office-claw");
-  }
-  return path3.join(os.homedir(), ".office-claw");
-}
-function storeFile() {
-  return path3.join(officeaceHome(), "session.json");
-}
-function storeFileFor(ref) {
-  if (ref === void 0 || ref.length === 0) return storeFile();
-  const safe = ref.replace(/[^A-Za-z0-9._-]/g, "_");
-  return path3.join(officeaceHome(), `session-${safe}.json`);
-}
-function credentialUsable(credential) {
-  return credential !== void 0 && typeof credential.access === "string" && credential.access.length > 0 && typeof credential.securityToken === "string" && credential.securityToken.length > 0;
-}
-function readStoredCredential(ref) {
-  try {
-    const raw = fs.readFileSync(storeFileFor(ref), "utf8").replace(/^\uFEFF/, "");
-    const j = JSON.parse(raw);
-    if (typeof j.modelAppKey !== "string" || j.modelAppKey.length === 0) return void 0;
-    return j;
-  } catch {
-    return void 0;
-  }
-}
-function writeStoredCredential(credential, ref) {
-  const target = storeFileFor(ref);
-  fs.mkdirSync(officeaceHome(), { recursive: true });
-  const payload = { ...credential, savedAt: (/* @__PURE__ */ new Date()).toISOString() };
-  const tmp = `${target}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), "utf8");
-  fs.renameSync(tmp, target);
-}
-function clearStoredCredential(ref) {
-  try {
-    fs.rmSync(storeFileFor(ref), { force: true });
-  } catch {
-  }
-}
-function b64(buf) {
-  return Buffer.from(buf).toString("base64url");
-}
-async function generateDpopKeyPair2() {
-  const kp = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  return {
-    privateJwk: await webcrypto.subtle.exportKey("jwk", kp.privateKey),
-    publicJwk: await webcrypto.subtle.exportKey("jwk", kp.publicKey)
-  };
-}
-async function importDpopPrivateKey(jwk) {
-  return webcrypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
-}
-async function generateDpopJwt(privateKey, publicJwk, htm, htu, nowMs = Date.now()) {
-  const header = { typ: "dpop+jwt", alg: "ES256", jwk: { kty: publicJwk.kty, x: publicJwk.x, y: publicJwk.y, crv: publicJwk.crv } };
-  const payload = { htm, htu, iat: Math.floor(nowMs / 1e3), jti: randomBytes17(16).toString("hex") };
-  const input = `${b64(Buffer.from(JSON.stringify(header)))}.${b64(Buffer.from(JSON.stringify(payload)))}`;
-  const sig2 = await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privateKey, Buffer.from(input));
-  return `${input}.${b64(new Uint8Array(sig2))}`;
-}
-async function startLogin() {
-  const stateRes = await fetch(`${CLAW_BASE}/v1/claw/auth/state`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: "{}",
-    signal: AbortSignal.timeout(15e3)
-  });
-  if (!stateRes.ok) {
-    throw new Error(`\u534E\u4E3A\u4E91 state \u6CE8\u518C\u5931\u8D25\uFF1AHTTP ${stateRes.status}`);
-  }
-  const state = (await stateRes.json()).state;
-  if (typeof state !== "string" || state.length === 0) {
-    throw new Error("\u534E\u4E3A\u4E91\u672A\u8FD4\u56DE state");
-  }
-  const codeVerifier = b64(randomBytes17(32));
-  const codeChallenge = createHash13("sha256").update(codeVerifier).digest("base64url");
-  const { privateJwk, publicJwk } = await generateDpopKeyPair2();
-  const params = new URLSearchParams({
-    client_id: CLIENT_ID2,
-    code_challenge: codeChallenge,
-    code_challenge_method: "SHA-256",
-    state,
-    scope: "openid",
-    redirect_uri: REDIRECT_URI,
-    response_type: "code"
-  });
-  const authorizeUrl = `https://auth.huaweicloud.com/authui/login.html?service=${encodeURIComponent(
-    `https://auth.huaweicloud.com/authui/v1/oauth2/authorize?${params.toString()}`
-  )}`;
-  return { authorizeUrl, state, _internal: { codeVerifier, dpopPrivateJwk: privateJwk } };
-}
-async function pollLoginCode(state) {
-  const r = await fetch(`${CLAW_BASE}/v1/claw/auth/code?state=${encodeURIComponent(state)}`, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(15e3)
-  });
-  if (!r.ok) return void 0;
-  try {
-    const j = await r.json();
-    const code = j.code ?? j.data?.code;
-    return typeof code === "string" && code.length > 0 ? code : void 0;
-  } catch {
-    return void 0;
-  }
-}
-function signHuaweiRequest(method, url, headers, bodyText, accessKey, secretKey) {
-  const u = new URL(url);
-  const now = /* @__PURE__ */ new Date();
-  const pad = (n) => n >= 10 ? String(n) : `0${n}`;
-  const xdate = String(now.getUTCFullYear()) + pad(now.getUTCMonth() + 1) + pad(now.getUTCDate()) + "T" + pad(now.getUTCHours()) + pad(now.getUTCMinutes()) + pad(now.getUTCSeconds()) + "Z";
-  const urlEncode = (s) => encodeURIComponent(s);
-  const canonicalUri0 = u.pathname.split("/").map((seg) => urlEncode(seg)).join("/");
-  const canonicalUri = canonicalUri0.endsWith("/") ? canonicalUri0 : `${canonicalUri0}/`;
-  const queryPairs = [];
-  for (const key of [...u.searchParams.keys()].sort()) {
-    queryPairs.push(`${urlEncode(key)}=${urlEncode(u.searchParams.get(key) ?? "")}`);
-  }
-  const canonicalQuery = queryPairs.join("&");
-  const lower = {};
-  for (const [k, v] of Object.entries(headers)) lower[k.toLowerCase()] = v.trim();
-  lower.host = u.host;
-  lower["x-sdk-date"] = xdate;
-  const signedHeaders = Object.keys(lower).sort();
-  let canonicalHeaders = "";
-  for (const h of signedHeaders) canonicalHeaders += `${h}:${lower[h]}
-`;
-  const bodyHash = method === "PUT" || method === "PATCH" || method === "POST" ? createHash13("sha256").update(bodyText).digest("hex") : createHash13("sha256").update("").digest("hex");
-  const canonicalRequest = [method, canonicalUri, canonicalQuery, canonicalHeaders, signedHeaders.join(";"), bodyHash].join("\n");
-  const stringToSign = ["SDK-HMAC-SHA256", xdate, createHash13("sha256").update(canonicalRequest).digest("hex")].join("\n");
-  const sig2 = createHmac2("sha256", secretKey).update(stringToSign).digest("hex");
-  return {
-    ...headers,
-    "X-Sdk-Date": xdate,
-    Authorization: `SDK-HMAC-SHA256 Access=${accessKey}, SignedHeaders=${signedHeaders.join(";")}, Signature=${sig2}`
-  };
-}
-async function exchangeToken(code, codeVerifier, dpopPrivateJwk) {
-  const privateKey = await importDpopPrivateKey(dpopPrivateJwk);
-  const publicJwk = { kty: "EC", crv: "P-256", x: dpopPrivateJwk.x, y: dpopPrivateJwk.y };
-  const dpopJwt = await generateDpopJwt(privateKey, publicJwk, "POST", TOKEN_URL);
-  const body = new URLSearchParams({
-    client_id: CLIENT_ID2,
-    code,
-    code_verifier: codeVerifier,
-    grant_type: "authorization_code",
-    redirect_uri: REDIRECT_URI
-  });
-  const r = await fetch(TOKEN_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", DPoP: dpopJwt },
-    body: body.toString(),
-    signal: AbortSignal.timeout(3e4)
-  });
-  const text = await r.text();
-  if (!r.ok) {
-    throw new Error(`\u534E\u4E3A\u4E91 token \u4EA4\u6362\u5931\u8D25\uFF1AHTTP ${r.status} ${text.slice(0, 200)}`);
-  }
-  return JSON.parse(text);
-}
-async function fetchModelInfo(credential) {
-  const url = `${CLAW_BASE}/v1/claw/client-permission-validate`;
-  const headers = {
-    "content-type": "application/json",
-    "x-security-token": credential.securityToken
-  };
-  if (credential.projectId) headers["x-project-id"] = credential.projectId;
-  const signed = signHuaweiRequest("GET", url, headers, "", credential.access, credential.secret);
-  const r = await fetch(url, { method: "GET", headers: signed, signal: AbortSignal.timeout(3e4) });
-  const text = await r.text();
-  if (!r.ok) {
-    throw new Error(`\u534E\u4E3A\u4E91\u6743\u9650\u6821\u9A8C\u5931\u8D25\uFF1AHTTP ${r.status} ${text.slice(0, 200)}`);
-  }
-  const j = JSON.parse(text);
-  const modelInfo = j.subscription?.model_info;
-  const auth = modelInfo?.model_auth_info;
-  if (typeof auth?.model_app_key !== "string" || typeof auth?.model_app_secret !== "string") {
-    throw new Error("\u534E\u4E3A\u4E91\u672A\u8FD4\u56DE MaaS \u51ED\u636E\uFF08\u8D26\u53F7\u53EF\u80FD\u672A\u8BA2\u9605 ModelArts MaaS\uFF09");
-  }
-  credential.modelAppKey = auth.model_app_key;
-  credential.modelAppSecret = auth.model_app_secret;
-  const baseUrl = modelInfo?.model_api_url_base;
-  credential.maasBaseUrl = typeof baseUrl === "string" && baseUrl.length > 0 ? `https://${baseUrl.replace(/^https?:\/\//, "")}` : OFFICEACE.defaultBaseUrl;
-  credential.accountId = j.account_id ?? credential.accountId;
-}
-async function fetchModelTokenRates() {
-  const out = /* @__PURE__ */ new Map();
-  try {
-    const credential = readStoredCredential();
-    if (!credentialUsable(credential)) {
-      return out;
-    }
-    const raw = await signAndGet(
-      `${OFFICEACE.defaultBaseUrl.replace(/\/+$/, "")}/v1/model-token-rates`,
-      credential
-    );
-    if (raw.length === 0) return out;
-    const j = JSON.parse(raw);
-    for (const m of j.models ?? []) {
-      const name2 = typeof m.model_name === "string" ? m.model_name : typeof m.modelName === "string" ? m.modelName : void 0;
-      const coeff = typeof m.cost_coefficient === "number" ? m.cost_coefficient : typeof m.costCoefficient === "number" ? m.costCoefficient : void 0;
-      if (name2 !== void 0 && coeff !== void 0) out.set(name2, coeff);
-    }
-  } catch {
-  }
-  return out;
-}
-function readSessionCookie() {
-  try {
-    const file = path3.join(officeAceClientHome(), "session.cookie");
-    const raw = fs.readFileSync(file, "utf8").trim();
-    if (!raw.startsWith("OC-DPAPI-1")) return void 0;
-    const bare = raw.replace(/^OC-DPAPI-1\s*/, "");
-    const script = `(Add-Type -AssemblyName System.Security);[Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String("${bare}"),$null,"CurrentUser"))`;
-    const clear = execFileSync3("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
-      timeout: 15e3,
-      encoding: "utf8"
-    }).trim();
-    const parsed = JSON.parse(clear);
-    return typeof parsed.value === "string" && parsed.value.length > 0 ? parsed.value : void 0;
-  } catch {
-    return void 0;
-  }
-}
-async function completeLogin(code, codeVerifier, dpopPrivateJwk) {
-  const token = await exchangeToken(code, codeVerifier, dpopPrivateJwk);
-  const c = token.credentials;
-  const credential = {
-    modelAppKey: "",
-    modelAppSecret: "",
-    maasBaseUrl: OFFICEACE.defaultBaseUrl,
-    access: c.access_key_id,
-    secret: c.secret_access_key,
-    securityToken: c.security_token,
-    projectId: c.project_id ?? "",
-    expiresAt: c.expiration,
-    refreshToken: token.refresh_token ?? "",
-    dpopPrivateJwk
-  };
-  await fetchModelInfo(credential);
-  return credential;
-}
-async function persistLogin(credential, options) {
-  await options.credentials.set(credentialRef17(options.refName), JSON.stringify(credential));
-  try {
-    writeStoredCredential(credential);
-  } catch {
-  }
-  return credential.accountId === void 0 ? {} : { accountId: credential.accountId };
-}
-async function readCredential(ref, credentials) {
-  if (credentials !== void 0) {
-    try {
-      const resolved = await credentials.resolve(credentialRef17(ref));
-      if (resolved !== void 0 && resolved.value.length > 0) {
-        const parsed = JSON.parse(resolved.value);
-        if (typeof parsed.modelAppKey === "string" && parsed.modelAppKey.length > 0) return parsed;
-      }
-    } catch {
-    }
-  }
-  return readStoredCredential(ref);
-}
-var refreshInFlight = /* @__PURE__ */ new Map();
-function refreshStoredCredential(ref) {
-  const key = ref ?? "";
-  const pending2 = refreshInFlight.get(key);
-  if (pending2 !== void 0) return pending2;
-  const task = doRefreshStoredCredential(ref).finally(() => {
-    refreshInFlight.delete(key);
-  });
-  refreshInFlight.set(key, task);
-  return task;
-}
-async function doRefreshStoredCredential(ref) {
-  const current = readStoredCredential(ref);
-  if (current === void 0 || current.refreshToken.length === 0) return void 0;
-  const next = await doRefreshCredential(current);
-  if (next === void 0) return void 0;
-  writeStoredCredential(next, ref);
-  return next;
-}
-async function doRefreshCredential(current) {
-  if (current.refreshToken.length === 0) return void 0;
-  const privateKey = await importDpopPrivateKey(current.dpopPrivateJwk);
-  const publicJwk = { kty: "EC", crv: "P-256", x: current.dpopPrivateJwk.x, y: current.dpopPrivateJwk.y };
-  const dpopJwt = await generateDpopJwt(privateKey, publicJwk, "POST", TOKEN_URL);
-  const body = new URLSearchParams({
-    grant_type: "refresh_token",
-    refresh_token: current.refreshToken,
-    client_id: CLIENT_ID2
-  });
-  const r = await fetch(TOKEN_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", DPoP: dpopJwt },
-    body: body.toString(),
-    signal: AbortSignal.timeout(3e4)
-  });
-  if (!r.ok) {
-    const detail = await r.text().catch(() => "");
-    console.warn(
-      `[officeace] STS \u7EED\u671F\u5931\u8D25 HTTP ${r.status}\uFF1A${detail.slice(0, 200)}\uFF08refresh_token \u662F\u4E00\u6B21\u6027\u7684\uFF1A\u82E5\u62A5 STS5.1806 \u5DF2\u88AB\u6D88\u8D39\uFF0C\u5FC5\u987B\u91CD\u65B0\u767B\u5F55\u624D\u80FD\u6062\u590D\u4E91\u7AEF API\uFF09`
-    );
-    return void 0;
-  }
-  const token = await r.json();
-  const c = token.credentials;
-  const next = {
-    ...current,
-    access: c.access_key_id,
-    secret: c.secret_access_key,
-    securityToken: c.security_token,
-    projectId: c.project_id ?? current.projectId,
-    expiresAt: c.expiration,
-    refreshToken: token.refresh_token ?? current.refreshToken
-  };
-  try {
-    await fetchModelInfo(next);
-  } catch {
-  }
-  return next;
-}
-async function refreshAccountCredential(refName, pool, accountId, credentials) {
-  await queueFor(refName).run(async () => {
-    const current = await readCredential(refName, credentials);
-    if (current === void 0) {
-      const legacy = await refreshStoredCredential(refName).catch(() => void 0);
-      await writebackExpiry(legacy, pool, accountId);
-      return;
-    }
-    if (!shouldRefreshNow(officeaceExpiresAtMs(current))) {
-      await writebackExpiry(current, pool, accountId);
-      return;
-    }
-    const next = await doRefreshCredential(current);
-    if (next === void 0) {
-      const elsewhere = await latestAfterFailedRefresh(refName, credentials, current);
-      await writebackExpiry(elsewhere, pool, accountId);
-      return;
-    }
-    if (credentials !== void 0) {
-      try {
-        await credentials.set(credentialRef17(refName), JSON.stringify(next));
-      } catch {
-      }
-    } else {
-      writeStoredCredential(next, refName);
-    }
-    await writebackExpiry(next, pool, accountId);
-  });
-}
-var refreshQueues = /* @__PURE__ */ new Map();
-function queueFor(refName) {
-  const existing = refreshQueues.get(refName);
-  if (existing !== void 0) return existing;
-  const created = new SerialQueue();
-  if (refreshQueues.size >= 64) {
-    const oldest = refreshQueues.keys().next();
-    if (!oldest.done) refreshQueues.delete(oldest.value);
-  }
-  refreshQueues.set(refName, created);
-  return created;
-}
-function officeaceExpiresAtMs(credential) {
-  const parsed = Date.parse(credential.expiresAt);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : void 0;
-}
-async function latestAfterFailedRefresh(refName, credentials, attempted) {
-  const latest = await readCredential(refName, credentials).catch(() => void 0);
-  if (latest === void 0) return void 0;
-  if (latest.refreshToken === attempted.refreshToken) return void 0;
-  const exp = officeaceExpiresAtMs(latest);
-  if (exp === void 0 || Date.now() >= exp) return void 0;
-  return latest;
-}
-async function writebackExpiry(next, pool, accountId) {
-  if (next === void 0) return;
-  const p = pool;
-  try {
-    await p?.updateAccount?.(accountId, { expiresAt: new Date(next.expiresAt).getTime() });
-  } catch {
-  }
-}
-async function refreshAccountList(pool, refreshOne, fallbackRefresh = refreshStoredCredential) {
-  let accounts;
-  try {
-    const listed = pool?.listAccountsByProvider?.("officeace");
-    const resolved = await listed;
-    accounts = Array.isArray(resolved) ? resolved : [];
-  } catch {
-    accounts = [];
-  }
-  if (accounts.length === 0) {
-    await fallbackRefresh().catch(() => void 0);
-    return;
-  }
-  for (const account of accounts) {
-    await refreshOne(account);
-  }
-}
-async function refreshAll(pool) {
-  await refreshAccountList(pool, (account) => refreshAccountCredential(account.credentialRef, pool, account.id));
-}
-function subscriptionCacheFile(ref) {
-  if (ref === void 0 || ref.length === 0) {
-    return path3.join(officeaceHome(), "subscription-cache.json");
-  }
-  return path3.join(officeaceHome(), `subscription-cache-${ref.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
-}
-function readSubscriptionCache(ref) {
-  try {
-    const j = JSON.parse(fs.readFileSync(subscriptionCacheFile(ref), "utf8").replace(/^\uFEFF/, ""));
-    if (typeof j.totalCredits !== "number") return void 0;
-    return j;
-  } catch {
-    return void 0;
-  }
-}
-function writeSubscriptionCache(summary, ref) {
-  try {
-    fs.mkdirSync(officeaceHome(), { recursive: true });
-    const payload = { ...summary, cachedAt: (/* @__PURE__ */ new Date()).toISOString() };
-    const target = subscriptionCacheFile(ref);
-    const tmp = `${target}.tmp-${process.pid}`;
-    fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), "utf8");
-    fs.renameSync(tmp, target);
-  } catch {
-  }
-}
-async function fetchSubscriptionSummary(staleHours = 48, ref, credential, credentials) {
-  if (ref !== void 0 && ref.length > 0) {
-    try {
-      const own2 = credential ?? await readCredential(ref, credentials);
-      if (own2 !== void 0) {
-        await maybeClaimBonus(own2, ref);
-        const cloud = await fetchCloudSubscriptionFor(own2);
-        if (cloud !== void 0) {
-          writeSubscriptionCache(cloud, ref);
-          return cloud;
-        }
-      }
-    } catch {
-    }
-    const own = readSubscriptionCache(ref);
-    if (own !== void 0) return { ...own, stale: true };
-    return void 0;
-  }
-  try {
-    const sidValue = readSessionCookie();
-    if (sidValue !== void 0) {
-      const caCandidates = [
-        // ⚠️ 同上：受 `DSH_OFFICEACE_HOME` 覆盖，避免单测读用户真实证书目录。
-        path3.join(officeAceClientHome(), "certs", "root-ca.pem"),
-        "D:\\Users\\Z\\AppData\\Local\\Programs\\OfficeAce\\.office-claw\\certs\\root-ca.pem"
-      ];
-      let ca;
-      for (const p of caCandidates) {
-        try {
-          ca = fs.readFileSync(p);
-          break;
-        } catch {
-        }
-      }
-      if (ca !== void 0) {
-        const body = await new Promise((resolve2) => {
-          const req = https.request(
-            { host: "127.0.0.1", port: 3004, path: "/api/subscription/current", method: "GET", headers: { cookie: `oc_sid=${sidValue}`, accept: "application/json" }, ca },
-            (x) => {
-              let d = "";
-              x.on("data", (c) => d += c);
-              x.on("end", () => resolve2(d));
-            }
-          );
-          req.on("error", () => resolve2(""));
-          req.setTimeout(15e3, () => {
-            req.destroy();
-            resolve2("");
-          });
-          req.end();
-        });
-        if (body.length > 0) {
-          const j = JSON.parse(body);
-          if (typeof j.totalCredits === "number") {
-            const summary = {
-              planName: j.planName,
-              totalCredits: j.totalCredits,
-              usedCredits: j.usedCredits ?? 0,
-              creditGroups: Array.isArray(j.creditGroups) ? j.creditGroups : []
-            };
-            writeSubscriptionCache(summary);
-            return summary;
-          }
-        }
-      }
-    }
-  } catch {
-  }
-  try {
-    const cloud = await fetchCloudSubscription();
-    if (cloud !== void 0) {
-      writeSubscriptionCache(cloud);
-      return cloud;
-    }
-  } catch {
-  }
-  const cached2 = readSubscriptionCache();
-  if (cached2 === void 0) return void 0;
-  void staleHours;
-  return { ...cached2, stale: true };
-}
-async function signAndRequest(url, credential, method, body) {
-  const region = "cn-southwest-2";
-  const service = "apic";
-  const pad = (n) => n >= 10 ? String(n) : `0${n}`;
-  const now = /* @__PURE__ */ new Date();
-  const xdate = String(now.getUTCFullYear()) + pad(now.getUTCMonth() + 1) + pad(now.getUTCDate()) + "T" + pad(now.getUTCHours()) + pad(now.getUTCMinutes()) + pad(now.getUTCSeconds()) + "Z";
-  const urlEncode = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  const u = new URL(url);
-  const canonicalUri0 = u.pathname.split("/").map((s) => urlEncode(decodeURIComponent(s))).join("/");
-  const canonicalUri = canonicalUri0.endsWith("/") ? canonicalUri0 : `${canonicalUri0}/`;
-  const queryPairs = [];
-  u.searchParams.forEach((v, n) => queryPairs.push([n, v]));
-  queryPairs.sort(([a, b], [c, d]) => a === c ? b.localeCompare(d) : a.localeCompare(c));
-  const canonicalQuery = queryPairs.map(([k, v]) => `${urlEncode(k)}=${urlEncode(v)}`).join("&");
-  const contentType = "application/json;charset=utf8";
-  const original = {
-    "x-subscription-type": "v2",
-    "X-Sdk-Date": xdate,
-    "X-Security-Token": credential.securityToken.trim(),
-    Host: u.host
-  };
-  if (method === "POST") original["Content-Type"] = contentType;
-  if (credential.projectId) original["X-Project-ID"] = credential.projectId;
-  const lower = {};
-  for (const [k, v] of Object.entries(original)) lower[k.toLowerCase()] = v.trim().replace(/\s+/g, " ");
-  const signedHeaders = Object.keys(lower).sort();
-  let canonicalHeaders = "";
-  for (const h of signedHeaders) canonicalHeaders += `${h}:${lower[h]}
-`;
-  const payloadHash = createHash13("sha256").update(body ?? "", "utf8").digest("hex");
-  const canonicalRequest = [
-    method,
-    canonicalUri,
-    canonicalQuery,
-    canonicalHeaders,
-    signedHeaders.join(";"),
-    payloadHash
-  ].join("\n");
-  const scope = `${xdate.slice(0, 8)}/${region}/${service}`;
-  const stringToSign = ["V11-HMAC-SHA256", xdate, scope, createHash13("sha256").update(canonicalRequest).digest("hex")].join("\n");
-  const u1 = createHmac2("sha256", credential.access).update(credential.secret).digest();
-  const derivedKey = createHmac2("sha256", u1).update(Buffer.concat([Buffer.from(scope, "utf8"), Buffer.from([1])])).digest().subarray(0, 32).toString("hex");
-  const signature = createHmac2("sha256", Buffer.from(derivedKey, "utf8")).update(stringToSign).digest("hex");
-  const r = await fetch(url, {
-    method,
-    headers: {
-      ...original,
-      Authorization: `V11-HMAC-SHA256 Credential=${credential.access}/${scope}, SignedHeaders=${signedHeaders.join(";")}, Signature=${signature}`
-    },
-    ...body === void 0 ? {} : { body },
-    signal: AbortSignal.timeout(3e4)
-  });
-  return r.ok ? await r.text() : "";
-}
-async function signAndGet(url, credential) {
-  return signAndRequest(url, credential, "GET");
-}
-async function fetchCloudSubscription(ref) {
-  const credential = readStoredCredential(ref);
-  if (credential === void 0) return void 0;
-  await maybeClaimBonus(credential, ref ?? "__default__");
-  return fetchCloudSubscriptionFor(credential);
-}
-async function fetchCloudSubscriptionFor(credential) {
-  if (!credentialUsable(credential)) {
-    return void 0;
-  }
-  const body = await signAndGet(
-    `${OFFICEACE.defaultBaseUrl.replace(/\/+$/, "")}/v1/subscription`,
-    credential
-  );
-  if (body.length === 0) return void 0;
-  const j = JSON.parse(body);
-  const now2 = Date.now();
-  const creditGroups = [];
-  for (const sku of j.skus ?? []) {
-    for (const q of sku.quotas ?? []) {
-      if (q.sku_attr_code !== "officeace_points") continue;
-      const total = Number(q.sku_value);
-      const used = Number(q.current_value);
-      const expiredAt = typeof q.expired_time === "string" && q.expired_time.length > 0 ? q.expired_time : null;
-      const isTrial = String(sku.sku_code ?? "").endsWith(".trial");
-      creditGroups.push({
-        key: `plan-${String(sku.sku_code ?? "")}`,
-        name: typeof sku.sku_name === "string" ? sku.sku_name : "\u5957\u9910",
-        kind: "plan",
-        remaining: Math.max(0, total - used),
-        total,
-        used,
-        expiresAt: isTrial ? void 0 : expiredAt ?? void 0,
-        expired: !isTrial && expiredAt !== null && new Date(expiredAt).getTime() <= now2
-      });
-    }
-  }
-  for (const bonus of j.bonus_skus ?? []) {
-    const points = Number(bonus.points);
-    const used = Number(bonus.current_value);
-    if (!Number.isFinite(points)) continue;
-    creditGroups.push({
-      key: `bonus-${String(bonus.activity_id ?? "")}`,
-      name: typeof bonus.activity_name === "string" ? bonus.activity_name : "\u6D3B\u52A8\u5956\u52B1",
-      kind: "bonus",
-      remaining: Math.max(0, points - used),
-      total: points,
-      used,
-      expiresAt: typeof bonus.expired_time === "string" ? bonus.expired_time : void 0,
-      expired: typeof bonus.expired_time === "string" && new Date(bonus.expired_time).getTime() <= now2
-    });
-  }
-  if (creditGroups.length === 0) return void 0;
-  const totalCredits = creditGroups.filter((g) => !g.expired).reduce((sum, g) => sum + g.remaining, 0);
-  return {
-    planName: creditGroups.find((g) => g.kind === "plan")?.name,
-    totalCredits,
-    usedCredits: creditGroups.reduce((sum, g) => sum + (g.used ?? 0), 0),
-    creditGroups
-  };
-}
-async function claimDailyBonus(credential) {
-  if (!credentialUsable(credential)) {
-    throw new Error("\u51ED\u636E\u7F3A\u5931\uFF08access \u6216 securityToken \u7F3A\u5931\u6216\u4E3A\u7A7A\uFF09\uFF0C\u672A\u53D1\u8D77\u7B7E\u5230\u8BF7\u6C42");
-  }
-  try {
-    const body = await signAndRequest(
-      `${OFFICEACE.defaultBaseUrl.replace(/\/+$/, "")}/v1/subscription/bonus/claim`,
-      credential,
-      "POST"
-    );
-    if (body.length === 0) return [];
-    const j = JSON.parse(body);
-    return (j.bonus_skus ?? []).map((s) => ({
-      activityId: String(s.activity_id ?? ""),
-      activityName: typeof s.activity_name === "string" ? s.activity_name : "\u6D3B\u52A8\u5956\u52B1",
-      points: Number(s.points) || 0
-    }));
-  } catch (error) {
-    throw new Error(
-      `\u7B7E\u5230\u8BF7\u6C42\u5931\u8D25\uFF1A${error instanceof Error ? error.message : String(error)}`
-    );
-  }
-}
-var lastClaimAt = /* @__PURE__ */ new Map();
-function maybeClaimBonus(credential, ref) {
-  const now = /* @__PURE__ */ new Date();
-  const hourKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}`;
-  if (lastClaimAt.get(ref) === hourKey) return Promise.resolve([]);
-  lastClaimAt.set(ref, hourKey);
-  const releaseSlot = () => {
-    if (lastClaimAt.get(ref) === hourKey) lastClaimAt.delete(ref);
-  };
-  return claimDailyBonus(credential).then((skus) => {
-    return skus;
-  }).catch((error) => {
-    console.warn(
-      `[officeace] \u6BCF\u65E5\u7B7E\u5230\u5931\u8D25\uFF08ref=${ref}\uFF09\uFF0C\u5DF2\u64A4\u9500\u672C\u5C0F\u65F6\u5360\u5751\u5141\u8BB8\u91CD\u8BD5\uFF1A${error instanceof Error ? error.message : String(error)}`
-    );
-    releaseSlot();
-    return [];
-  });
-}
-function basicAuthorization(credential) {
-  return "Basic " + Buffer.from(`${credential.modelAppKey}:${credential.modelAppSecret}`).toString("base64");
-}
-function isExpiring(credential, leadMs = 10 * 60 * 1e3) {
-  const exp = Date.parse(credential.expiresAt);
-  if (!Number.isFinite(exp)) return true;
-  return exp - Date.now() < leadMs;
-}
-async function probeOfficeAce() {
-  try {
-    return readStoredCredential() !== void 0;
-  } catch {
-    return false;
-  }
-}
-async function readOfficeAceCredential() {
-  const own = readStoredCredential();
-  if (own !== void 0) return own;
-  return readFromOfficeAceRedis();
-}
-function credRead(target) {
-  const script = `
-$ErrorActionPreference='Stop'
-Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public class OC_CM {
-  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
-  public struct CREDENTIAL {
-    public int Flags; public int Type; public string TargetName; public string Comment;
-    public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
-    public int CredentialBlobSize; public IntPtr CredentialBlob; public int Persist;
-    public int AttributeCount; public IntPtr Attributes; public string TargetAlias; public string UserName;
-  }
-  [DllImport("advapi32.dll", EntryPoint="CredReadW", CharSet=CharSet.Unicode, SetLastError=true)]
-  public static extern bool CredRead(string t, int ty, int f, out IntPtr p);
-  [DllImport("advapi32.dll")] public static extern void CredFree(IntPtr c);
-}
-'@
-$ptr=[IntPtr]::Zero
-if(-not [OC_CM]::CredRead('${target.replace(/'/g, "''")}',1,0,[ref]$ptr)){ Write-Output 'OC_NX'; exit }
-$c=[Runtime.InteropServices.Marshal]::PtrToStructure($ptr,[type][OC_CM+CREDENTIAL])
-$b=New-Object byte[] $c.CredentialBlobSize
-[Runtime.InteropServices.Marshal]::Copy($c.CredentialBlob,$b,0,$c.CredentialBlobSize)
-[OC_CM]::CredFree($ptr)|Out-Null
-Write-Output ('OC_U16[' + [Text.Encoding]::Unicode.GetString($b) + ']OC_ASC[x]')
-`;
-  return new Promise((resolve2) => {
-    execFile3("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { timeout: 15e3 }, (err, stdout) => {
-      if (err) {
-        resolve2(void 0);
-        return;
-      }
-      const text = String(stdout);
-      if (!text.includes("OC_U16[")) {
-        resolve2(void 0);
-        return;
-      }
-      resolve2({ utf16: text.slice(text.indexOf("OC_U16[") + 7, text.indexOf("]OC_ASC[")), ascii: "" });
-    });
-  });
-}
-function enc(args) {
-  let out = `*${args.length}\r
-`;
-  for (const a of args) out += `$${Buffer.byteLength(a)}\r
-${a}\r
-`;
-  return out;
-}
-function redisExec(port, commands, timeoutMs) {
-  return new Promise((resolve2) => {
-    const sock = net.connect(port, "127.0.0.1");
-    let buf = "";
-    let settled = false;
-    const done = () => {
-      if (settled) return;
-      settled = true;
-      try {
-        sock.destroy();
-      } catch {
-      }
-      resolve2(buf);
-    };
-    const expect = commands.length;
-    const countTopLevel = () => {
-      let count2 = 0;
-      for (const line2 of buf.split("\r\n")) {
-        if (/^[+\-:$*]/.test(line2)) count2++;
-      }
-      return count2;
-    };
-    sock.on("data", (c) => {
-      buf += c.toString("utf8");
-      if (countTopLevel() >= expect) done();
-    });
-    sock.setTimeout(timeoutMs, done);
-    sock.on("error", done);
-    let payload = "";
-    for (const cmd of commands) payload += enc(cmd);
-    sock.write(payload);
-  });
-}
-function respFirst(reply2) {
-  for (const line2 of reply2.split("\r\n")) {
-    if (line2.startsWith("$") && line2 !== "$-1") {
-      const idx = reply2.split("\r\n").indexOf(line2);
-      return reply2.split("\r\n")[idx + 1];
-    }
-  }
-  return void 0;
-}
-async function readFromOfficeAceRedis() {
-  try {
-    const pw = await credRead("OfficeClaw/redis/password");
-    if (pw === void 0) return void 0;
-    const password = pw.utf16.trim();
-    if (password.length === 0) return void 0;
-    const keysReply = await redisExec(6399, [["AUTH", password], ["KEYS", "office-claw:oc:session:user:*"]], 8e3);
-    if (!keysReply.includes("+OK")) return void 0;
-    const lines = keysReply.split("\r\n");
-    const keyLines = [];
-    for (let i = 1; i < lines.length; i++) {
-      if (lines[i].startsWith("$") && lines[i] !== "$-1") keyLines.push(lines[i + 1]);
-    }
-    const sessionKey = keyLines.find((k) => k && !k.startsWith("+"));
-    if (sessionKey === void 0) return void 0;
-    const valueReply = await redisExec(6399, [["AUTH", password], ["GET", sessionKey]], 8e3);
-    const json = respFirst(valueReply);
-    if (json === void 0) return void 0;
-    const parsed = JSON.parse(json);
-    const auth = parsed?.providerState?.modelInfo?.model_auth_info;
-    const appKey = auth?.model_app_key;
-    const appSecret = auth?.model_app_secret;
-    if (typeof appKey !== "string" || typeof appSecret !== "string" || appKey.length === 0) return void 0;
-    const baseUrl = parsed?.providerState?.modelInfo?.model_api_url_base;
-    return {
-      modelAppKey: appKey,
-      modelAppSecret: appSecret,
-      maasBaseUrl: typeof baseUrl === "string" && baseUrl.length > 0 ? `https://${baseUrl}` : OFFICEACE.defaultBaseUrl,
-      access: "",
-      secret: "",
-      securityToken: "",
-      projectId: "",
-      expiresAt: "",
-      refreshToken: "",
-      dpopPrivateJwk: { kty: "EC", crv: "P-256", x: "", y: "" },
-      displayName: typeof parsed.displayName === "string" ? parsed.displayName : void 0
-    };
-  } catch {
-    return void 0;
-  }
-}
-var REDIS_CRED_TARGET = "OfficeClaw/redis/password";
-
-// vendor/channel-pack/src/dsml.ts
-var DSML_TOOL_CALLS_OPEN2 = "<\uFF5CDSML\uFF5Ctool_calls>";
-var DSML_TOOL_CALLS_CLOSE2 = "</\uFF5CDSML\uFF5Ctool_calls>";
-function isDeepseekV4Model2(model) {
-  return /^deepseek-v4-(flash|pro)$/i.test(model);
-}
-function needsDsmlToolMode2(model, _toolNames) {
-  return isDeepseekV4Model2(model) || /^deepseek-v4\.\d+-(flash|pro)$/i.test(model);
-}
-function buildDsmlSystemPrompt2(tools) {
-  const toolJson = JSON.stringify(tools.map((tool) => ({
-    name: tool.function.name,
-    description: tool.function.description,
-    parameters: tool.function.parameters
-  })), null, 2);
-  return [
-    "\u4EE5\u4E0B\u662F\u4F60\u53EF\u7528\u7684\u5DE5\u5177\u53CA\u5176 JSON Schema\u3002\u5F53\u9700\u8981\u8C03\u7528\u5DE5\u5177\u5B8C\u6210\u4EFB\u52A1\u65F6\uFF0C",
-    "\u5FC5\u987B\u4F7F\u7528\u539F\u751F DSML \u5DE5\u5177\u8C03\u7528\u8BED\u6CD5\u8F93\u51FA\uFF0C\u683C\u5F0F\u5982\u4E0B\uFF1A",
-    `${DSML_TOOL_CALLS_OPEN2}<\uFF5CDSML\uFF5Cinvoke name="\u5DE5\u5177\u540D"><\uFF5CDSML\uFF5Cparameter name="\u53C2\u6570\u540D" string="true">\u53C2\u6570\u503C</\uFF5CDSML\uFF5Cparameter></\uFF5CDSML\uFF5Cinvoke>${DSML_TOOL_CALLS_CLOSE2}`,
-    "",
-    "\u89C4\u5219\uFF1A",
-    "- \u5DE5\u5177\u540D\u5FC5\u987B\u662F\u4E0B\u9762\u5217\u8868\u4E2D\u7684 name\u3002",
-    "- \u6BCF\u4E2A\u53C2\u6570\u7528\u4E00\u4E2A <\uFF5CDSML\uFF5Cparameter> \u6807\u7B7E\u5305\u88F9\uFF0C\u53C2\u6570\u503C\u653E\u5728\u6807\u7B7E\u4E4B\u95F4\u3002",
-    '- \u5B57\u7B26\u4E32\u53C2\u6570\u52A0 string="true" \u5C5E\u6027\uFF1B\u5BF9\u8C61/\u6570\u7EC4/\u6570\u5B57/\u5E03\u5C14\u53C2\u6570\u4E0D\u8981\u52A0\u8BE5\u5C5E\u6027\u3002',
-    "- \u4E00\u6B21\u53EF\u4EE5\u8F93\u51FA\u591A\u4E2A <\uFF5CDSML\uFF5Cinvoke> \u8C03\u7528\uFF08\u5DE5\u5177\u53EF\u4EE5\u5E76\u884C\uFF09\u3002",
-    "- \u6587\u4EF6\u5185\u5BB9\u8BF7\u4E00\u6B21\u6027\u5B8C\u6574\u5199\u5165\u5355\u4E2A write \u8C03\u7528\u7684 content \u53C2\u6570\uFF0C\u4E0D\u8981\u62C6\u5206\u6216\u7701\u7565\u3002",
-    "",
-    "\u5DE5\u5177\u5217\u8868\uFF08JSON Schema\uFF09\uFF1A",
-    toolJson
-  ].join("\n");
-}
-
-// vendor/channel-pack/src/officeace-credential-health.ts
-import { createHash as createHash14 } from "node:crypto";
-var DSH_OFFICEACE_BREAKER_MINUTES = "DSH_OFFICEACE_BREAKER_MINUTES";
-var OFFICEACE_BREAKER_DEFAULT_MINUTES = 10;
-var OFFICEACE_BREAKER_THRESHOLD = 2;
-function officeaceBreakerMinutes(env = process.env) {
-  const raw = env[DSH_OFFICEACE_BREAKER_MINUTES];
-  if (typeof raw !== "string" || raw.trim().length === 0) return OFFICEACE_BREAKER_DEFAULT_MINUTES;
-  const parsed = Number(raw.trim());
-  if (!Number.isFinite(parsed) || parsed < 0) return OFFICEACE_BREAKER_DEFAULT_MINUTES;
-  return parsed;
-}
-function officeaceBreakerMs(env = process.env) {
-  return officeaceBreakerMinutes(env) * 60 * 1e3;
-}
-function officeaceCredentialFingerprint(credential) {
-  const key = typeof credential?.modelAppKey === "string" ? credential.modelAppKey : "";
-  const secret = typeof credential?.modelAppSecret === "string" ? credential.modelAppSecret : "";
-  if (key.length === 0 || secret.length === 0) return "";
-  return createHash14("sha256").update(`${key}\0${secret}`).digest("hex").slice(0, 16);
-}
-var rejections = /* @__PURE__ */ new Map();
-function noteOfficeaceRejection(credential, body = "", now = Date.now(), env = process.env) {
-  const fingerprint2 = officeaceCredentialFingerprint(credential);
-  if (fingerprint2.length === 0) return { open: false, consecutive: 0 };
-  const previous = rejections.get(fingerprint2);
-  const consecutive = (previous?.consecutive ?? 0) + 1;
-  const minutes = officeaceBreakerMinutes(env);
-  const shouldOpen = minutes > 0 && consecutive >= OFFICEACE_BREAKER_THRESHOLD;
-  const record = {
-    consecutive,
-    // ⚠️ **半开语义**：到期后若又失败，计数仍在阈值上 ⇒ 立刻重新熔断（见模块头第 3 条）。
-    until: shouldOpen ? now + minutes * 60 * 1e3 : 0,
-    lastReason: body.slice(0, 200)
-  };
-  rejections.set(fingerprint2, record);
-  return { open: shouldOpen, consecutive };
-}
-function noteOfficeaceSuccess(credential) {
-  const fingerprint2 = officeaceCredentialFingerprint(credential);
-  if (fingerprint2.length === 0) return;
-  rejections.delete(fingerprint2);
-}
-function officeaceBreakerState(credential, now = Date.now(), env = process.env) {
-  const closed = { open: false, remainingMs: 0, consecutive: 0, lastReason: "" };
-  const fingerprint2 = officeaceCredentialFingerprint(credential);
-  if (fingerprint2.length === 0) return closed;
-  const record = rejections.get(fingerprint2);
-  if (record === void 0) return closed;
-  if (officeaceBreakerMs(env) <= 0) return { ...closed, consecutive: record.consecutive, lastReason: record.lastReason };
-  if (record.until <= now) return { ...closed, consecutive: record.consecutive, lastReason: record.lastReason };
-  return {
-    open: true,
-    remainingMs: record.until - now,
-    consecutive: record.consecutive,
-    lastReason: record.lastReason
-  };
-}
-function isBasicCredentialRejection(status, body) {
-  if (!(status >= 400 && status < 500)) return false;
-  return /APIG\.1009/i.test(body) || /AppKey or AppSecret/i.test(body);
-}
-
-// vendor/channel-pack/src/officeace-adapter.ts
-function basicAuthFingerprint(credential) {
-  return `${credential.modelAppKey}\0${credential.modelAppSecret}\0${maasBaseUrlOf(credential)}`;
-}
-function maasBaseUrlOf(credential) {
-  const raw = typeof credential.maasBaseUrl === "string" ? credential.maasBaseUrl.trim() : "";
-  const base = raw.length > 0 ? raw : OFFICEACE.defaultBaseUrl;
-  return base.replace(/\/+$/, "");
-}
-function isMultimodalModel(model) {
-  return OFFICEACE_MODELS.some((m) => m.id === model && m.multimodal === true);
-}
-var OfficeAceAdapter = class extends LlmAdapter14 {
-  constructor(options = {}) {
-    super();
-    this.options = options;
-  }
-  /** 目录是否已广播过（只广播一次）。 */
-  announced = false;
-  /** 倍率缓存（listModels 时填充，resolveModel 复用——保持两处名字一致）。 */
-  rateCache = /* @__PURE__ */ new Map();
-  /**
-   * 取当前可用凭据；STS 临期（10 分钟内）先静默刷新。
-   *
-   * ⚠️ 刷新失败（refresh_token 已消费）返回旧凭据 —— 推理可能仍可用
-   *（MaaS Basic 凭据与 STS 生命周期不同步）；真正失效由 stream 的 401 报错兜底。
-   */
-  async resolveCredential() {
-    if (this.options.credentialProvider) return this.options.credentialProvider();
-    let credential = await readOfficeAceCredential();
-    if (credential !== void 0 && isExpiring(credential)) {
-      credential = await refreshStoredCredential().catch(() => void 0) ?? credential;
-    }
-    return credential;
-  }
-  /**
-   * 目录专用凭据：**锁定永久积分也必须能读目录**（见 `probeCredential` 的注释）。
-   *
-   * ⚠️ 未注入 `probeCredential` 时回落 `resolveCredential()`：既有嵌入方与单测
-   *    的行为逐字不变（只有宿主装配层会注入它）。
-   */
-  async probeCredential() {
-    return this.options.probeCredential !== void 0 ? this.options.probeCredential() : this.resolveCredential();
-  }
-  providerInfo(provider) {
-    const id = typeof provider === "string" && provider.length > 0 ? provider : OFFICEACE.id;
-    return { id, name: OFFICEACE.displayName };
-  }
-  /** ⚠️ 必须同步（Jet Hub `ModelCatalogSource` 不 await，同 minimax 教训）。 */
-  listAllModels() {
-    return OFFICEACE_MODELS.map((m) => ({ id: m.id, name: m.name }));
-  }
-  /**
-   * 目录：凭据可读 + `/v2/models` 可达才暴露（隐藏不可恢复的分组，
-   * 与 AutoClaw 同一约定：空目录 = 隐藏，而不是报错）。
-   */
-  async listModels(_provider) {
-    const disabled = this.options.disabledModels?.() ?? /* @__PURE__ */ new Set();
-    const credential = await this.probeCredential();
-    if (credential === void 0) return [];
-    try {
-      const probe = await this.probe(credential);
-      if (!probe) return [];
-    } catch {
-      return [];
-    }
-    this.announceLater();
-    const rates = await fetchModelTokenRates();
-    this.rateCache = rates;
-    return OFFICEACE_MODELS.filter((m) => !disabled.has(m.id)).map((m) => {
-      const coeff = rates.get(m.id);
-      return {
-        provider: OFFICEACE.id,
-        id: m.id,
-        name: coeff !== void 0 ? `${m.name} \xB7 x${coeff}` : m.name,
-        // ⚠️ **图片准入闸门**（实测表见 `OFFICEACE_MODELS` 的 `multimodal` 注）：
-        //    不声明 `image` 时附件在入库阶段就被拒（用户看到「当前模型不支持
-        //    图片」）—— 这是对 6 个纯文本模型的**诚实**行为。
-        inputModalities: isMultimodalModel(m.id) ? ["text", "image"] : ["text"]
-      };
-    });
-  }
-  announceLater() {
-    if (this.announced) return;
-    this.announced = true;
-    setTimeout(() => {
-      try {
-        this.options.onCatalogLoaded?.();
-      } catch {
-      }
-    }, 0);
-  }
-  async resolveModel(provider, model, _signal) {
-    const known = OFFICEACE_MODELS.find((m) => m.id === model);
-    const coeff = this.rateCache.get(model);
-    const baseName = known?.name ?? model;
-    return {
-      provider,
-      id: model,
-      name: coeff !== void 0 ? `${baseName} \xB7 x${coeff}` : baseName,
-      // 与 listModels 同源：准入闸门两处都要说真话（实测表见 OFFICEACE_MODELS）。
-      inputModalities: isMultimodalModel(model) ? ["text", "image"] : ["text"],
-      // ⚠️ **未知 id 不编造 `context`**：目录外的模型本插件不知道它的上下文窗口，
-      //    拿一个猜测值（131072）会让自动压缩按错误阈值决策 —— 如实 `undefined`
-      //    比编一个数诚实（`model-catalog-parity.spec.ts` 会红并点名这种编造）。
-      ...known === void 0 ? {} : { context: { contextWindow: known.contextWindow } }
-    };
-  }
-  /** 探测：模型端点 200 且 JSON（凭据有效即通过）。 */
-  async probe(credential) {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 8e3);
-    try {
-      const f = this.options.fetchImpl ?? fetch;
-      const r = await f(`${maasBaseUrlOf(credential)}${OFFICEACE.modelsPath}`, {
-        headers: { Authorization: basicAuthorization(credential) },
-        signal: ctrl.signal
-      });
-      const ct = r.headers.get("content-type") ?? "";
-      return r.ok && ct.includes("application/json");
-    } catch {
-      return false;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  async prepareCall(provider, model, signal) {
-    return {
-      model: await this.resolveModel(provider, model, signal),
-      stream: (options) => this.stream(options)
-    };
-  }
-  /** ⚠️ 单参数 `stream(options)`（`LlmAdapter` 基类契约）。 */
-  async *stream(options) {
-    const model = options.model;
-    const credential = await this.resolveCredential();
-    if (credential === void 0) {
-      throw new Error(
-        "\u672A\u627E\u5230 OfficeAce \u51ED\u636E\uFF1A\u8BF7\u542F\u52A8 OfficeAce \u5E76\u767B\u5F55\u534E\u4E3A\u4E91\u8D26\u53F7\uFF08\u51ED\u636E\u7F13\u5B58\u4E8E\u672C\u673A Redis\uFF09\uFF0C\u6216\u786E\u8BA4 Redis 6399 \u4E0E Windows \u51ED\u636E\u7BA1\u7406\u5668\u6761\u76EE\u53EF\u8BFB"
-      );
-    }
-    const f = this.options.fetchImpl ?? fetch;
-    const breaker = officeaceBreakerState(credential);
-    if (breaker.open) {
-      const minutes = Math.max(1, Math.ceil(breaker.remainingMs / 6e4));
-      throw new Error(
-        `OfficeAce\uFF1A\u8BE5\u8D26\u53F7\u7684 Basic \u51ED\u636E\u5DF2\u88AB\u534E\u4E3A MaaS \u8FDE\u7EED\u62D2\u7EDD ${breaker.consecutive} \u6B21\uFF08\u6700\u8FD1\u4E00\u6B21\uFF1A${breaker.lastReason.slice(0, 120)}\uFF09\uFF0C\u5DF2\u4E34\u65F6\u8DF3\u8FC7\u672C\u6E20\u9053\uFF0C\u7EA6 ${minutes} \u5206\u949F\u540E\u81EA\u52A8\u91CD\u8BD5\u3002\u26A0\uFE0F \u8FD9\u4E0E\u989D\u5EA6\u65E0\u5173\uFF0C**\u4E0D\u8981**\u53BB\u89E3\u9501\u6C38\u4E45\u79EF\u5206\uFF1B\u91CD\u65B0\u767B\u5F55\u4E5F\u6539\u53D8\u4E0D\u4E86\uFF08\u4E91\u4FA7\u4E0B\u53D1\u7684 \`modelAppKey\`/\`modelAppSecret\` \u4E0D\u4F1A\u53D8\uFF09\u3002`
-      );
-    }
-    const controller = new AbortController();
-    const onAbort = () => controller.abort();
-    options.signal?.addEventListener("abort", onAbort);
-    const MAX_TOKENS_FLOOR = 4096;
-    const maxTokens = options.maxTokens !== void 0 && options.maxTokens >= MAX_TOKENS_FLOOR ? options.maxTokens : void 0;
-    const imageRefs = /* @__PURE__ */ new Map();
-    for (const message2 of options.messages) {
-      const content = Array.isArray(message2.content) ? message2.content : [];
-      collectImages3(content, imageRefs);
-    }
-    let imageUrls;
-    if (imageRefs.size > 0) {
-      if (!isMultimodalModel(model)) {
-        throw new Error(
-          `OfficeAce: \u6A21\u578B "${model}" \u4E0D\u652F\u6301\u56FE\u7247\u8F93\u5165\u3002\u5DF2\u5B9E\u6D4B\u652F\u6301\uFF1ADeepSeek-V4.1-Flash\u3001Kimi-K2.6\uFF08\u89C1 OFFICEACE_MODELS \u7684 multimodal \u6CE8\uFF09`
-        );
-      }
-      if (this.options.readImage === void 0) {
-        throw new Error(
-          "OfficeAce: \u56FE\u7247\u8F93\u5165\u9700\u8981\u9644\u4EF6\u670D\u52A1\u6865\u63A5\uFF08readImage\uFF09\uFF1B\u8BF7\u786E\u8BA4\u5F53\u524D profile \u5DF2\u88C5\u8F7D @deepseek-ai/dsh-attachment-local"
-        );
-      }
-      imageUrls = /* @__PURE__ */ new Map();
-      for (const [id, ref] of imageRefs) {
-        const image = await this.options.readImage(ref);
-        if (image === void 0) continue;
-        imageUrls.set(id, `data:${image.mediaType};base64,${Buffer.from(image.data).toString("base64")}`);
-      }
-    }
-    const wireMessages = serializeMessages4(options.messages, imageUrls);
-    const wireTools = options.tools?.map((tool) => ({
-      type: "function",
-      function: {
-        name: tool.name,
-        description: tool.description,
-        parameters: tool.parameters
-      }
-    }));
-    let toolsPayload = wireTools;
-    let dsmlMode = false;
-    if (process.env.OFFICEACE_DSML === "1" && wireTools !== void 0 && wireTools.length > 0 && needsDsmlToolMode2(model, wireTools.map((tool) => tool.function.name))) {
-      dsmlMode = true;
-      wireMessages.splice(
-        wireMessages.findIndex((m) => m.role === "system") + 1,
-        0,
-        { role: "system", content: buildDsmlSystemPrompt2(wireTools) }
-      );
-      toolsPayload = void 0;
-    }
-    const payload = JSON.stringify({
-      model,
-      messages: wireMessages,
-      stream: true,
-      ...toolsPayload !== void 0 && toolsPayload.length > 0 ? { tools: toolsPayload } : {},
-      ...maxTokens === void 0 ? {} : { max_tokens: maxTokens },
-      ...options.temperature === void 0 ? {} : { temperature: options.temperature }
-    });
-    try {
-      const response = await f(`${maasBaseUrlOf(credential)}${OFFICEACE.chatPath}`, {
-        method: "POST",
-        headers: {
-          Authorization: basicAuthorization(credential),
-          "Content-Type": "application/json",
-          Accept: "text/event-stream"
-        },
-        body: payload,
-        signal: controller.signal
-      });
-      if (!response.ok) {
-        const text = await response.text().catch(() => "");
-        let finalStatus = response.status;
-        let finalText2 = text;
-        const credentialRejected = isBasicCredentialRejection(response.status, text);
-        let rejected = credential;
-        let renewal = "not-attempted";
-        if ((response.status === 401 || credentialRejected) && this.options.refresh !== void 0) {
-          const before = basicAuthFingerprint(credential);
-          await this.options.refresh().catch(() => void 0);
-          const renewed = await this.resolveCredential();
-          if (renewed === void 0) {
-            renewal = "unreadable";
-          } else if (basicAuthFingerprint(renewed) !== before) {
-            renewal = "changed";
-            rejected = renewed;
-            const retry = await f(`${maasBaseUrlOf(renewed)}${OFFICEACE.chatPath}`, {
-              method: "POST",
-              headers: {
-                Authorization: basicAuthorization(renewed),
-                "Content-Type": "application/json",
-                Accept: "text/event-stream"
-              },
-              body: payload,
-              signal: controller.signal
-            });
-            if (retry.ok) {
-              noteOfficeaceSuccess(renewed);
-              yield* consumeOpenAiSse(
-                retry,
-                { signal: controller.signal },
-                {
-                  label: OFFICEACE.id,
-                  firstTokenTimeoutMs: OFFICEACE.headerTimeoutMs,
-                  chunkTimeoutMs: OFFICEACE.chunkTimeoutMs,
-                  ...maxTokens === void 0 ? {} : { maxTokens },
-                  ...dsmlMode ? { dsmlToolMode: true } : {}
-                }
-              );
-              return;
-            }
-            finalStatus = retry.status;
-            finalText2 = await retry.text().catch(() => "");
-          } else {
-            renewal = "unchanged";
-          }
-        }
-        if (isBasicCredentialRejection(finalStatus, finalText2)) {
-          noteOfficeaceRejection(rejected, finalText2);
-        }
-        throw new Error(
-          `OfficeAce (\u534E\u4E3AMaaS) \u8FD4\u56DE HTTP ${finalStatus}\uFF1A${finalText2.slice(0, 200)}\uFF08${this.diagnose(finalStatus, finalText2, renewal)}\uFF09`
-        );
-      }
-      noteOfficeaceSuccess(credential);
-      yield* consumeOpenAiSse(
-        response,
-        { signal: controller.signal },
-        {
-          label: OFFICEACE.id,
-          firstTokenTimeoutMs: OFFICEACE.headerTimeoutMs,
-          chunkTimeoutMs: OFFICEACE.chunkTimeoutMs,
-          ...maxTokens === void 0 ? {} : { maxTokens },
-          ...dsmlMode ? { dsmlToolMode: true } : {}
-        }
-      );
-    } finally {
-      options.signal?.removeEventListener("abort", onAbort);
-      controller.abort();
-    }
-  }
-  /**
-   * 把 HTTP 失败翻译成「用户下一步该做什么」。
-   *
-   * ## ⚠️ 401 那一格曾经**写死了被证伪的指引**（Gitee issue IKLTHB 第 ② 条）
-   *
-   * 改前的实现是一句无条件的断言：
-   *
-   * > `Basic 凭据失效：OfficeAce 会话已过期，请重新登录 OfficeAce 客户端`
-   *
-   * 那句在实测里**是错的**，而且**有反证**：用户按它去重新登录，
-   * 结果 `modelAppKey`/`modelAppSecret` **逐字节不变**（取证见 `stream()` 里
-   * `basicAuthFingerprint` 的注释）⇒ 重新登录在结构上就不可能修好这个 401，
-   * 却被指引去做了一遍又一遍（264+ 次失败里有相当一部分是这么来的）。
-   *
-   * 现在改为**按报文与续期结果分派**：
-   *
-   * | 情形 | 文案指向 |
-   * |---|---|
-   * | 报文是 `APIG.1009` 且**续期没换掉 Basic 三元组** | 华为侧认定的 key 与本地不一致，**重新登录改变不了**；去华为云控制台/订阅处核对 |
-   * | 报文是 `APIG.1009` 且**刚换过**凭据 | 新凭据也被拒 ⇒ 权限/订阅面 |
-   * | 其它 401 形状 | 形状未知 ⇒ 如实说「不是已知的凭据失效形状」，提示核对 endpoint 与出口 |
-   *
-   * ⚠️ **分派必须先判形状、再判状态码**：`APIG.1009` 那几行的条件里**不得**出现
-   *    `status === 401` —— 华为官方文档把它定义为 **400**、真机回 **401**，
-   *    钉死 401 会让「文档那一侧」的实测彻底拿不到归因（第二轮审计实测缺口）。
-   *    状态码只用于**兜底文案**（403 未订阅 / 404 / 429 / 5xx）。
-   *
-   * ⚠️ 与 `diagnose` 的调用方约定：本方法的返回值会被**拼进错误 message**，
-   *    故错误本身**不得**带 `AUTH` / `QUOTA` / `ACCOUNT_QUOTA` 这类会被 DSH 客户端
-   *    整段替换的码（`stream()` 抛的是**裸 `Error`**，无 `code`）。
-   *
-   * @param status - 终态 HTTP 状态（重发过的话是重发的那个）。
-   * @param body - 终态响应正文。
-   * @param refreshedUnchanged - 本次已续期，但 Basic 三元组**一个字节都没变**。
-   */
-  diagnose(status, body = "", renewal = "not-attempted") {
-    if (isBasicCredentialRejection(status, body)) {
-      if (renewal === "unreadable") {
-        return "\u534E\u4E3A APIG.1009\uFF1AMaaS \u4FA7\u4E0D\u8BA4\u8FD9\u5BF9 AppKey/AppSecret\u3002\u672C\u6B21\u5DF2\u53D1\u8D77\u7EED\u671F\uFF0C\u4F46**\u7EED\u671F\u540E\u8BFB\u4E0D\u5230\u65B0\u51ED\u636E**\uFF08\u51ED\u636E\u5E93/\u767B\u5F55\u6001\u5F02\u5E38\uFF09\u21D2 \u8BF7\u5148\u786E\u8BA4\u8D26\u53F7\u7684\u51ED\u636E\u80FD\u6B63\u5E38\u8BFB\u51FA\uFF08Jet Hub \u7684 OfficeAce \u8D26\u53F7\u5361\u7247\uFF09\uFF0C\u518D\u5224\u65AD\u662F\u5426\u9700\u8981\u91CD\u65B0\u767B\u5F55\u3002";
-      }
-      if (renewal === "changed") {
-        return "\u534E\u4E3A APIG.1009\uFF1AMaaS \u4FA7\u4E0D\u8BA4\u8FD9\u5BF9 AppKey/AppSecret\uFF08\u672C\u6B21\u51ED\u636E\u521A\u7EED\u671F\u4E14\u5DF2\u53D8\u5316\uFF0C\u4ECD\u88AB\u62D2\uFF09\u21D2 \u66F4\u53EF\u80FD\u662F\u8BE5\u8D26\u53F7\u7684 MaaS \u5E94\u7528\u51ED\u636E\u6216\u6A21\u578B\u8BA2\u9605\u5728\u534E\u4E3A\u4E91\u4FA7\u88AB\u64A4\u9500\uFF0C\u8BF7\u5728\u534E\u4E3A\u4E91\u63A7\u5236\u53F0\u6838\u5BF9\u3002";
-      }
-      if (renewal === "unchanged") {
-        return "\u534E\u4E3A APIG.1009\uFF1AMaaS \u4FA7\u4E0D\u8BA4\u8FD9\u5BF9 AppKey/AppSecret\u3002\u672C\u6B21**\u5DF2\u7ECF\u53D1\u8D77\u8FC7\u7EED\u671F**\uFF0C\u4F46\u51ED\u636E\u91CC\u7684 `modelAppKey`/`modelAppSecret`/\u63A8\u7406\u7F51\u5173**\u4E00\u4E2A\u90FD\u6CA1\u53D8** \u2014\u2014 \u6240\u4EE5**\u91CD\u65B0\u767B\u5F55 OfficeAce \u6539\u4E0D\u4E86\u8FD9\u4E2A\u7ED3\u679C**\uFF08\u91CD\u65B0\u767B\u5F55\u53EA\u4F1A\u6362\u6389\u8D26\u53F7\u4E0E STS\uFF0CBasic \u8FD9\u5BF9 key \u7531\u4E91\u4FA7\u6309\u8D26\u53F7\u4E0B\u53D1\uFF09\u3002\u8BF7\u5230\u534E\u4E3A\u4E91\u63A7\u5236\u53F0\u6838\u5BF9\u8FD9\u4E2A\u8D26\u53F7\u7684 MaaS \u5E94\u7528\u51ED\u636E/\u6A21\u578B\u8BA2\u9605\uFF0C\u6216\u5728 Jet Hub \u91CC\u5220\u9664\u8BE5\u8D26\u53F7\u540E\u7528\u53E6\u4E00\u4E2A\u534E\u4E3A\u4E91\u8D26\u53F7\u91CD\u65B0\u767B\u5F55\u3002";
-      }
-      return `\u534E\u4E3A APIG.1009\uFF1AMaaS \u4FA7\u4E0D\u8BA4\u8FD9\u5BF9 AppKey/AppSecret\u3002\u672C\u6B21**\u6CA1\u6709\u7EED\u671F**\uFF08\u672A\u63A5\u5165\u7EED\u671F\uFF0C\u6216 ${status} \u4E0D\u662F\u7EED\u671F\u91CD\u8BD5\u8DEF\u5F84\uFF09\u21D2 \u53EF\u5148\u5728 Jet Hub \u7684OfficeAce \u8D26\u53F7\u5361\u7247\u70B9\u4E00\u6B21\u300C\u5237\u65B0\u300D\u770B\u51ED\u636E\u662F\u5426\u4F1A\u53D8\uFF1B\u82E5\u4E0D\u53D8\uFF0C\u91CD\u65B0\u767B\u5F55\u540C\u6837\u65E0\u6548\uFF08Basic \u8FD9\u5BF9 key \u7531\u4E91\u4FA7\u6309\u8D26\u53F7\u4E0B\u53D1\uFF09\u3002`;
-    }
-    if (status === 401) {
-      return "HTTP 401\uFF0C\u4F46\u62A5\u6587\u4E0D\u662F\u5DF2\u77E5\u7684\u300CAppKey/AppSecret \u65E0\u6548\u300D\u5F62\u72B6 \u2014\u2014 \u53EF\u80FD\u662F\u7F51\u5173/\u4EE3\u7406\u5C42\u7684\u9274\u6743\u6216\u767B\u5F55\u6001\u95EE\u9898\uFF1A\u8BF7\u6838\u5BF9\u51ED\u636E\u91CC\u7684\u63A8\u7406\u7F51\u5173\u5730\u5740\uFF08`maasBaseUrl`\uFF09\u4E0E\u7F51\u7EDC\u51FA\u53E3\uFF0C\u800C\u4E0D\u662F\u76F4\u63A5\u91CD\u65B0\u767B\u5F55\u3002";
-    }
-    if (status === 403) return "\u8BE5\u8D26\u53F7\u672A\u8BA2\u9605\u6B64\u6A21\u578B\uFF08ModelArts.81004\uFF09\uFF1A\u8BF7\u5728 OfficeAce \u6216\u534E\u4E3A\u4E91\u63A7\u5236\u53F0\u8BA2\u9605";
-    if (status === 404) return "\u6A21\u578B\u4E0D\u5B58\u5728\uFF1A\u68C0\u67E5\u6A21\u578B id \u662F\u5426\u5728\u76EE\u5F55\u4E2D";
-    if (status === 429) return "\u9650\u6D41\uFF1A\u7A0D\u540E\u91CD\u8BD5";
-    if (status >= 500) return "\u534E\u4E3A\u4E91\u670D\u52A1\u7AEF\u9519\u8BEF\uFF1A\u7A0D\u540E\u91CD\u8BD5";
-    return "\u8BF7\u786E\u8BA4 OfficeAce \u5DF2\u767B\u5F55\u4E14\u8D26\u53F7\u6709\u53EF\u7528\u989D\u5EA6";
-  }
-};
-function registerOfficeAceLlm(ctx, options = {}) {
-  const adapter = new OfficeAceAdapter(options);
-  registerAdapterIdempotent(
-    ctx.llm,
-    [OFFICEACE.id],
-    adapter,
-    (message2) => ctx.logger?.warn?.(message2)
-  );
-  return adapter;
+  return new GeminiSigStore(join13(home, "channel-pack", GEMINI_SIG_FILE), ctx.logger);
 }
 
 // vendor/channel-pack/src/officeace-lock.ts
@@ -77783,7 +78166,7 @@ function buildOpencodePayload(input) {
 import { mkdir as mkdir2, readFile as readFile2, writeFile as writeFile2 } from "node:fs/promises";
 import { readFileSync as readFileSync13 } from "node:fs";
 import { homedir as homedir6 } from "node:os";
-import { join as join13 } from "node:path";
+import { join as join14 } from "node:path";
 var MEASURED_IMAGE_OVERRIDES = {
   // 实测 2026-10-02：models.dev 标 `modalities.input: ["text"]`，
   // 但 1×1 PNG 的多模态请求真实返回 200（big-pickle 是最常用的免费模型）。
@@ -77845,8 +78228,8 @@ function normalizeEntry(id, raw) {
   };
 }
 function cacheFilePath() {
-  const home = process.env.DSH_HOME?.trim() || join13(homedir6(), ".dsh");
-  return join13(home, "cache", "opencode-capabilities.json");
+  const home = process.env.DSH_HOME?.trim() || join14(homedir6(), ".dsh");
+  return join14(home, "cache", "opencode-capabilities.json");
 }
 var memory = [];
 var cacheFileAt = 0;
@@ -77881,7 +78264,7 @@ function loadDiskCacheSync() {
 async function writeDiskCache(entries) {
   try {
     const path4 = cacheFilePath();
-    await mkdir2(join13(path4, ".."), { recursive: true });
+    await mkdir2(join14(path4, ".."), { recursive: true });
     const payload = { version: 2, at: Date.now(), entries };
     await writeFile2(path4, JSON.stringify(payload), "utf8");
   } catch {
@@ -78387,6 +78770,7 @@ function describeTraeLotteryPrize(prize) {
 
 // vendor/channel-pack/src/index.ts
 init_oauth();
+init_login();
 import { execFile as execFile4 } from "node:child_process";
 function lazyOpencodeUserAgent() {
   let pending2;
@@ -79104,6 +79488,11 @@ function apply(ctx, config = {}) {
     product: RACCOON
   });
   const minimax = new MinimaxAuth(ctx);
+  void minimax.repairAccountNicknames(pool).then((repaired) => {
+    if (repaired.length > 0) ctx.logger?.info?.(`[channel-pack] <minimax \u56DE\u586B ${repaired.length} \u4E2A\u8D26\u53F7\u6635\u79F0`);
+  }).catch((error) => {
+    ctx.logger?.debug?.(`[channel-pack] minimax \u8D26\u53F7\u8EAB\u4EFD\u56DE\u586B\u5931\u8D25\uFF08\u4E0D\u5F71\u54CD\u542F\u52A8\uFF09\uFF1A${String(error)}`);
+  });
   const minimaxAdapter = registerMinimaxLlm(ctx, {
     credentialRef: credentialRef18(MINIMAX.defaultCredentialRef),
     resolveCredential: async (modelId) => {
@@ -79714,7 +80103,11 @@ function apply(ctx, config = {}) {
       summaryOf: async (credential, ref) => {
         try {
           const summary = await fetchSubscriptionSummary(48, ref, credential);
-          return summary === void 0 ? { ok: false, error: "\u8BFB\u4E0D\u5230\u8BA2\u9605\u6458\u8981\uFF08\u672A\u767B\u5F55 / \u4E91\u4FA7\u67E5\u8BE2\u5931\u8D25\uFF09" } : { ok: true, summary };
+          if (summary === void 0) return { ok: false, error: "\u8BFB\u4E0D\u5230\u8BA2\u9605\u6458\u8981\uFF08\u672A\u767B\u5F55 / \u4E91\u4FA7\u67E5\u8BE2\u5931\u8D25\uFF09" };
+          if (summary.unsubscribed === true) {
+            return { ok: false, error: "\u8BE5\u8D26\u53F7\u672A\u5F00\u901A OfficeAce \u5957\u9910\uFF080 \u79EF\u5206\u6876\uFF09\uFF1A\u8BF7\u5728 OfficeAce \u5BA2\u6237\u7AEF\u6216\u534E\u4E3A\u4E91\u63A7\u5236\u53F0\u5F00\u901A" };
+          }
+          return { ok: true, summary };
         } catch (error) {
           return { ok: false, error: `\u8BA2\u9605\u6458\u8981\u67E5\u8BE2\u5931\u8D25\uFF1A${String(error)}` };
         }
@@ -79781,10 +80174,15 @@ function apply(ctx, config = {}) {
   ctx.provide(resolveServiceName(ctx, "accountPool"), pool);
 }
 export {
+  BILLING_BUSINESS_CODE,
+  BILLING_BUSINESS_CODES,
   CATALOG_DAILY_MS,
   CODEARTS_USER_AGENT,
   Config,
   KEEPALIVE_MAX_IDLE_MS,
+  MINIMAX_SIGNIN_DESKTOP_VERSION,
+  MINIMAX_SIGNIN_USER_ID_MISSING_MESSAGE,
+  MINIMAX_USERINFO_PATH,
   SERVICE_NAMESPACE,
   TRAE_CHECKIN_LOTTERY_ACTIVITY_ID,
   TRAE_COOLDOWN_MS,
@@ -79799,9 +80197,11 @@ export {
   TraeStreamErrorCause,
   ZCODE_INFERENCE_MIN_APP_VERSION,
   apply,
+  buildMinimaxSignedSigninRequest,
   buildZcodeSystemBlocks,
   canonicalReasoningEffortFor,
   channelProxyBypassed,
+  claimMinimaxDailyCheckin,
   classifyTraeCheckinError,
   classifyTraeError,
   classifyTraeStreamCode,
@@ -79817,9 +80217,12 @@ export {
   doubaoDerivedDeviceIdentity,
   doubaoDeviceIdentityOf,
   drainCredentialRecovery,
+  dropBlankWireMessages,
   effortResolutions,
   effortView,
   extractTraeCommercialActivities,
+  fetchMinimaxSigninStatus,
+  fetchMinimaxUserIdentity,
   fetchTraeCreditBalance,
   fetchTraePayIdentity,
   findClineModelsDevEntry,
@@ -79827,26 +80230,35 @@ export {
   fixDsmlMarkers,
   generateDpopKeyPair,
   httpErrorCodeForZcode,
+  incognitoWindowArgs,
+  inheritMinimaxIdentity,
   inject,
   isAutoCheckinExcluded,
+  isBillingBusinessCode,
+  isBlankWireMessage,
   isRotatableTraeStreamCode,
   isStreamPayloadTooLargeError,
   isTraeActivityInWindow,
   isTraePlanLimitBody,
+  looksLikeBillingError,
   makeReadImage,
   makeReadImageRequest,
   maybeClaimBonus,
   msUntilNextUtc8Midnight,
   name,
   nextPromotionEdgeMs,
+  normalizeOfficeAceSubscription,
   ownAccountPool,
   parseCredentialJson,
   parseDoubaoCredential,
+  parseMinimaxUserIdentity,
   parseTraeBatchModelList,
   parseTraeExchangeResponse,
   parseTraeSSELine,
   parseWindowsProxy,
   persistCredentialSafely,
+  pickTestModel,
+  prepareIncognitoProfileDir,
   promotionBadgeFor,
   readLotteryCredits,
   readMinimaxUsage,
@@ -79861,6 +80273,10 @@ export {
   resolveSoloDeviceId,
   rewriteTencentContentFingerprints,
   sanitizeToolSchema as sanitizeToolSchemaForTest,
+  serializeMessages2 as serializeBuddyMessagesForTest,
+  serializeMessages as serializeLlmMessagesForTest,
+  serializeMessages3 as serializeLobsteraiMessagesForTest,
+  serializeMessages4 as serializeOpenAiCompatMessagesForTest,
   serializeTraeMessagesForTest,
   sessionIdFromCookie,
   shouldRefreshNow,
@@ -79868,6 +80284,8 @@ export {
   signDpopJws,
   streamErrorCode,
   stripClineSnapshotSuffix,
+  testAccount,
+  toAccioWireMessages as toAccioWireMessagesForTest,
   traeCheckinHeaders,
   traeCooldownFor,
   traeMaxModeFields,

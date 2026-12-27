@@ -52,6 +52,9 @@ import { clineProductById } from './cline-product.js'
 import { zcodeProductById } from './zcode-product.js'
 import { GeminiAdapter } from './gemini-adapter.js'
 import { GEMINI, GEMINI_DEFAULT_PROJECT, GEMINI_SESSION_LANE_SMOKE } from './gemini.js'
+import { OfficeAceAdapter } from './officeace-adapter.js'
+import type { OfficeAceCredential } from './officeace-auth.js'
+import { OFFICEACE } from './officeace-product.js'
 import type { BuddyCredential } from './buddy.js'
 import type { LobsteraiCredential } from './lobsterai.js'
 import type { QoderCredential } from './qoder.js'
@@ -92,6 +95,7 @@ type ProbeCredential =
   | ZcodeCredential
   | TraeCredential
   | GeminiCredential
+  | OfficeAceCredential
 
 /** 探测请求的提示语（与 e2e 探针保持一致，最大化可比性）。 */
 const PROBE_PROMPT = '只回答两个字：收到'
@@ -212,6 +216,7 @@ async function probeWithAdapter(
   // - Cline → ClineAdapter（WorkOS 凭据 + 自己的端点）；
   // - ZCode（智谱）→ ZcodeAdapter（Anthropic Messages 体 + 阿里云 captcha 参数）；
   // - TRAE → TraeAdapter（SOLO 格式请求体 + Cloud-IDE-JWT 头族）；
+  // - OfficeAce → OfficeAceAdapter（华为 MaaS Basic 鉴权 + `/v2/chat/completions`）；
   // - 其余（codearts）→ CodeArtsAdapter（华为云 HMAC 签名）。
   //
   // ⚠️ **这个分派表已四次因「新增 provider 没同步」而出缺陷**，改它前先读完：
@@ -258,6 +263,7 @@ async function probeWithAdapter(
     | ZcodeAdapter
     | TraeAdapter
     | GeminiAdapter
+    | OfficeAceAdapter
     | CodeArtsAdapter
   if (buddyProduct !== undefined) {
     adapter = new BuddyAdapter({
@@ -347,6 +353,15 @@ async function probeWithAdapter(
       sessionLane: GEMINI_SESSION_LANE_SMOKE,
       project: GEMINI_DEFAULT_PROJECT,
       product: GEMINI,
+    })
+  } else if (entry.provider === OFFICEACE.id) {
+    // ⚠️ 此前没有这个分支，OfficeAce 落入 else 被交给 CodeArtsAdapter，
+    // 用华为云 HMAC 签名去发 OfficeAce Basic 凭据 ⇒ 「测试」按钮恒失败。
+    // 探测只发一次最小纯文本请求，不涉及图片/工具/续期；凭据显式注入，
+    // 不走默认凭据读取（否则多账号下会测成别的账号）。
+    adapter = new OfficeAceAdapter({
+      credentialProvider: async () => credential as OfficeAceCredential,
+      refresh: async () => {},
     })
   } else {
     adapter = new CodeArtsAdapter({
@@ -525,6 +540,22 @@ export async function retestAllAccounts(
  *
  * @param catalogIds 该 provider 的全量模型目录（调用方按需读取，可为空数组）。
  */
+/**
+ * 各渠道探测时**优先**使用的模型（只在该模型确实出现在目录里时生效）。
+ *
+ * ⚠️ 目录首项未必适合探活：
+ * - Qoder 目录首项是 `auto` / 付费档，容易撞 112 额度码；
+ * - OfficeAce 首项 `glm-5.3` 部分账号未订阅（403 ModelArts.81004）；
+ * - MiniMax 首项可能在 402 insufficient_balance（不在免费权益内）。
+ * 这些顺序都是「先便宜/免费，再通用」；目录里都没有时仍回退 `catalogIds[0]`。
+ */
+const PREFERRED_TEST_MODELS: Readonly<Record<string, readonly string[]>> = {
+  qoder: ['qfmodel', 'qmodel_38max'],
+  qodercn: ['qfmodel', 'qmodel_38max'],
+  officeace: ['glm-5.2', 'deepseek-v4.1-flash', 'deepseek-v4-flash'],
+  minimax: ['MiniMax-M3.1-Flash-Preview', 'MiniMax-M3'],
+}
+
 export function pickTestModel(
   entry: ProviderAccountEntry,
   catalogIds: readonly string[],
@@ -533,6 +564,12 @@ export function pickTestModel(
   if (typeof requested === 'string' && requested !== '') return requested
   const marked = Object.keys(entry.modelRateLimits ?? {})[0]
   if (marked !== undefined) return marked
+  const preferred = PREFERRED_TEST_MODELS[entry.provider]
+  if (preferred !== undefined) {
+    for (const id of preferred) {
+      if (catalogIds.includes(id)) return id
+    }
+  }
   return catalogIds[0] ?? ''
 }
 

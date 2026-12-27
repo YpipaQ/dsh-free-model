@@ -144,3 +144,35 @@ export function normalizeHarnessMessages<T extends HarnessMessageLike>(
   }
   return normalized
 }
+
+/**
+ * 一条已序列化的 wire 消息是否属于「空白消息」——上游会因此 400。
+ *
+ * 判据刻意收窄（只处理真正会让网关拒收的两类）：
+ * - assistant：正文为空（或仅空白）**且**没有任何 `tool_calls`（只有 reasoning
+ *   也不行 —— 被中断的回合会留下 `{"role":"assistant","content":"","reasoning_content":"…"}`，
+ *   WorkBuddy / CodeBuddy 回 400 `INVALID_REQUEST`「存在空白消息，请补全后重试」）；
+ * - system：正文为空。
+ *
+ * ⚠️ **保留**带 `tool_calls` 的 assistant（`content` 可以是 `null`）与**空 user**
+ * 消息：前者是工具调用协议的一部分，后者是用户真的发了空内容（下游对两者都有
+ * 既定语义，不能顺手清掉）。
+ * ⚠️ 不伪造占位内容（例如把空正文补成「…」）：那会污染上下文并改变语义。
+ */
+export function isBlankWireMessage(message: Record<string, unknown>): boolean {
+  const role = message.role
+  const content = message.content
+  const text = typeof content === 'string' ? content : ''
+  if (role === 'assistant') {
+    const toolCalls = message.tool_calls
+    if (Array.isArray(toolCalls) && toolCalls.length > 0) return false
+    return text.trim().length === 0
+  }
+  if (role === 'system') return text.trim().length === 0
+  return false
+}
+
+/** 丢弃空白 wire 消息（见 {@link isBlankWireMessage}）；不改动其余消息对象。 */
+export function dropBlankWireMessages<T extends Record<string, unknown>>(messages: readonly T[]): T[] {
+  return messages.filter(message => !isBlankWireMessage(message))
+}

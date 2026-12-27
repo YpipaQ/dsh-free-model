@@ -46,6 +46,36 @@ export interface MinimaxCredential {
   account_id?: string
   /** 展示名。 */
   nickname?: string
+  /**
+   * 上游 `userID`（同账号去重判据；`GET /v1/api/user/info` 读取后回填）。
+   *
+   * ⚠️ 官方签到签名的 `user_id` query 用的是 `real_user_id`（`realUserID`），
+   * 与这里不是同一个值，两者都需要保存。
+   */
+  user_id?: string
+  /** 上游 `realUserID`（官方签到签名 `user_id` query 的首选取值）。 */
+  real_user_id?: string
+}
+
+/**
+ * 续期时继承旧凭据里的非令牌字段（`nickname` / `user_id` / `real_user_id` 等）。
+ *
+ * 续期响应只带令牌字段；整体覆盖落盘会丢掉身份信息 ⇒ 昵称退回内部 id、
+ * 同账号去重也失去判据。故续期结果必须经过本函数合并。
+ */
+export function inheritMinimaxIdentity(
+  refreshed: MinimaxCredential,
+  previous: MinimaxCredential,
+): MinimaxCredential {
+  const merged: MinimaxCredential = { ...previous, ...refreshed }
+  merged.access_token = refreshed.access_token ?? previous.access_token
+  if ((refreshed.refresh_token ?? previous.refresh_token) !== undefined) {
+    merged.refresh_token = refreshed.refresh_token ?? previous.refresh_token
+  }
+  if ((refreshed.expires_at ?? previous.expires_at) !== undefined) {
+    merged.expires_at = refreshed.expires_at ?? previous.expires_at
+  }
+  return merged
 }
 
 /**

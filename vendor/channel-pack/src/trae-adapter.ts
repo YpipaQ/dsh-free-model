@@ -68,7 +68,7 @@ import {
   type TraeErrorKind,
 } from './trae-errors.js'
 import { traeCooldownFor } from './trae-cooldown-table.js'
-import { normalizeHarnessMessages } from './message-shape.js'
+import { dropBlankWireMessages, normalizeHarnessMessages } from './message-shape.js'
 import {
   classifyToolArguments,
   createBlankReasoningSuppressor,
@@ -626,7 +626,7 @@ function serializeTraeMessages(
   }
   // 循环结束统一落地：把最后一批挂起的工具图片发出去
   flushToolImages()
-  return wire
+  return dropBlankWireMessages(wire)
 }
 
 /** 从错误体提取可读 detail 文本。 */

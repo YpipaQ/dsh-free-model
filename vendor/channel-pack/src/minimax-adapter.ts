@@ -461,9 +461,13 @@ export class MinimaxAdapter extends LlmAdapter {
       const text = await response.text().catch(() => '')
       // ⚠️ 402 是**余额不足**，必须原样透出 —— 它是最常见的真实失败，
       // 归成 SERVER/AUTH 会让用户看不到「去充值」这个唯一有效动作。
+      // 明确提示：这不一定是账号余额为 0，也可能是该模型不在当前套餐/免费权益内。
       const code = response.status === 402 ? 'QUOTA_EXCEEDED' : httpErrorCode(response.status)
+      const quotaHint = response.status === 402
+        ? '（余额不足，或该模型不在当前账号的免费/套餐权益内；请检查模型选择或到 MiniMax 控制台确认权益）'
+        : ''
       throw new LlmError(
-        `minimax: HTTP ${response.status}${text === '' ? '' : ` — ${text.slice(0, 500)}`}`,
+        `minimax: HTTP ${response.status}${quotaHint}${text === '' ? '' : ` — ${text.slice(0, 500)}`}`,
         code,
         { status: response.status },
       )

@@ -102,6 +102,11 @@ export { createChannelFetch, parseWindowsProxy, channelProxyBypassed } from './c
 // 「多 tool_call 时工具结果图片必须排在全部 tool 之后」这条语义只能靠出站报文验证，
 // 而走 `stream()` 会先撞模型能力门（图片能力来自远端目录）⇒ 离线桩造不动。
 export { serializeTraeMessagesForTest } from './trae-adapter.js'
+export { serializeMessages as serializeOpenAiCompatMessagesForTest } from './openai-compat.js'
+export { serializeMessages as serializeBuddyMessagesForTest } from './buddy-adapter.js'
+export { serializeMessages as serializeLobsteraiMessagesForTest } from './lobsterai-adapter.js'
+export { serializeMessages as serializeLlmMessagesForTest } from './llm-adapter.js'
+export { toAccioWireMessages as toAccioWireMessagesForTest } from './accio-adapter.js'
 // ⚠️ **仅供离线套件**：流内错误码映射与 HTTP 结构化 1005 识别。
 export { streamErrorCode, isTraePlanLimitBody, isStreamPayloadTooLargeError } from './trae-adapter.js'
 // ⚠️ **仅供离线套件**：SOLO `token_usage` → DSH `TokenUsage` 的归一（含缓存互斥减法）。
@@ -187,8 +192,31 @@ export { codeartsContextWindow } from './llm-adapter.js'
 // ⚠️ **仅供离线套件**：DPoP 签发（`iat` 必须回退 60s，否则本机时钟偏快即 STS5.1804）。
 export { signDpopJws, generateDpopKeyPair } from './oauth.js'
 export { httpErrorCode as codeartsHttpErrorCode, isAuthError as codeartsIsAuthError, CODEARTS_USER_AGENT } from './llm-adapter.js'
-export { maybeClaimBonus } from './officeace-auth.js'
+export { maybeClaimBonus, normalizeOfficeAceSubscription } from './officeace-auth.js'
 export { diffChangedProviders as diffChangedProvidersForTest } from './account-pool.js'
+// ⚠️ **仅供离线套件**：issue #2 修复所需的纯函数（Qoder 额度码/文案、空白消息过滤、
+// 无痕参数/临时 profile、测试选模、MiniMax 官方签到签名与身份解析）。
+export {
+  BILLING_BUSINESS_CODE,
+  BILLING_BUSINESS_CODES,
+  isBillingBusinessCode,
+  looksLikeBillingError,
+} from './model-queue.js'
+export { isBlankWireMessage, dropBlankWireMessages } from './message-shape.js'
+export { pickTestModel, testAccount } from './account-probe.js'
+export { incognitoWindowArgs, prepareIncognitoProfileDir } from './login.js'
+export {
+  buildMinimaxSignedSigninRequest,
+  MINIMAX_SIGNIN_USER_ID_MISSING_MESSAGE,
+  MINIMAX_SIGNIN_DESKTOP_VERSION,
+} from './minimax-signin.js'
+export {
+  MINIMAX_USERINFO_PATH,
+  parseMinimaxUserIdentity,
+  fetchMinimaxUserIdentity,
+} from './minimax-identity.js'
+export { inheritMinimaxIdentity } from './minimax.js'
+export { fetchMinimaxSigninStatus, claimMinimaxDailyCheckin } from './minimax-credits.js'
 import { execFile } from 'node:child_process'
 
 /**
@@ -1473,6 +1501,13 @@ export function apply(ctx: Context, config: { disableOpencode?: boolean; outlet?
   // 服务名由 MinimaxAuth 依 product.id 派生，注册为 ctx.minimaxAuth。
   // 不注册斜杠命令：入口在 Channel Pack 的 MiniMax 面板。
   const minimax = new MinimaxAuth(ctx)
+  // 启动自愈：存量 MiniMax 凭据可能缺身份字段（签到签名必需），后台幂等补查；
+  // 失败不阻塞启动。
+  void minimax.repairAccountNicknames(pool).then((repaired) => {
+    if (repaired.length > 0) ctx.logger?.info?.(`[channel-pack] <minimax 回填 ${repaired.length} 个账号昵称`)
+  }).catch((error: unknown) => {
+    ctx.logger?.debug?.(`[channel-pack] minimax 账号身份回填失败（不影响启动）：${String(error)}`)
+  })
   const minimaxAdapter = registerMinimaxLlm(ctx, {
     credentialRef: credentialRef(MINIMAX.defaultCredentialRef),
     resolveCredential: async (modelId?: string) => {
@@ -2533,9 +2568,11 @@ const zcodeAdapter = registerZcodeLlm(ctx, {
       summaryOf: async (credential, ref) => {
         try {
           const summary = await officeaceAuth.fetchSubscriptionSummary(48, ref, credential)
-          return summary === undefined
-            ? { ok: false, error: '读不到订阅摘要（未登录 / 云侧查询失败）' }
-            : { ok: true, summary }
+          if (summary === undefined) return { ok: false, error: '读不到订阅摘要（未登录 / 云侧查询失败）' }
+          if (summary.unsubscribed === true) {
+            return { ok: false, error: '该账号未开通 OfficeAce 套餐（0 积分桶）：请在 OfficeAce 客户端或华为云控制台开通' }
+          }
+          return { ok: true, summary }
         } catch (error) {
           return { ok: false, error: `订阅摘要查询失败：${String(error)}` }
         }

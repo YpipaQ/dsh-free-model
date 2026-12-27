@@ -912,10 +912,13 @@ export class AccountPool {
     provider: string,
     field: string,
     identity: string,
+    excludeAccountId?: string,
   ): Promise<string> {
     if (identity.length === 0) return ''
     for (const entry of this.readAccounts()) {
       if (entry.provider !== provider) continue
+      // 可排除本次刚创建的条目，避免查重命中自己。
+      if (excludeAccountId !== undefined && entry.id === excludeAccountId) continue
       const resolved = await this.resolveCredentialByRef(entry.credentialRef)
       if (resolved === undefined) continue
       const value = resolved[field]

@@ -168,6 +168,9 @@ const suites = [
   // 豆包渠道（照上游 0ea3e43e）：设备身份派生 / DSML 流式 / 签到排除。
   ['channel-doubao', 'channel-doubao-test.mjs', []],
   ['channel-network', 'channel-network-test.mjs', []],
+  // issue #2：Qoder 112 / 空白消息过滤 / 无痕独立 profile / OfficeAce 未开通摘要 /
+  // 测试选模渠道偏好 / MiniMax 官方签到签名与身份继承 / 豆包每日目录刷新。
+  ['channel-issue2-fixes', 'channel-issue2-fixes-test.mjs', []],
 ].filter(([name]) => only === null || name.startsWith(only))
 
 if (only !== null && suites.length === 0) {

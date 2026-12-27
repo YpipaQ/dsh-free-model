@@ -1500,9 +1500,91 @@ function registerChannelPackEndpoints(
         }
         pendingOfficeAceState.delete(accountId)
         pendingLoginFailures.delete(accountId)
+
+        // ── 同账号查重（按云侧 accountId）与凭据转写 ──
+        // OfficeAce 的 refresh_token 是一次性的：两张同账号卡各持一份，谁先
+        // 续期谁作废对方的卡。命中已有条目时，新卡只停用+改名，凭据转写回旧卡；
+        // 若旧卡已被用户停用，则反转「新卡可用、旧卡标重复并停用」。
+        const cloudId = typeof exchanged.credential.accountId === 'string'
+          ? exchanged.credential.accountId
+          : ''
+        let existingDuplicateId = ''
+        if (cloudId.length > 0) {
+          try {
+            existingDuplicateId = await pool.findAccountIdByIdentityField(
+              OFFICEACE.id, 'accountId', cloudId, accountId,
+            )
+          } catch (error) {
+            // 读池失败 ≠ 无重复：记 warn，照常回填，不改变登录结论。
+            ctx.logger.warn(`[channel-pack] OfficeAce 查重失败（按 accountId 读账号池），本次不做去重：${String(error)}`)
+          }
+        }
+        const label = cloudId.slice(0, 8)
+        if (existingDuplicateId.length > 0 && existingDuplicateId !== accountId) {
+          const existingEntry = pool.findAccount(existingDuplicateId)
+          const existingDuplicateRef = existingEntry?.credentialRef ?? ''
+          const existingDisabled = existingEntry !== undefined && existingEntry.enabled === false
+          const handoverRef = existingDisabled ? pending.credentialRef : existingDuplicateRef
+          let handedOver = false
+          if (handoverRef.length > 0) {
+            try {
+              await officeace.persistLogin(exchanged.credential, {
+                refName: handoverRef,
+                credentials: ctx.credentials as never,
+              })
+              handedOver = true
+              await pool.updateAccount(existingDisabled ? accountId : existingDuplicateId, {
+                refreshable: true,
+                expiresAt: new Date(exchanged.credential.expiresAt).getTime(),
+              })
+            } catch (error) {
+              ctx.logger.warn(
+                `[channel-pack] OfficeAce 重复账号：新凭据转写回 ${handoverRef} 失败`
+                + `（保留重复条目自己的凭据，不做不可逆清理）：${String(error)}`,
+              )
+            }
+          }
+          // 只有把凭据交给「另一张」卡时才清本卡凭据；反转形态下凭据本就在新卡。
+          if (handedOver && handoverRef !== pending.credentialRef) {
+            try {
+              await ctx.credentials.unset(credentialRef(pending.credentialRef))
+            } catch (error) {
+              ctx.logger.warn(
+                `[channel-pack] OfficeAce 重复账号：清重复凭据 ${pending.credentialRef} 失败：${String(error)}`,
+              )
+            }
+          }
+          if (existingDisabled) {
+            await pool.updateAccount(existingDuplicateId, {
+              nickname: `OfficeAce ${label}（重复，已停用）`,
+              enabled: false,
+            }).catch((error: unknown) => {
+              ctx.logger.warn(`[channel-pack] OfficeAce 原卡片改标失败（${existingDuplicateId}）：${String(error)}`)
+            })
+            await pool.updateAccount(accountId, {
+              nickname: `OfficeAce ${label}`,
+              enabled: true,
+            }).catch((error: unknown) => {
+              ctx.logger.warn(`[channel-pack] OfficeAce 新卡片启用失败（${accountId}）：${String(error)}`)
+            })
+            return { done: true, success: true }
+          }
+          await pool.updateAccount(accountId, {
+            nickname: `OfficeAce ${label}（重复，已停用）`,
+            enabled: false,
+          }).catch((error: unknown) => {
+            ctx.logger.warn(`[channel-pack] OfficeAce 重复条目停用失败（${accountId}）：${String(error)}`)
+          })
+          return { done: true, success: true }
+        }
+
         // ⚠️ 回填失败**不影响登录已成功**（凭据已落库）—— 只记日志，不删号。
         try {
-          await pool.updateAccount(accountId, { refreshable: true })
+          await pool.updateAccount(accountId, {
+            ...cloudId.length > 0 ? { nickname: `OfficeAce ${label}` } : {},
+            refreshable: true,
+            expiresAt: new Date(exchanged.credential.expiresAt).getTime(),
+          })
         } catch (error) {
           ctx.logger.warn(`[channel-pack] OfficeAce 账号回填失败（凭据已落库，登录仍算成功）：${String(error)}`)
         }
@@ -1897,12 +1979,9 @@ function registerChannelPackEndpoints(
           minimaxStarted.result.then(async (credential) => {
             const result = await minimax.persistLogin(credential, { refName })
             await pool.updateAccount(id, {
-              // ⚠️ `persistLogin` 的 `accountId` 对真实凭据**恒为 `undefined`** ——
-              // MiniMax 的 `access_token` **不是 JWT**（`mmoat_` 前缀、60 字符、
-              // 0 个点），故 `decodeJwtSub` 恒不命中、`account_id` 不会被写入。
-              // 这是**预期行为**（账号 id 由本层生成），不是缺陷：此时退化为 `id`。
-              // 一旦上游改发 JWT，这里会自动用上服务端的 account_id。
-              nickname: result.accountId === undefined ? id : `MiniMax ${result.accountId.slice(0, 8)}`,
+              // 优先用身份查询得到的真实昵称；拿不到再退回 `accountId` / 池 id。
+              nickname: result.nickname
+                ?? (result.accountId === undefined ? id : `MiniMax ${result.accountId.slice(0, 8)}`),
               // ⚠️ **必须用 `minimaxCredentialExpiresAtMs`**（优先 `expires_at`，
               // 它由 OAuth 响应的 `expires_in` 自算）—— 不能指望从 token 解 JWT，
               // 那样会得到 `undefined`，UI 永远显示「未知」。
@@ -3595,6 +3674,17 @@ function registerChannelPackEndpoints(
                 nickname: account.nickname,
                 balance: null,
                 error: '积分查询失败（华为云订阅接口不可达或凭据已失效）',
+              })
+              continue
+            }
+            if (subscription.unsubscribed === true) {
+              // 响应可达、凭据有效，但账号没有任何套餐桶 ⇒ 明确告知开通出路，
+              // 不再报成「接口不可达或凭据已失效」（那会诱导用户反复重新登录）。
+              values.push({
+                accountId: account.id,
+                nickname: account.nickname,
+                balance: null,
+                error: '该账号未开通 OfficeAce 套餐（0 积分桶）：请在 OfficeAce 客户端或华为云控制台开通后重试',
               })
               continue
             }

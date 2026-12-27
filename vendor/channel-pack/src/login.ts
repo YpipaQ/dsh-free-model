@@ -1,7 +1,9 @@
 import { createServer } from 'node:http'
 import { spawn, execFileSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { getRandomValues, randomUUID, randomBytes } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { CodeArtsCredential, CodeArtsCredentialResponse, LoginFlowOptions, LoginFlowResult } from './types.js'
 import {
   CLIENT_ID, REDIRECT_PATH, credentialFromTokenResponse, exchangeAuthorizationCode,
@@ -506,6 +508,51 @@ function defaultBrowserExecutable(): string | undefined {
 }
 
 /**
+ * 为一次「换账号登录」准备独立浏览器 profile 目录（Gitee issue IKM741 修法）。
+ *
+ * `--incognito` 的 cookie jar 按浏览器进程共享，只有每次不同的
+ * `--user-data-dir` 才能让新窗口真正拿到独立会话，从而登录不同账号。
+ *
+ * 只清理**超过 6 小时**的同前缀遗留目录：正在使用的窗口不能被删（保守取舍）；
+ * 目录名带随机后缀，保证两次开窗必然不同。
+ */
+const INCOGNITO_PROFILE_PREFIX = 'dsh-officeace-login-'
+const STALE_PROFILE_MAX_AGE_MS = 6 * 60 * 60 * 1000
+
+export function prepareIncognitoProfileDir(nowMs = Date.now(), baseDir: string = tmpdir()): string {
+  const prefix = INCOGNITO_PROFILE_PREFIX
+  const dir = join(baseDir, `${prefix}${randomBytes(8).toString('hex')}`)
+  try {
+    for (const entry of readdirSync(baseDir)) {
+      if (!entry.startsWith(prefix)) continue
+      const stale = join(baseDir, entry)
+      if (stale === dir) continue
+      try {
+        const age = nowMs - statSync(stale).mtimeMs
+        if (age <= STALE_PROFILE_MAX_AGE_MS) continue
+        rmSync(stale, { recursive: true, force: true })
+      } catch { /* 正被某个窗口使用 ⇒ 留给下次 */ }
+    }
+  } catch { /* 读不到临时目录 ⇒ 跳过清理 */ }
+  try {
+    mkdirSync(dir, { recursive: true })
+  } catch { /* 建不出来也照常传参：浏览器会自己尝试创建 */ }
+  return dir
+}
+
+/**
+ * 构造无痕窗口的浏览器参数（纯函数，便于零副作用单测）。
+ *
+ * Firefox 用 `-private-window` 且不认 `--user-data-dir`，故不加该参数
+ * （已知缺口：Firefox 多个无痕窗口仍可能共享私有会话）；Chromium 系
+ * 每次传独立 `--user-data-dir` + `--incognito`，与普通 profile 隔离。
+ */
+export function incognitoWindowArgs(exe: string, url: string, profileDir: string): string[] {
+  if (/firefox\.exe$/i.test(exe)) return ['-private-window', url]
+  return [`--user-data-dir=${profileDir}`, '--incognito', '--new-window', url]
+}
+
+/**
  * 用**无痕窗口**打开 URL（华为云 OAuth 换账号登录用，OfficeAce 渠道）。
  *
  * ## 为什么必须无痕（上游实测，2026-10-13）
@@ -534,8 +581,10 @@ export function openIncognitoWindow(url: string): boolean {
   // 上窗口开了但页面显示「域名解析错误」—— 它把该开关后面的值当域名解析了。
   // 换取账号这个核心目的不依赖 app 模式，而它带来的失败是阻断级（用户看到错误页）。
   // 故只用无痕开关，窗口形态交给浏览器。
-  const isFirefox = /firefox\.exe$/i.test(exe)
-  const args = isFirefox ? ['-private-window', url] : ['--incognito', '--new-window', url]
+  // Chromium 的 `--incognito` cookie jar 按进程共享 ⇒ 每次必须带独立的
+  // `--user-data-dir`，否则连续新建账号仍复用前一个会话。
+  const profileDir = prepareIncognitoProfileDir()
+  const args = incognitoWindowArgs(exe, url, profileDir)
   try {
     const child = spawn(exe, args, { detached: true, stdio: 'ignore' })
     // ⚠️ 必须挂 'error' 监听器 + unref：spawn 的失败是**异步 'error' 事件**，

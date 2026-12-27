@@ -122,7 +122,10 @@ await step('③ 图片消息必须在**全部 tool 消息之后**', async () => 
 await step('④ 源码级：循环体内不得有**无条件** flush（防回归）', async () => {
   const src = fs.readFileSync(new URL('../vendor/channel-pack/src/trae-adapter.ts', import.meta.url), 'utf8')
   const loopStart = src.indexOf('for (const message of normalized)')
-  const loopEnd = src.indexOf('return wire', loopStart)
+  // 出口已统一加空白消息过滤（issue #2），故接受两种 return 形态。
+  const rawEnd = src.indexOf('return wire', loopStart)
+  const filteredEnd = src.indexOf('return dropBlankWireMessages(wire)', loopStart)
+  const loopEnd = rawEnd >= 0 ? rawEnd : filteredEnd
   assert.ok(loopStart > 0 && loopEnd > loopStart, '应能找到序列化循环')
   const body = src.slice(loopStart, loopEnd)
   // ⚠️ 判据：循环体**末尾**（紧邻 return wire 之前）不得是无条件 flush。

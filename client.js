@@ -1658,7 +1658,9 @@ window.__ModuleLoader__.load({
           const accountId = value?.accountId
           const url = value?.loginUrl
           if (typeof accountId !== 'string' || accountId === '') throw new Error('bad-answer')
-          if (typeof url === 'string' && url !== '') {
+          // 宿主已经拉起无痕窗口时（openedByHost）不再弹普通窗口：普通窗口会复用
+          // 用户已有登录会话，既重复开窗又让「新建账号」登进旧账号。
+          if (typeof url === 'string' && url !== '' && value?.openedByHost !== true) {
             try { window.open(url, '_blank', 'noopener') } catch { /* the modal offers the link too */ }
           }
           setLogin({ accountId, url: typeof url === 'string' ? url : '', startedAt: Date.now() })

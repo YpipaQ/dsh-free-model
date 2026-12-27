@@ -106,7 +106,7 @@ dsh plugin --profile web add dsh-our-free-model         # 回滚到上游 2.1.0
 | `packages/standalone/`（独立 Web 产品）、`worker/`（EAC 的 Cloudflare 授权网关）、`feed/` + `catalog/`（公告源与发布清单） | 三块卫星全部 `import` 被删车道，留着就是一套永远跑不起来的代码。 |
 
 规模变化：`src/` 从 **58 个模块 → 5 个**（`store/key/chan-relay/egress/trust`），宿主 `index.js` 从
-**2343 行 → 684 行**，浏览器半身 `client.js` 从 **5992 行 → 2665 行**，离线测试从 45 个套件 → **58 个**。
+**2343 行 → 684 行**，浏览器半身 `client.js` 从 **5992 行 → 2667 行**，离线测试从 45 个套件 → **59 个**。
 界面里所有 `animation` 与 `@keyframes` 也已删除。
 
 ## DSH 版本兼容
@@ -191,7 +191,7 @@ POST /chan-gateway/rotate  轮换中继密钥
 ## 测试
 
 ```bash
-npm test                            # 58 个离线套件，无需网络、不花额度
+npm test                            # 59 个离线套件，无需网络、不花额度
 node scripts/host-smoke-test.mjs     # 只跑宿主 HTTP 面
 node scripts/client-lint.mjs         # 只跑浏览器半身（字典键一一对应 + CSS 规则可达）
 ```

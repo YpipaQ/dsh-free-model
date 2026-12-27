@@ -42,7 +42,7 @@ import {
 } from './buddy.js'
 import type { BuddyCredential, BuddyRemoteModel } from './buddy.js'
 import { CODEBUDDY, resolveUserAgent, type BuddyFallbackModel, type BuddyProduct } from './product.js'
-import { normalizeHarnessMessages } from './message-shape.js'
+import { dropBlankWireMessages, normalizeHarnessMessages } from './message-shape.js'
 import { projectRequestImage, type ImageRequestTarget } from './image-budget.js'
 import { classifyToolArguments, createBlankReasoningSuppressor, createReasoningLoopDetector, hasUsableToolName, isProseTruncatedByStopString, isReasoningLoopGuardEnabled, isTruncatedArguments, normalizeToolArguments, readWithIdleTimeout, reasoningLoopFailure, resolveEmptyResponseReason, resolveToolPairing, splitThinkTaggedContent, stripBareThinkCloseTagIfEnabled, stripCourseLeakFromHistoryContent, stripCourseLeakIfEnabled, toolArgsInvalidBlocks, toolArgsInvalidFailure, toolArgsInvalidIsSoleOutput , collapseRepeatedToolName} from './sse.js'
 import {
@@ -285,7 +285,7 @@ function contentToText(content: unknown): string {
 /** 工具结果内嵌图片的载体文本（与官方 deepseek 适配器同名同义）。 */
 const TOOL_RESULT_IMAGE_TEXT = 'Attached image(s) from tool result:'
 
-function serializeMessages(
+export function serializeMessages(
   messages: readonly { role: string; content: unknown }[],
   imageUrls: ReadonlyMap<string, string> | undefined,
   provider: string,
@@ -430,7 +430,7 @@ function serializeMessages(
     }
   }
   flushToolImages()
-  return wire
+  return dropBlankWireMessages(wire)
 }
 
 /** 安全读取 Error.message。 */

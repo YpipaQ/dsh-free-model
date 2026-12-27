@@ -31,6 +31,7 @@ import {
   type MinimaxProduct,
 } from './minimax-product.js'
 import { minimaxHeaders, type MinimaxCredential } from './minimax.js'
+import { buildMinimaxSignedSigninRequest } from './minimax-signin.js'
 import { roundCredits, type CheckinStatus, type ClaimOutcome, type CreditBalance } from './credits.js'
 
 /** 单日状态（asar `SigninDayStatus`）。 */
@@ -279,14 +280,26 @@ async function requestEnvelope(
   credential: MinimaxCredential,
   init: { method: string; body?: string },
   fetcher: typeof fetch,
+  product: MinimaxProduct = MINIMAX,
 ): Promise<EnvelopeResult> {
   try {
+    // 签到两个端点必须发官方客户端签名形态（裸 Bearer 会 HTTP 200 +
+    // claim_result:1 但积分不落账）。构造失败必须 fail-closed，绝不退回裸请求。
+    const parsedPath = new URL(url).pathname
+    let signed: { url: string; headers: Headers } | undefined
+    if (parsedPath === MINIMAX_SIGNIN_STATUS_PATH || parsedPath === MINIMAX_SIGNIN_CLAIM_PATH) {
+      try {
+        signed = buildMinimaxSignedSigninRequest(product, credential, parsedPath, init.method, init.body)
+      } catch (error) {
+        return { ok: false, code: -1, message: error instanceof Error ? error.message : String(error) }
+      }
+    }
     // ⚠️ 必须传**真正的 `Headers` 实例**，不能 `{...headers}` 摊平成普通对象 ——
     // 后者会被 fetch 正常接受（看不出问题），但调用方拿到的 `.headers` 不再有
     // `.get()`，任何「断言某个头没被误设」的检查都会崩（写用例时实测到了）。
-    const headers = minimaxHeaders(credential)
+    const headers = signed !== undefined ? new Headers(signed.headers) : minimaxHeaders(credential)
     if (init.body !== undefined) headers.set('Content-Type', 'application/json')
-    const response = await fetcher(url, {
+    const response = await fetcher(signed?.url ?? url, {
       method: init.method,
       headers,
       ...init.body === undefined ? {} : { body: init.body },
@@ -349,7 +362,7 @@ export async function fetchMinimaxSigninStatus(
     MINIMAX_SIGNIN_STATUS_PATH,
     resolveMinimaxTimezoneId(),
   )
-  const result = await requestEnvelope(url, credential, { method: 'GET' }, fetcher)
+  const result = await requestEnvelope(url, credential, { method: 'GET' }, fetcher, product)
   if (!result.ok) return null
   const panel = parseMinimaxSigninPanel(unwrapEnvelopeData(result.payload))
   return panel === undefined ? null : minimaxPanelToCheckinStatus(panel)
@@ -373,7 +386,7 @@ export async function claimMinimaxDailyCheckin(
     MINIMAX_SIGNIN_CLAIM_PATH,
     resolveMinimaxTimezoneId(),
   )
-  const result = await requestEnvelope(url, credential, { method: 'POST', body: '{}' }, fetcher)
+  const result = await requestEnvelope(url, credential, { method: 'POST', body: '{}' }, fetcher, product)
   if (!result.ok) {
     return { kind: 'failed', code: result.code, message: result.message }
   }
@@ -488,9 +501,9 @@ export async function fetchMinimaxCreditBalance(
    * ⇒ 先按 100 取；**失败才退**回裸请求（拿到 20 条 = 旧行为，至少能用）。
    *   这样最坏情况退化成修复前的样子，不会更差。
    */
-  let result = await requestEnvelope(sizedUrl, credential, { method: 'GET' }, fetcher)
+  let result = await requestEnvelope(sizedUrl, credential, { method: 'GET' }, fetcher, product)
   if (!result.ok) {
-    result = await requestEnvelope(bareUrl, credential, { method: 'GET' }, fetcher)
+    result = await requestEnvelope(bareUrl, credential, { method: 'GET' }, fetcher, product)
   }
   if (!result.ok) return null
   // ⚠️ 余额响应是**平铺**的（`details` / `total_count` 与 `base_resp` 同级，

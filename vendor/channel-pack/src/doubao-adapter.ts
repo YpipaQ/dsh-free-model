@@ -586,6 +586,16 @@ export class DoubaoAdapter extends LlmAdapter {
     await this.catalog.refresh?.()
   }
 
+  /**
+   * 每日目录刷新入口（`index.ts` 的 `refreshCatalogsOnce` 按此方法名调用）。
+   *
+   * 豆包没有静态目录文件，远端模型列表是唯一来源；漏掉这个入口会让豆包在
+   * 「每日自动刷新」里被整家跳过，目录一直停在启动时的快照。
+   */
+  async refreshCatalog(): Promise<void> {
+    await this.refreshRemoteModels(true)
+  }
+
   listAllModels(): readonly { id: string; name: string }[] {
     return this.catalog.listAllModels()
   }

@@ -44,6 +44,9 @@ const MUST_HAVE = [
   'loomy-adapter.ts', 'minimax-adapter.ts', 'raccoon-adapter.ts', 'trae-adapter.ts',
   'zcode-adapter.ts', 'accio-adapter.ts',
 ]
+// ⚠️ 豆包单独核对：它没有 remoteComplete / remoteModels=undefined 标志，
+// 而是靠 refreshRemoteModels(true) 里的 catalogGate.reset() 清短路，故不进
+// 上面的「清标志」断言循环（见下方专门用例）。
 
 await step('① 10 家适配器都暴露 refreshCatalog()（漏一家那家仍要重启才更新）', async () => {
   for (const f of MUST_HAVE) {
@@ -51,6 +54,17 @@ await step('① 10 家适配器都暴露 refreshCatalog()（漏一家那家仍�
     assert.match(src, /async refreshCatalog\(\): Promise<void> \{/,
       `${f} 必须暴露 refreshCatalog（否则那家的模型上下架仍要重启 DSH）`)
   }
+})
+
+await step('①b 豆包适配器也暴露 refreshCatalog()，且走强制刷新的入口', async () => {
+  const src = read('vendor/channel-pack/src/doubao-adapter.ts')
+  assert.match(src, /async refreshCatalog\(\): Promise<void> \{/,
+    'doubao-adapter.ts 必须暴露 refreshCatalog（否则每日刷新整家跳过）')
+  const seg = src.slice(src.indexOf('async refreshCatalog()'), src.indexOf('async refreshCatalog()') + 400)
+  assert.match(seg, /refreshRemoteModels\(true\)/,
+    'refreshCatalog 必须调用 refreshRemoteModels(true)，否则 remoteModelsLoaded 短路会让刷新无效')
+  assert.match(src, /refresh: \(\) => this\.refreshRemoteModels\(true\)/,
+    'catalog 的 refresh 回调也必须保持强制刷新')
 })
 
 await step('② 刷新必须真的清短路标记（否则 ensure/load 直接 return，列表不变）', async () => {

@@ -11,8 +11,8 @@
 | 文件 | sha256 |
 | --- | --- |
 | `index.js` | `722fd6569f9d010d27c09d3b2a0ce9a72a24685c7a48544dfe786a1d0447f307` |
-| `client.js` | `55751049da7b8fe29f2bacd5d32e9555fefdc4b50d2e01acf3b2ad30811a623f` |
-| `vendor/channel-pack/pack.js` | `31f0da4747584fc96c4ddc0a772d7cb034593a5af92acb89f97ef4073a3f1a63` |
+| `client.js` | `29ed90a817e2bea303b63a867bbd9c1e7850d9d6de3c641a91b8263d3968980e` |
+| `vendor/channel-pack/pack.js` | `6ccd7368085fb1a21216186d814a4f5e99ddb40c4bb59a5b21d9bb5f3b99babd` |
 
 ⚠️ `pack.js` 的指纹随每次「刷新模型数据 / 移植上游修复」而变（它是构建产物）。
 上面的值对应**3.2.0（2026-11-16：目录刷新改为每日一次 + 账号变更即时）之后**的版本；

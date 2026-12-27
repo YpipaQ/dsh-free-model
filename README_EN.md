@@ -114,8 +114,8 @@ whose check-in has a cost (ZCode, Doubao) are excluded and are never attempted i
 | `packages/standalone/`, `worker/`, `feed/`, `catalog/` | All three satellite products `import` the deleted lane; keeping them means shipping code that can never run. |
 
 Sizes: `src/` went from **58 modules to 5** (`store/key/chan-relay/egress/trust`), the host `index.js`
-from **2343 to 684 lines**, the browser half `client.js` from **5992 to 2665 lines**, and the offline
-suites from 45 to **58**. Every `animation` and `@keyframes` rule is gone as well.
+from **2343 to 684 lines**, the browser half `client.js` from **5992 to 2667 lines**, and the offline
+suites from 45 to **59**. Every `animation` and `@keyframes` rule is gone as well.
 
 ## DSH version compatibility
 
@@ -204,7 +204,7 @@ the browser half talks to it over the shell's `connection` RPC (`usage.tokenLedg
 ## Tests
 
 ```bash
-npm test                            # 58 offline suites: no network, no quota
+npm test                            # 59 offline suites: no network, no quota
 node scripts/host-smoke-test.mjs     # the host HTTP surface only
 node scripts/client-lint.mjs         # the browser half only (dictionary keys, CSS reachability)
 ```

@@ -54,7 +54,7 @@ import {
   shouldRotateLobsteraiAccount,
   type LobsteraiErrorKind,
 } from './lobsterai-errors.js'
-import { normalizeHarnessMessages } from './message-shape.js'
+import { dropBlankWireMessages, normalizeHarnessMessages } from './message-shape.js'
 import { createBlankReasoningSuppressor, createReasoningLoopDetector, hasUsableToolName, isProseTruncatedByStopString, isReasoningLoopGuardEnabled, isTruncatedArguments, normalizeToolArguments, readWithIdleTimeout, reasoningLoopFailure, resolveEmptyResponseReason, resolveToolPairing, splitThinkTaggedContent, stripBareThinkCloseTagIfEnabled, stripCourseLeakFromHistoryContent, stripCourseLeakIfEnabled , collapseRepeatedToolName} from './sse.js'
 import {
   registerAdapterIdempotent,
@@ -462,7 +462,7 @@ function collectImages(content: readonly unknown[], refs: Map<string, unknown>):
  * undefined —— 那会让「图片存在但字节读取失败」的 `[image unavailable]`
  * 占位符也被跳过，图片静默消失。
  */
-function serializeMessages(
+export function serializeMessages(
   messages: readonly { role: string; content: unknown }[],
   imageUrls?: ReadonlyMap<string, string>,
 ): Array<Record<string, unknown>> {
@@ -575,7 +575,7 @@ function serializeMessages(
     }
   }
   flushToolImages()
-  return wire
+  return dropBlankWireMessages(wire)
 }
 
 /** 安全读取 Error.message。 */

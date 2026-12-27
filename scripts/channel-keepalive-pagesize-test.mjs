@@ -187,11 +187,15 @@ await step('⑩ A2：营销/领取路径必须用营销门槛（不是推理门�
     'buildZcodeHeaders 默认必须仍走推理门控（营销门槛只经显式 appVersion 传入）')
 })
 
-await step('⑧ A4：minimax 余额必须带 page_size=1000（否则只算前 20 个包）', async () => {
+await step('⑧ A4：minimax 余额必须带 page_size=100 并能回退裸请求（1000 被上游 400 拒）', async () => {
   const src = read('vendor/channel-pack/src/minimax-credits.ts')
-  const m = /const url = `\$\{product\.apiHost\}\$\{MINIMAX_CREDIT_DETAILS_PATH\}([^`]*)`/.exec(src)
-  assert.ok(m, '应能找到 minimax 余额 url 构造')
-  assert.equal(m[1], '?page_size=1000',
-    `余额 url 必须带 ?page_size=1000（默认只返回最近 20 个包 ⇒ 被挤出的包额度`
-    + `从界面消失，且误差随天数单调扩大）。实得 "${m[1]}"`)
+  assert.match(src, /const sizedUrl = `\$\{bareUrl\}\?page_size=100`/,
+    '余额 url 必须带 page_size=100（默认只返回最近 20 个包；1000 被上游 400 拒）')
+  assert.ok(!/page_size=1000/.test(src), '不得再出现 page_size=1000（会被上游 400 拒）')
+  const m = /const bareUrl = `\$\{product\.apiHost\}\$\{MINIMAX_CREDIT_DETAILS_PATH\}`/.exec(src)
+  assert.ok(m, '应保留不带参数的裸 URL 以便回退')
+  const sizedFirst = src.indexOf('requestEnvelope(sizedUrl')
+  const bareAfter = src.indexOf('requestEnvelope(bareUrl')
+  assert.ok(sizedFirst > 0 && bareAfter > sizedFirst, '必须先 sizedUrl 失败再回退 bareUrl')
 })
+if (failed > 0) { console.error(`\nchannel-keepalive-pagesize: ${failed} 项失败`); process.exit(1) }

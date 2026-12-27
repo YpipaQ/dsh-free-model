@@ -13,7 +13,7 @@ import { RemoteCatalogGate } from './remote-catalog-gate.js'
 import { settingsNamespaceFor } from './settings-compat.js'
 import { nextUtc8DayStartMs } from './model-queue.js'
 import { isCodeArtsBenefitModel } from './models.js'
-import { normalizeHarnessMessages } from './message-shape.js'
+import { dropBlankWireMessages, normalizeHarnessMessages } from './message-shape.js'
 import { signRequestHuawei } from './sign.js'
 import { createBlankReasoningSuppressor, createReasoningLoopDetector, hasUsableToolName, isReasoningLoopGuardEnabled, isTruncatedArguments, normalizeToolArguments, readWithIdleTimeout, reasoningLoopFailure, resolveEmptyResponseReason, resolveToolPairing, stripCourseLeakFromHistoryContent, stripCourseLeakIfEnabled , collapseRepeatedToolName} from './sse.js'
 import type { CodeArtsCredential } from './types.js'
@@ -284,7 +284,7 @@ export function serializeMessages(messages: readonly { role: string; content: un
       })
     }
   }
-  return wire
+  return dropBlankWireMessages(wire)
 }
 
 /**

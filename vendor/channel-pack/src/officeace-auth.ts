@@ -475,7 +475,11 @@ async function fetchModelInfo(credential: OfficeAceCredential): Promise<void> {
   const modelInfo = j.subscription?.model_info
   const auth = modelInfo?.model_auth_info
   if (typeof auth?.model_app_key !== 'string' || typeof auth?.model_app_secret !== 'string') {
-    throw new Error('华为云未返回 MaaS 凭据（账号可能未订阅 ModelArts MaaS）')
+    // 半截凭据同样视为未开通；文案给出可操作出路（在 OfficeAce 客户端或华为云控制台开通）。
+    throw new Error(
+      '华为云未返回 MaaS 凭据：该账号未开通 OfficeAce 套餐。'
+      + '请在 OfficeAce 客户端中用此账号点「开通」并同意授权，或到华为云控制台开通 ModelArts MaaS 后重新登录',
+    )
   }
   credential.modelAppKey = auth.model_app_key
   credential.modelAppSecret = auth.model_app_secret
@@ -626,7 +630,9 @@ export async function persistLogin(
 ): Promise<{ accountId?: string }> {
   await options.credentials.set(credentialRef(options.refName), JSON.stringify(credential))
   // 兼容：老调用点（probe / 面板状态探测）仍读默认文件，顺手写一份。
-  try { writeStoredCredential(credential) } catch { /* 兼容路径失败不影响主流程 */ }
+  // ⚠️ 必须带上 refName：多账号下不带 ref 会把每个新登录都写进全局 session.json，
+  // 后登录的账号覆盖先登录的，兼容路径因此串号。
+  try { writeStoredCredential(credential, options.refName) } catch { /* 兼容路径失败不影响主流程 */ }
   return credential.accountId === undefined ? {} : { accountId: credential.accountId }
 }
 
@@ -1093,6 +1099,14 @@ export interface OfficeAceSubscriptionSummary {
   planName?: string
   totalCredits: number
   usedCredits: number
+  /**
+   * 云侧 `/v1/subscription` 可达且凭据有效，但返回里没有任何套餐/活动桶。
+   *
+   * 与「查询失败」区分：旧实现把 `creditGroups.length === 0` 直接当
+   * `undefined`，RPC 于是报「订阅接口不可达或凭据已失效」——用户会去反复
+   * 重新登录，而真正要做的是在 OfficeAce 客户端或华为云控制台开通套餐。
+   */
+  unsubscribed?: boolean
   creditGroups: Array<{
     key: string
     name: string
@@ -1402,7 +1416,17 @@ async function fetchCloudSubscriptionFor(
     credential,
   )
   if (body.length === 0) return undefined
-  const j = JSON.parse(body) as {
+  return normalizeOfficeAceSubscription(JSON.parse(body))
+}
+
+/**
+ * 归一云侧 `/v1/subscription` 响应（纯函数，便于离线单测）。
+ *
+ * `skus` / `bonus_skus` 都没有可用桶时返回 `unsubscribed: true` 摘要——
+ * 与「接口不可达 / 凭据失效」（调用方得到 undefined）区分开。
+ */
+export function normalizeOfficeAceSubscription(payload: unknown): OfficeAceSubscriptionSummary {
+  const j = (typeof payload === 'object' && payload !== null ? payload : {}) as {
     skus?: { sku_name?: unknown; sku_code?: unknown; quotas?: { sku_attr_code?: unknown; sku_value?: unknown; current_value?: unknown; expired_time?: unknown }[] }[]
     bonus_skus?: { activity_id?: unknown; activity_name?: unknown; points?: unknown; current_value?: unknown; expired_time?: unknown }[]
   }
@@ -1442,7 +1466,10 @@ async function fetchCloudSubscriptionFor(
       expired: typeof bonus.expired_time === 'string' && new Date(bonus.expired_time).getTime() <= now2,
     })
   }
-  if (creditGroups.length === 0) return undefined
+  if (creditGroups.length === 0) {
+    // 响应对了（HTTP 成功、签名通过）但没有任何积分桶 ⇒ 未开通套餐，不是查询失败。
+    return { totalCredits: 0, usedCredits: 0, unsubscribed: true, creditGroups: [] }
+  }
   const totalCredits = creditGroups
     .filter((g) => !g.expired)
     .reduce((sum, g) => sum + g.remaining, 0)

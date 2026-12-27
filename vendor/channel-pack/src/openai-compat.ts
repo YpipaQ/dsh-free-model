@@ -59,7 +59,7 @@ import {
   toolArgsInvalidIsSoleOutput,
   collapseRepeatedToolName,
 } from './sse.js'
-import { normalizeHarnessMessages } from './message-shape.js'
+import { dropBlankWireMessages, normalizeHarnessMessages } from './message-shape.js'
 import { isBillingBusinessCode, looksLikeBillingError, parseQueueError, queueDelayMs } from './model-queue.js'
 
 /** 将消息内容载荷展平为纯文本字符串。 */
@@ -268,7 +268,7 @@ export function serializeMessages(
     }
   }
   flushToolImages()
-  return wire
+  return dropBlankWireMessages(wire)
 }
 
 /** 安全读取 Error.message。 */

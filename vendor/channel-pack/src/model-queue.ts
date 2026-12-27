@@ -72,9 +72,21 @@ export const QUEUE_BUSINESS_CODE = '10605'
  */
 export const BILLING_BUSINESS_CODE = '110'
 
+/**
+ * **额度类**业务码集合（与排队码 `10605` 分属两类，语义不同）。
+ *
+ * - `110`：既有计费额度用尽；
+ * - `112`：服务端返回 `pricingUrl` 的额度类错误（旧实现只认 `110`，112 被
+ *   当成普通 SERVER 错误重试 5 次也不换账号）。
+ *
+ * ⚠️ `BILLING_BUSINESS_CODE` 只有单码值，保留导出仅向后兼容；判据一律用
+ * {@link isBillingBusinessCode}。
+ */
+export const BILLING_BUSINESS_CODES = ['110', '112'] as const
+
 /** 业务码是否命中**额度用尽**（兼容字符串与数字两种编码）。 */
 export function isBillingBusinessCode(code: unknown): boolean {
-  return code === BILLING_BUSINESS_CODE || code === Number(BILLING_BUSINESS_CODE)
+  return BILLING_BUSINESS_CODES.some((c) => code === c || code === Number(c))
 }
 
 /**
@@ -126,7 +138,9 @@ export function nextUtc8DayStartMs(nowMs: number = Date.now()): number {
  * 里恰好讨论「余额」）。故只认明确的英文错误短语。
  */
 export function looksLikeBillingError(text: string): boolean {
-  return /billing\s+daily\s+count\s+exceeded|daily\s+count\s+exceeded|billing_error/i.test(text)
+  // ⚠️ 112 的 payload 没有任何 billing 字样，只有结构字段 `"pricingUrl": "…"`；
+  // 把它纳入窄判据，避免服务端再换码值时只认码值又漏判。
+  return /billing\s+daily\s+count\s+exceeded|daily\s+count\s+exceeded|billing_error|"pricingUrl"\s*:/i.test(text)
 }
 
 /**
