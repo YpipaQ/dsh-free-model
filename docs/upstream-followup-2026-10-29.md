@@ -205,7 +205,7 @@ the runtime context names. When the user refers to "this page", "this GUI", or
 
 1. **import 插错多行 import 块中间**（本轮第 3 次：openai-compat、buddy-auth、
    以及本次的自动插桩）⇒ 构建报 `Expected "as" but found "{"`。
-   且 `buddy-auth.ts` **本来就已导入**那个类，我的补充 import 纯属多余。
+   且 `buddy-auth.ts` **本来就已导入**那个类，补充 import 纯属多余。
    ⇒ 自动插 import 脚本必须**先检查是否已存在**，并按「块级」插入而非「行级」。
 2. **「本来已经正确」也要如实登记**：B3 第 5 项我一开始写成「移植上游修复」，
    核对后发现本插件这段逻辑本来就是对的（`known` 已是全量目录）。

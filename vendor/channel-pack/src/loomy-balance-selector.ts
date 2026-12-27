@@ -31,7 +31,7 @@ import {
   type LoomyTierOptions,
 } from './loomy-balance-rank.js'
 
-/** 余额缓存 TTL（毫秒）。用户指定 60 秒。 */
+/** 余额缓存 TTL（毫秒）。约定 60 秒。 */
 export const LOOMY_BALANCE_CACHE_TTL_MS = 60_000
 
 /**

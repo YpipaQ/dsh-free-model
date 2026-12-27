@@ -34906,7 +34906,7 @@ var AccountPool = class {
    * 载入锁定表：独立文档是权威；它**不存在**时才从 state.json 的镜像字段迁移。
    *
    * ⚠️ 迁移判据必须是「文档不存在」而不是「表里没有某键」：表里的缺键语义是
-   * 「用户明确解锁了」，此时若还回看镜像字段那个陈旧的 `true`，就会出现
+   * 「已显式解锁」，此时若还回看镜像字段那个陈旧的 `true`，就会出现
    * **解不掉的开关** —— 比丢状态更难排查。
    *
    * ⚠️ 迁移出的内容立即固化到独立文档：否则每次冷启动都要重新读镜像，
@@ -35586,7 +35586,7 @@ var AccountPool = class {
   /**
    * 按账号 id 解析凭据（**不检查 enabled**）。
    *
-   * 限流重测必须能对已停用账号发请求（用户明确要求"停用的账号也能发送"），
+   * 限流重测必须能对已停用账号发请求（停用账号也要能手动发送），
    * 因此这里刻意与 {@link getAvailableAccount} 的过滤条件区分开：自动选择
    * 只认启用账号，而按 id 的显式探测认全部账号。
    * @returns 凭据对象；账号不存在或凭据不可用时返回 undefined。
@@ -59805,7 +59805,7 @@ var ZcodeAuth = class extends Service9 {
    *
    * ⚠ **可以再次启动**：`dispose()` 会把 `ready` 置 false、`profileDir` 置空，
    * 下一次走 `captchaBrowser ??= new …` 重新冷启动（约 3.7 秒）。
-   * 这是**刻意的取舍**（用户明确选择「用完即关」）：宁可多付一次启动，
+   * 这是**刻意的取舍**（选择「用完即关」）：宁可多付一次启动，
    * 也不要留一个会闪烁的常驻窗口。
    *
    * ⚠ **幂等**：浏览器本来就不存在时是空操作（不抛错、不新建）。
@@ -69029,7 +69029,7 @@ function registerChannelPackEndpoints(ctx, pool, codearts, buddy, workbuddy, lob
           value: { accounts: [account], clearedCount: account.cleared.length }
         };
       }
-      // 重测该 provider 下的全部账号。**包含已停用账号**——用户明确要求
+      // 重测该 provider 下的全部账号。**包含已停用账号**——约定
       // 停用账号也能重测（停用只影响自动选择，不影响手动排查）。
       case "account.retestAll": {
         const req = payload;

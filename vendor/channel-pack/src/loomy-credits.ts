@@ -170,7 +170,7 @@ function makePackage(name: string, remaining: number): CreditPackage {
  * 查询积分余额（映射成既有的 `CreditBalance` 形状，供 Channel Pack 账号卡片渲染）。
  *
  * ⚠️ **两个池各作一个 package**，让用户看出「永久」与「每日」是分开计算的
- * （用户明确要求的展示方式）。`total` 用 `availableBalance`（两者之和）。
+ * （约定的展示方式）。`total` 用 `availableBalance`（两者之和）。
  *
  * @returns 查不到时返回 `null`（卡片显示原因，**不是** 0）。
  */

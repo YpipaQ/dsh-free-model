@@ -2804,7 +2804,7 @@ function registerChannelPackEndpoints(
         }
       }
 
-      // 重测该 provider 下的全部账号。**包含已停用账号**——用户明确要求
+      // 重测该 provider 下的全部账号。**包含已停用账号**——约定
       // 停用账号也能重测（停用只影响自动选择，不影响手动排查）。
       case 'account.retestAll': {
         const req = payload as RpcRetestAllRequest

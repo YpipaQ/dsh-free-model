@@ -494,7 +494,7 @@ export function formatResetIn(resetAtMs: number, nowMs: number = Date.now()): st
 }
 
 /**
- * 额度用尽时给用户看的完整说明（**含解禁时间**，这是用户明确要求的）。
+ * 额度用尽时给用户看的完整说明（**含解禁时间**）。
  *
  * ## 为什么按「UTC+8 次日 00:00」推算
  *

@@ -249,7 +249,7 @@ let backendToken: object | undefined
 /**
  * 注入日聚合后端，返回**该次挂载专属的 disposer**。
  *
- * ⚠️ 返回的 disposer 只在「当前挂载的仍是我自己」时才清空 —— 这样 fiber 重启
+ * ⚠️ 返回的 disposer 只在「当前挂载的仍是本实例」时才清空 —— 这样 fiber 重启
  * 交错时，旧实例的 dispose 不会摘掉新实例的挂载（见 {@link backend} 的说明）。
  *
  * ⚠️ **幂等性由令牌判据单独提供，不再另设 `disposed` 标志**（审计发现）：

@@ -1029,7 +1029,7 @@ export function splitThinkTaggedContent(raw: string): ThinkTaggedSplit | undefin
   for (let m = re.exec(raw); m !== null; m = re.exec(raw)) last = m
   if (last === undefined) return undefined
   // ⚠️ **引用判据（不可省）**：标签可能只是被模型**讨论/复述**，而非泄漏分界。
-  // 实测 46 处标签里 39 处是引用（含排查本缺陷时我自己复述该字面量的正文）。
+  // 实测 46 处标签里 39 处是引用（含排查本缺陷时复述该字面量的正文）。
   // 若只看「有没有标签」，会把这类正文的前半段误当思考移走。
   if (isQuotedThinkTag(raw, last.index)) return undefined
   const boundary = last.index
@@ -1058,7 +1058,7 @@ export function splitThinkTaggedContent(raw: string): ThinkTaggedSplit | undefin
  * | 代码围栏内 | 2 |
  * | **裸露（真分界）** | **7** |
  *
- * ⚠️ 其中包含**排查本缺陷时我自己输出的分析正文**（复述该字面量）——
+ * ⚠️ 其中包含**排查本缺陷时输出的分析正文**（复述该字面量）——
  * 这正是「只看有没有标签会误伤」的直接证据。
  *
  * ## 四种语境都认
@@ -1271,7 +1271,7 @@ export function stripCourseLeakIfEnabled(text: string): string {
  *
  * ⚠️ **判据只对模型自己的输出成立**（泄漏 token 由模型产生）。
  * 用户消息是**人的输入** —— 里面出现的「课」/「course」可能是用户真的在
- * 讨论这个词（本次排查期间我自己的分析文字就大量含 `课查。`）。
+ * 讨论这个词（排查期间的分析文字就大量含 `课查。`）。
  * 清洗用户输入会**篡改用户的话**，绝不可为。
  *
  * 故：

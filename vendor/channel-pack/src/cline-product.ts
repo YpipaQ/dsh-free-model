@@ -247,7 +247,7 @@ export const CLINE_REASONING_EFFORTS: readonly { id: string; name: string }[] = 
  * 而 `dsh-client-ui-model-selection` 在用户未手动选择时会自动采用
  * `model.reasoning.defaultEffort`（`state.current?.reasoningEffort ?? defaultEffort`）。
  * 即声明后 Cline 从「默认不思考」变成「默认 High 思考」，与 IDE 一致，
- * 代价是思考 token 计入 `completion_tokens`。这是**用户明确要求**的变更。
+ * 代价是思考 token 计入 `completion_tokens`。这是约定的变更。
  */
 export const CLINE_DEFAULT_REASONING_EFFORT = 'high'
 

@@ -1831,7 +1831,7 @@ export class BuddyAdapter extends LlmAdapter {
         throw new LlmError(`${this.product.id}: credential expired and refresh failed`, 'AUTH', { status: authStatus })
       }
       if (response.status === 401 || response.status === 403) {
-        // ⚠️ **必须带上响应体**（真实缺陷，我自己引入的回归，2026-09-27）：
+        // ⚠️ **必须带上响应体**（真实缺陷，2026-09-27）：
         // 换号耗尽后若只报「所有账号均认证失败」，就把服务端真正说的原因丢掉了 ——
         // 而 403 在腾讯侧**并不等于认证失败**（额度耗尽 / 模型无权限 / 安全策略
         // 都可能回 403）。实测（2026-09-27 10:26）workbuddy 连续三轮报
