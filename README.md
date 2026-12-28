@@ -115,19 +115,21 @@ dsh plugin --profile web add dsh-our-free-model         # 回滚到上游 2.1.0
 时，`peerDependencies` 里的 dsh 范围不参与判定），预发布版本也参与匹配：
 
 ```json
-"dsh": "^0.1.2-rc.1 || ^0.2.0-rc.1 || ^0.3.0-alpha.1"
+"dsh": ">=0.1.2-rc.1 <0.5.0-0"
 ```
 
-范围保留 3.4.2 已声明的 0.1/0.2 两代，并加入 **0.3 代**。已验证的宿主为 **0.2.2-rc.5** 与
-**0.3.0-alpha.1**。3.4.2 在 0.3.0-alpha.1 上会被以 `incompatible-version` 拒绝，原因就是旧的
-dsh peer 范围止于 0.2.x —— `scripts/version-test.mjs` 会在 DSH 会话里核对运行中的宿主版本。
+范围覆盖 0.1（自 `0.1.2-rc.1` 起）、0.2、0.3、0.4 四代，并用 `<0.5.0-0` 作为上界，
+避免尚未验证的 0.5 被提前放行。已验证的宿主为 **0.2.2-rc.5**、**0.3.0-alpha.1** 与
+**0.4.0-rc.1**（0.4.0-rc.1 已实测启动并挂载设置 API）。3.4.2 在 0.3.0-alpha.1 上会被以
+`incompatible-version` 拒绝，原因就是旧的 dsh peer 范围止于 0.2.x ——
+`scripts/version-test.mjs` 会在 DSH 会话里核对运行中的宿主版本。
 
 信任栅栏（trust fence）的两级解析：
 
 | 宿主 | `connection.admit` 读什么 | 本插件的解析方式 |
 |---|---|---|
-| 0.2.2 系（含 `latest`） | `this.owner.get("webServer")` | 嵌套 fiber 未就绪 ⇒ 回退到 `ctx.get('connection')` 快照 |
-| **≥ 0.2.3（含 0.3.0-alpha.1）** | **`this.authentication.authenticate(request)`** | 嵌套 `ctx.inject(['connection', 'connection.authentication'], …)` 已声明该 key，读取得以通过 Cordis 的严格校验 |
+| 0.2.2 系 | `this.owner.get("webServer")` | 嵌套 fiber 未就绪 ⇒ 回退到 `ctx.get('connection')` 快照 |
+| **≥ 0.2.3（含 0.3.0-alpha.1 / 0.4.0-rc.1）** | **`this.authentication.authenticate(request)`** | 嵌套 `ctx.inject(['connection', 'connection.authentication'], …)` 已声明该 key，读取得以通过 Cordis 的严格校验 |
 
 ⚠️ 0.2.3 起 Cordis 启用了**严格 `inject` 属性校验**：在从未声明某 service key 的 fiber 上读取它
 会抛 `cannot get property "…" without inject`。本插件的信任栅栏把该异常兜底成 `503 admission

@@ -124,20 +124,22 @@ before importing the plugin (when it is present, the dsh ranges in `peerDependen
 and prereleases participate in the match:
 
 ```json
-"dsh": "^0.1.2-rc.1 || ^0.2.0-rc.1 || ^0.3.0-alpha.1"
+"dsh": ">=0.1.2-rc.1 <0.5.0-0"
 ```
 
-The range keeps the 0.1 and 0.2 generations that 3.4.2 declared and adds **0.3**. This repository has
-verified hosts are **0.2.2-rc.5** and **0.3.0-alpha.1**. 3.4.2 is refused by 0.3.0-alpha.1 with
-`incompatible-version` because its old dsh peer ranges stopped at 0.2.x; `scripts/version-test.mjs`
-matches the running host against the declaration inside a DSH shell.
+The range covers the 0.1 (from `0.1.2-rc.1`), 0.2, 0.3 and 0.4 generations, bounded above by
+`<0.5.0-0` so the unverified 0.5 line is not admitted early. This repository has verified hosts
+**0.2.2-rc.5**, **0.3.0-alpha.1** and **0.4.0-rc.1** (0.4.0-rc.1 was tested to start and mount the
+settings API). 3.4.2 is refused by 0.3.0-alpha.1 with `incompatible-version` because its old dsh
+peer ranges stopped at 0.2.x; `scripts/version-test.mjs` matches the running host against the
+declaration inside a DSH shell.
 
 The trust fence resolves its admission service in two tiers:
 
 | Host | What `connection.admit` reads | How this plugin resolves it |
 |---|---|---|
-| 0.2.2 line (including `latest`) | `this.owner.get("webServer")` | The nested fiber is not ready ⇒ falls back to the `ctx.get('connection')` snapshot |
-| **≥ 0.2.3 (including 0.3.0-alpha.1)** | **`this.authentication.authenticate(request)`** | The nested `ctx.inject(['connection', 'connection.authentication'], …)` declares that key, so the read passes Cordis' strict validation |
+| 0.2.2 line | `this.owner.get("webServer")` | The nested fiber is not ready ⇒ falls back to the `ctx.get('connection')` snapshot |
+| **≥ 0.2.3 (including 0.3.0-alpha.1 / 0.4.0-rc.1)** | **`this.authentication.authenticate(request)`** | The nested `ctx.inject(['connection', 'connection.authentication'], …)` declares that key, so the read passes Cordis' strict validation |
 
 ⚠️ From 0.2.3 on, Cordis enforces **strict `inject` property validation**: reading a service key from
 a fiber that never declared it throws `cannot get property "…" without inject`. The trust fence turns

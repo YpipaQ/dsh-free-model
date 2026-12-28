@@ -6,7 +6,9 @@
  * (peerDependencies are then ignored), and prereleases participate in the
  * range. 3.4.2 was refused by 0.3.0-alpha.1 (incompatible-version) because its
  * peer ranges stopped at 0.2.x; this suite is the cheapest place to catch that
- * regression before the plugin is installed.
+ * regression before the plugin is installed. The range is intentionally broad
+ * across the tested 0.1-0.4 generations and bounded below 0.5 until that line
+ * is verified.
  *
  * The running host is read from DSH_INSTALL_DIR, which every shell of a
  * profile-launched DSH exports; outside DSH the shape checks still run.
@@ -60,8 +62,8 @@ if (semver === null) {
       assert.equal(accepts(hostVersion, peerRange), true, `${name} ${JSON.stringify(peerRange)} rejects ${hostVersion}`)
     }
   })
-  check('the tested 0.2 and 0.3 generations are accepted', () => {
-    for (const version of ['0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-alpha.1']) {
+  check('the tested 0.2, 0.3 and 0.4 generations are accepted', () => {
+    for (const version of ['0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-alpha.1', '0.4.0-rc.1', '0.4.0']) {
       assert.equal(accepts(version), true, `${version} is refused`)
     }
   })
@@ -70,8 +72,8 @@ if (semver === null) {
       assert.equal(accepts(version), true, `${version} is refused`)
     }
   })
-  check('the next line (0.4) and older unsupported lines stay refused', () => {
-    for (const version of ['0.4.0-0', '0.1.1', '0.0.9']) {
+  check('the unverified 0.5 line and older unsupported lines stay refused', () => {
+    for (const version of ['0.5.0-0', '0.5.0-rc.1', '0.1.1', '0.0.9']) {
       assert.equal(accepts(version), false, `${version} is accepted`)
     }
   })
