@@ -14,11 +14,20 @@ var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require
   if (typeof require !== "undefined") return require.apply(this, arguments);
   throw Error('Dynamic require of "' + x + '" is not supported');
 });
-var __esm = (fn, res) => function __init() {
-  return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+var __esm = (fn, res, err) => function __init() {
+  if (err) throw err[0];
+  try {
+    return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+  } catch (e) {
+    throw err = [e], e;
+  }
 };
 var __commonJS = (cb, mod) => function __require2() {
-  return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+  try {
+    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+  } catch (e) {
+    throw mod = 0, e;
+  }
 };
 var __export = (target, all) => {
   for (var name2 in all)
@@ -1415,83 +1424,83 @@ var require_symbols = __commonJS({
   "../../../../usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/undici/lib/core/symbols.js"(exports, module) {
     "use strict";
     module.exports = {
-      kClose: Symbol("close"),
-      kDestroy: Symbol("destroy"),
-      kDispatch: Symbol("dispatch"),
-      kUrl: Symbol("url"),
-      kRequestOrigin: Symbol("request origin"),
-      kRedirectCacheControl: Symbol("redirect cache control"),
-      kOriginless: Symbol("originless"),
-      kWriting: Symbol("writing"),
-      kResuming: Symbol("resuming"),
-      kQueue: Symbol("queue"),
-      kConnect: Symbol("connect"),
-      kConnecting: Symbol("connecting"),
-      kKeepAliveDefaultTimeout: Symbol("default keep alive timeout"),
-      kKeepAliveMaxTimeout: Symbol("max keep alive timeout"),
-      kKeepAliveTimeoutThreshold: Symbol("keep alive timeout threshold"),
-      kKeepAliveTimeoutValue: Symbol("keep alive timeout"),
-      kKeepAlive: Symbol("keep alive"),
-      kHeadersTimeout: Symbol("headers timeout"),
-      kBodyTimeout: Symbol("body timeout"),
-      kServerName: Symbol("server name"),
-      kLocalAddress: Symbol("local address"),
-      kHost: Symbol("host"),
-      kNoRef: Symbol("no ref"),
-      kBodyUsed: Symbol("used"),
-      kBody: Symbol("abstracted request body"),
-      kRunning: Symbol("running"),
-      kBlocking: Symbol("blocking"),
-      kPending: Symbol("pending"),
-      kSize: Symbol("size"),
-      kBusy: Symbol("busy"),
-      kQueued: Symbol("queued"),
-      kFree: Symbol("free"),
-      kConnected: Symbol("connected"),
-      kClosed: Symbol("closed"),
-      kNeedDrain: Symbol("need drain"),
-      kReset: Symbol("reset"),
-      kDestroyed: Symbol.for("nodejs.stream.destroyed"),
-      kResume: Symbol("resume"),
-      kOnError: Symbol("on error"),
-      kMaxHeadersSize: Symbol("max headers size"),
-      kRunningIdx: Symbol("running index"),
-      kPendingIdx: Symbol("pending index"),
-      kError: Symbol("error"),
-      kClients: Symbol("clients"),
-      kClient: Symbol("client"),
-      kParser: Symbol("parser"),
-      kOnDestroyed: Symbol("destroy callbacks"),
-      kPipelining: Symbol("pipelining"),
-      kSocket: Symbol("socket"),
-      kHostHeader: Symbol("host header"),
-      kConnector: Symbol("connector"),
-      kStrictContentLength: Symbol("strict content length"),
-      kMaxRedirections: Symbol("maxRedirections"),
-      kMaxRequests: Symbol("maxRequestsPerClient"),
-      kProxy: Symbol("proxy agent options"),
-      kCounter: Symbol("socket request counter"),
-      kMaxResponseSize: Symbol("max response size"),
-      kHTTP2Session: Symbol("http2Session"),
-      kHTTP2Options: Symbol("http2 options"),
-      kHTTP2SessionState: Symbol("http2Session state"),
-      kRetryHandlerDefaultRetry: Symbol("retry agent default retry"),
-      kConstruct: Symbol("constructable"),
-      kListeners: Symbol("listeners"),
-      kHTTPContext: Symbol("http context"),
-      kMaxConcurrentStreams: Symbol("max concurrent streams"),
-      kHostAuthority: Symbol("host authority"),
-      kHTTP2InitialWindowSize: Symbol("http2 initial window size"),
-      kHTTP2ConnectionWindowSize: Symbol("http2 connection window size"),
-      kEnableConnectProtocol: Symbol("http2session connect protocol"),
-      kRemoteSettings: Symbol("http2session remote settings"),
-      kHTTP2Stream: Symbol("http2session client stream"),
-      kPingInterval: Symbol("ping interval"),
-      kUseMilo: Symbol("use milo"),
-      kNoProxyAgent: Symbol("no proxy agent"),
-      kHttpProxyAgent: Symbol("http proxy agent"),
-      kHttpsProxyAgent: Symbol("https proxy agent"),
-      kSocks5ProxyAgent: Symbol("socks5 proxy agent")
+      kClose: /* @__PURE__ */ Symbol("close"),
+      kDestroy: /* @__PURE__ */ Symbol("destroy"),
+      kDispatch: /* @__PURE__ */ Symbol("dispatch"),
+      kUrl: /* @__PURE__ */ Symbol("url"),
+      kRequestOrigin: /* @__PURE__ */ Symbol("request origin"),
+      kRedirectCacheControl: /* @__PURE__ */ Symbol("redirect cache control"),
+      kOriginless: /* @__PURE__ */ Symbol("originless"),
+      kWriting: /* @__PURE__ */ Symbol("writing"),
+      kResuming: /* @__PURE__ */ Symbol("resuming"),
+      kQueue: /* @__PURE__ */ Symbol("queue"),
+      kConnect: /* @__PURE__ */ Symbol("connect"),
+      kConnecting: /* @__PURE__ */ Symbol("connecting"),
+      kKeepAliveDefaultTimeout: /* @__PURE__ */ Symbol("default keep alive timeout"),
+      kKeepAliveMaxTimeout: /* @__PURE__ */ Symbol("max keep alive timeout"),
+      kKeepAliveTimeoutThreshold: /* @__PURE__ */ Symbol("keep alive timeout threshold"),
+      kKeepAliveTimeoutValue: /* @__PURE__ */ Symbol("keep alive timeout"),
+      kKeepAlive: /* @__PURE__ */ Symbol("keep alive"),
+      kHeadersTimeout: /* @__PURE__ */ Symbol("headers timeout"),
+      kBodyTimeout: /* @__PURE__ */ Symbol("body timeout"),
+      kServerName: /* @__PURE__ */ Symbol("server name"),
+      kLocalAddress: /* @__PURE__ */ Symbol("local address"),
+      kHost: /* @__PURE__ */ Symbol("host"),
+      kNoRef: /* @__PURE__ */ Symbol("no ref"),
+      kBodyUsed: /* @__PURE__ */ Symbol("used"),
+      kBody: /* @__PURE__ */ Symbol("abstracted request body"),
+      kRunning: /* @__PURE__ */ Symbol("running"),
+      kBlocking: /* @__PURE__ */ Symbol("blocking"),
+      kPending: /* @__PURE__ */ Symbol("pending"),
+      kSize: /* @__PURE__ */ Symbol("size"),
+      kBusy: /* @__PURE__ */ Symbol("busy"),
+      kQueued: /* @__PURE__ */ Symbol("queued"),
+      kFree: /* @__PURE__ */ Symbol("free"),
+      kConnected: /* @__PURE__ */ Symbol("connected"),
+      kClosed: /* @__PURE__ */ Symbol("closed"),
+      kNeedDrain: /* @__PURE__ */ Symbol("need drain"),
+      kReset: /* @__PURE__ */ Symbol("reset"),
+      kDestroyed: /* @__PURE__ */ Symbol.for("nodejs.stream.destroyed"),
+      kResume: /* @__PURE__ */ Symbol("resume"),
+      kOnError: /* @__PURE__ */ Symbol("on error"),
+      kMaxHeadersSize: /* @__PURE__ */ Symbol("max headers size"),
+      kRunningIdx: /* @__PURE__ */ Symbol("running index"),
+      kPendingIdx: /* @__PURE__ */ Symbol("pending index"),
+      kError: /* @__PURE__ */ Symbol("error"),
+      kClients: /* @__PURE__ */ Symbol("clients"),
+      kClient: /* @__PURE__ */ Symbol("client"),
+      kParser: /* @__PURE__ */ Symbol("parser"),
+      kOnDestroyed: /* @__PURE__ */ Symbol("destroy callbacks"),
+      kPipelining: /* @__PURE__ */ Symbol("pipelining"),
+      kSocket: /* @__PURE__ */ Symbol("socket"),
+      kHostHeader: /* @__PURE__ */ Symbol("host header"),
+      kConnector: /* @__PURE__ */ Symbol("connector"),
+      kStrictContentLength: /* @__PURE__ */ Symbol("strict content length"),
+      kMaxRedirections: /* @__PURE__ */ Symbol("maxRedirections"),
+      kMaxRequests: /* @__PURE__ */ Symbol("maxRequestsPerClient"),
+      kProxy: /* @__PURE__ */ Symbol("proxy agent options"),
+      kCounter: /* @__PURE__ */ Symbol("socket request counter"),
+      kMaxResponseSize: /* @__PURE__ */ Symbol("max response size"),
+      kHTTP2Session: /* @__PURE__ */ Symbol("http2Session"),
+      kHTTP2Options: /* @__PURE__ */ Symbol("http2 options"),
+      kHTTP2SessionState: /* @__PURE__ */ Symbol("http2Session state"),
+      kRetryHandlerDefaultRetry: /* @__PURE__ */ Symbol("retry agent default retry"),
+      kConstruct: /* @__PURE__ */ Symbol("constructable"),
+      kListeners: /* @__PURE__ */ Symbol("listeners"),
+      kHTTPContext: /* @__PURE__ */ Symbol("http context"),
+      kMaxConcurrentStreams: /* @__PURE__ */ Symbol("max concurrent streams"),
+      kHostAuthority: /* @__PURE__ */ Symbol("host authority"),
+      kHTTP2InitialWindowSize: /* @__PURE__ */ Symbol("http2 initial window size"),
+      kHTTP2ConnectionWindowSize: /* @__PURE__ */ Symbol("http2 connection window size"),
+      kEnableConnectProtocol: /* @__PURE__ */ Symbol("http2session connect protocol"),
+      kRemoteSettings: /* @__PURE__ */ Symbol("http2session remote settings"),
+      kHTTP2Stream: /* @__PURE__ */ Symbol("http2session client stream"),
+      kPingInterval: /* @__PURE__ */ Symbol("ping interval"),
+      kUseMilo: /* @__PURE__ */ Symbol("use milo"),
+      kNoProxyAgent: /* @__PURE__ */ Symbol("no proxy agent"),
+      kHttpProxyAgent: /* @__PURE__ */ Symbol("http proxy agent"),
+      kHttpsProxyAgent: /* @__PURE__ */ Symbol("https proxy agent"),
+      kSocks5ProxyAgent: /* @__PURE__ */ Symbol("socks5 proxy agent")
     };
   }
 });
@@ -1504,7 +1513,7 @@ var require_timers = __commonJS({
     var RESOLUTION_MS = 1e3;
     var TICK_MS = (RESOLUTION_MS >> 1) - 1;
     var fastNowTimeout;
-    var kFastTimer = Symbol("kFastTimer");
+    var kFastTimer = /* @__PURE__ */ Symbol("kFastTimer");
     var fastTimers = [];
     var NOT_IN_LIST = -2;
     var TO_BE_CLEARED = -1;
@@ -1729,7 +1738,7 @@ var require_timers = __commonJS({
 var require_errors = __commonJS({
   "../../../../usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/undici/lib/core/errors.js"(exports, module) {
     "use strict";
-    var kUndiciError = Symbol.for("undici.error.UND_ERR");
+    var kUndiciError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR");
     var UndiciError = class extends Error {
       constructor(message2, options) {
         super(message2, options);
@@ -1743,7 +1752,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kConnectTimeoutError = Symbol.for("undici.error.UND_ERR_CONNECT_TIMEOUT");
+    var kConnectTimeoutError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_CONNECT_TIMEOUT");
     var ConnectTimeoutError = class extends UndiciError {
       constructor(message2) {
         super(message2);
@@ -1758,7 +1767,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kHeadersTimeoutError = Symbol.for("undici.error.UND_ERR_HEADERS_TIMEOUT");
+    var kHeadersTimeoutError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_HEADERS_TIMEOUT");
     var HeadersTimeoutError = class extends UndiciError {
       constructor(message2) {
         super(message2);
@@ -1773,7 +1782,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kHeadersOverflowError = Symbol.for("undici.error.UND_ERR_HEADERS_OVERFLOW");
+    var kHeadersOverflowError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_HEADERS_OVERFLOW");
     var HeadersOverflowError = class extends UndiciError {
       constructor(message2) {
         super(message2);
@@ -1788,7 +1797,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kBodyTimeoutError = Symbol.for("undici.error.UND_ERR_BODY_TIMEOUT");
+    var kBodyTimeoutError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_BODY_TIMEOUT");
     var BodyTimeoutError = class extends UndiciError {
       constructor(message2) {
         super(message2);
@@ -1803,7 +1812,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kInvalidArgumentError = Symbol.for("undici.error.UND_ERR_INVALID_ARG");
+    var kInvalidArgumentError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_INVALID_ARG");
     var InvalidArgumentError = class extends UndiciError {
       constructor(message2) {
         super(message2);
@@ -1818,7 +1827,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kInvalidReturnValueError = Symbol.for("undici.error.UND_ERR_INVALID_RETURN_VALUE");
+    var kInvalidReturnValueError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_INVALID_RETURN_VALUE");
     var InvalidReturnValueError = class extends UndiciError {
       constructor(message2) {
         super(message2);
@@ -1833,7 +1842,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kAbortError = Symbol.for("undici.error.UND_ERR_ABORT");
+    var kAbortError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_ABORT");
     var AbortError = class extends UndiciError {
       constructor(message2) {
         super(message2);
@@ -1848,7 +1857,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kRequestAbortedError = Symbol.for("undici.error.UND_ERR_ABORTED");
+    var kRequestAbortedError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_ABORTED");
     var RequestAbortedError = class extends AbortError {
       constructor(message2) {
         super(message2);
@@ -1863,7 +1872,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kInformationalError = Symbol.for("undici.error.UND_ERR_INFO");
+    var kInformationalError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_INFO");
     var InformationalError = class extends UndiciError {
       constructor(message2, options) {
         super(message2, options);
@@ -1878,7 +1887,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kRequestContentLengthMismatchError = Symbol.for("undici.error.UND_ERR_REQ_CONTENT_LENGTH_MISMATCH");
+    var kRequestContentLengthMismatchError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_REQ_CONTENT_LENGTH_MISMATCH");
     var RequestContentLengthMismatchError = class extends UndiciError {
       constructor(message2) {
         super(message2);
@@ -1893,7 +1902,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kResponseContentLengthMismatchError = Symbol.for("undici.error.UND_ERR_RES_CONTENT_LENGTH_MISMATCH");
+    var kResponseContentLengthMismatchError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_RES_CONTENT_LENGTH_MISMATCH");
     var ResponseContentLengthMismatchError = class extends UndiciError {
       constructor(message2) {
         super(message2);
@@ -1908,7 +1917,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kClientDestroyedError = Symbol.for("undici.error.UND_ERR_DESTROYED");
+    var kClientDestroyedError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_DESTROYED");
     var ClientDestroyedError = class extends UndiciError {
       constructor(message2) {
         super(message2);
@@ -1923,7 +1932,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kClientClosedError = Symbol.for("undici.error.UND_ERR_CLOSED");
+    var kClientClosedError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_CLOSED");
     var ClientClosedError = class extends UndiciError {
       constructor(message2) {
         super(message2);
@@ -1938,7 +1947,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kSocketError = Symbol.for("undici.error.UND_ERR_SOCKET");
+    var kSocketError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_SOCKET");
     var SocketError = class extends UndiciError {
       constructor(message2, socket) {
         super(message2);
@@ -1954,7 +1963,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kNotSupportedError = Symbol.for("undici.error.UND_ERR_NOT_SUPPORTED");
+    var kNotSupportedError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_NOT_SUPPORTED");
     var NotSupportedError = class extends UndiciError {
       constructor(message2) {
         super(message2);
@@ -1969,7 +1978,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kBalancedPoolMissingUpstreamError = Symbol.for("undici.error.UND_ERR_BPL_MISSING_UPSTREAM");
+    var kBalancedPoolMissingUpstreamError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_BPL_MISSING_UPSTREAM");
     var BalancedPoolMissingUpstreamError = class extends UndiciError {
       constructor(message2) {
         super(message2);
@@ -1984,7 +1993,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kWebAssemblyNotSupportedError = Symbol.for("undici.error.ERR_WEBASSEMBLY_NOT_SUPPORTED");
+    var kWebAssemblyNotSupportedError = /* @__PURE__ */ Symbol.for("undici.error.ERR_WEBASSEMBLY_NOT_SUPPORTED");
     var WebAssemblyNotSupportedError = class extends Error {
       constructor(message2) {
         super(message2 || "WebAssembly is not supported in this environment, but is required for HTTP/1 parsing");
@@ -1997,7 +2006,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kHTTPParserError = Symbol.for("undici.error.UND_ERR_HTTP_PARSER");
+    var kHTTPParserError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_HTTP_PARSER");
     var HTTPParserError = class extends Error {
       constructor(message2, code, data) {
         super(message2);
@@ -2012,7 +2021,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kResponseExceededMaxSizeError = Symbol.for("undici.error.UND_ERR_RES_EXCEEDED_MAX_SIZE");
+    var kResponseExceededMaxSizeError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_RES_EXCEEDED_MAX_SIZE");
     var ResponseExceededMaxSizeError = class extends UndiciError {
       constructor(message2) {
         super(message2);
@@ -2027,7 +2036,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kRequestRetryError = Symbol.for("undici.error.UND_ERR_REQ_RETRY");
+    var kRequestRetryError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_REQ_RETRY");
     var RequestRetryError = class extends UndiciError {
       constructor(message2, code, { headers, data }) {
         super(message2);
@@ -2045,7 +2054,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kResponseError = Symbol.for("undici.error.UND_ERR_RESPONSE");
+    var kResponseError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_RESPONSE");
     var ResponseError = class extends UndiciError {
       constructor(message2, code, { headers, body, bodyTruncated = false }) {
         super(message2);
@@ -2064,7 +2073,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kSecureProxyConnectionError = Symbol.for("undici.error.UND_ERR_PRX_TLS");
+    var kSecureProxyConnectionError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_PRX_TLS");
     var SecureProxyConnectionError = class extends UndiciError {
       constructor(cause, message2, options = {}) {
         super(message2, { cause, ...options });
@@ -2080,7 +2089,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kProxyConnectionError = Symbol.for("undici.error.UND_ERR_PRX_CONN");
+    var kProxyConnectionError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_PRX_CONN");
     var ProxyConnectionError = class extends UndiciError {
       constructor(cause, message2, options = {}) {
         super(message2, { cause, ...options });
@@ -2096,7 +2105,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kMaxRedirectsError = Symbol.for("undici.error.UND_ERR_REDIRECT_MAX");
+    var kMaxRedirectsError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_REDIRECT_MAX");
     var MaxRedirectsError = class extends UndiciError {
       constructor(message2) {
         super(message2);
@@ -2111,7 +2120,7 @@ var require_errors = __commonJS({
         return true;
       }
     };
-    var kMaxOriginsReachedError = Symbol.for("undici.error.UND_ERR_MAX_ORIGINS_REACHED");
+    var kMaxOriginsReachedError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_MAX_ORIGINS_REACHED");
     var MaxOriginsReachedError = class extends UndiciError {
       constructor(message2) {
         super(message2);
@@ -2134,7 +2143,7 @@ var require_errors = __commonJS({
         this.code = code || "UND_ERR_SOCKS5";
       }
     };
-    var kMessageSizeExceededError = Symbol.for("undici.error.UND_ERR_WS_MESSAGE_SIZE_EXCEEDED");
+    var kMessageSizeExceededError = /* @__PURE__ */ Symbol.for("undici.error.UND_ERR_WS_MESSAGE_SIZE_EXCEEDED");
     var MessageSizeExceededError = class extends UndiciError {
       constructor(message2) {
         super(message2);
@@ -3767,7 +3776,7 @@ var require_constants2 = __commonJS({
 var require_global = __commonJS({
   "../../../../usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/undici/lib/web/fetch/global.js"(exports, module) {
     "use strict";
-    var globalOrigin = Symbol.for("undici.globalOrigin.1");
+    var globalOrigin = /* @__PURE__ */ Symbol.for("undici.globalOrigin.1");
     function getGlobalOrigin() {
       return globalThis[globalOrigin];
     }
@@ -5856,9 +5865,9 @@ var require_request = __commonJS({
       }
       return true;
     }
-    var kHandler = Symbol("handler");
-    var kController = Symbol("controller");
-    var kResume = Symbol("resume");
+    var kHandler = /* @__PURE__ */ Symbol("handler");
+    var kController = /* @__PURE__ */ Symbol("controller");
+    var kResume = /* @__PURE__ */ Symbol("resume");
     var RequestController = class {
       #paused = false;
       #reason = null;
@@ -6348,10 +6357,10 @@ var require_dispatcher_base = __commonJS({
     } = require_errors();
     var { kDestroy, kClose, kClosed, kDestroyed, kDispatch } = require_symbols();
     var { defaultWebSocketMaxFragments, defaultWebSocketMaxPayloadSize } = require_constants();
-    var kOnDestroyed = Symbol("onDestroyed");
-    var kOnClosed = Symbol("onClosed");
-    var kWebSocketOptions = Symbol("webSocketOptions");
-    var kEventSourceOptions = Symbol("eventSourceOptions");
+    var kOnDestroyed = /* @__PURE__ */ Symbol("onDestroyed");
+    var kOnClosed = /* @__PURE__ */ Symbol("onClosed");
+    var kWebSocketOptions = /* @__PURE__ */ Symbol("webSocketOptions");
+    var kEventSourceOptions = /* @__PURE__ */ Symbol("eventSourceOptions");
     var DispatcherBase = class extends Dispatcher {
       /** @type {boolean} */
       [kDestroyed] = false;
@@ -9201,7 +9210,7 @@ var require_parser_h1 = __commonJS({
     } = require_symbols();
     var FastBuffer = Buffer[Symbol.species];
     var removeAllListeners = util.removeAllListeners;
-    var kPausedByHandler = Symbol("kPausedByHandler");
+    var kPausedByHandler = /* @__PURE__ */ Symbol("kPausedByHandler");
     var BUFFER_PAGE_SIZE = 4096;
     var INITIAL_BUFFER_SIZE = 128 * 1024;
     var EMPTY_BUF = Buffer.alloc(0);
@@ -10735,10 +10744,10 @@ var require_client_h1 = __commonJS({
     var EMPTY_BUF = Buffer.alloc(0);
     var FastBuffer = Buffer[Symbol.species];
     var removeAllListeners = util.removeAllListeners;
-    var kIdleSocketValidation = Symbol("kIdleSocketValidation");
-    var kIdleSocketValidationTimeout = Symbol("kIdleSocketValidationTimeout");
-    var kSocketUsed = Symbol("kSocketUsed");
-    var kTypeOfService = Symbol("kTypeOfService");
+    var kIdleSocketValidation = /* @__PURE__ */ Symbol("kIdleSocketValidation");
+    var kIdleSocketValidationTimeout = /* @__PURE__ */ Symbol("kIdleSocketValidationTimeout");
+    var kSocketUsed = /* @__PURE__ */ Symbol("kSocketUsed");
+    var kTypeOfService = /* @__PURE__ */ Symbol("kTypeOfService");
     var extractBody;
     function lazyllhttp() {
       if (typeof WebAssembly === "undefined") {
@@ -12069,13 +12078,13 @@ var require_client_h2 = __commonJS({
       kMaxResponseSize
     } = require_symbols();
     var { channels } = require_diagnostics();
-    var kOpenStreams = Symbol("open streams");
-    var kRequestStream = Symbol("request stream");
-    var kRequestStreamCleanup = Symbol("request stream cleanup");
-    var kRequestStreamState = Symbol("request stream state");
-    var kReceivedGoAway = Symbol("received goaway");
-    var kGoAwayReplayAttempts = Symbol("goaway replay attempts");
-    var kRefusedStreamRetry = Symbol("refused stream retry");
+    var kOpenStreams = /* @__PURE__ */ Symbol("open streams");
+    var kRequestStream = /* @__PURE__ */ Symbol("request stream");
+    var kRequestStreamCleanup = /* @__PURE__ */ Symbol("request stream cleanup");
+    var kRequestStreamState = /* @__PURE__ */ Symbol("request stream state");
+    var kReceivedGoAway = /* @__PURE__ */ Symbol("received goaway");
+    var kGoAwayReplayAttempts = /* @__PURE__ */ Symbol("goaway replay attempts");
+    var kRefusedStreamRetry = /* @__PURE__ */ Symbol("refused stream retry");
     var MAX_GOAWAY_REPLAY_ATTEMPTS = 1;
     var HTTP2_FRAME_TYPE_HEADERS = 1;
     var MIN_PROBE_TIMEOUT = 1e3;
@@ -13455,7 +13464,7 @@ var require_client = __commonJS({
     } = require_symbols();
     var connectH1 = require_client_h1();
     var connectH2 = require_client_h2();
-    var kClosedResolve = Symbol("kClosedResolve");
+    var kClosedResolve = /* @__PURE__ */ Symbol("kClosedResolve");
     var getDefaultNodeMaxHeaderSize = http && http.maxHeaderSize && Number.isInteger(http.maxHeaderSize) && http.maxHeaderSize > 0 ? () => http.maxHeaderSize : () => {
       throw new InvalidArgumentError("http module not available or http.maxHeaderSize invalid");
     };
@@ -14068,23 +14077,23 @@ var require_pool_base = __commonJS({
     var DispatcherBase = require_dispatcher_base();
     var FixedQueue = require_fixed_queue();
     var { kConnected, kSize, kRunning, kPending, kQueued, kBusy, kFree, kUrl, kClose, kDestroy, kDispatch } = require_symbols();
-    var kClients = Symbol("clients");
-    var kNeedDrain = Symbol("needDrain");
-    var kQueue = Symbol("queue");
-    var kClosedResolve = Symbol("closed resolve");
-    var kOnDrain = Symbol("onDrain");
-    var kOnConnect = Symbol("onConnect");
-    var kOnDisconnect = Symbol("onDisconnect");
-    var kOnConnectionError = Symbol("onConnectionError");
-    var kOnClientBusy = Symbol("on client busy");
-    var kOnClientDrain = Symbol("on client drain");
-    var kDrainQueue = Symbol("drain queue");
-    var kGetDispatcher = Symbol("get dispatcher");
-    var kHasDispatcher = Symbol("has dispatcher");
-    var kAddClient = Symbol("add client");
-    var kRemoveClient = Symbol("remove client");
-    var kRetireClient = Symbol("retire client");
-    var kRetiring = Symbol("retiring clients");
+    var kClients = /* @__PURE__ */ Symbol("clients");
+    var kNeedDrain = /* @__PURE__ */ Symbol("needDrain");
+    var kQueue = /* @__PURE__ */ Symbol("queue");
+    var kClosedResolve = /* @__PURE__ */ Symbol("closed resolve");
+    var kOnDrain = /* @__PURE__ */ Symbol("onDrain");
+    var kOnConnect = /* @__PURE__ */ Symbol("onConnect");
+    var kOnDisconnect = /* @__PURE__ */ Symbol("onDisconnect");
+    var kOnConnectionError = /* @__PURE__ */ Symbol("onConnectionError");
+    var kOnClientBusy = /* @__PURE__ */ Symbol("on client busy");
+    var kOnClientDrain = /* @__PURE__ */ Symbol("on client drain");
+    var kDrainQueue = /* @__PURE__ */ Symbol("drain queue");
+    var kGetDispatcher = /* @__PURE__ */ Symbol("get dispatcher");
+    var kHasDispatcher = /* @__PURE__ */ Symbol("has dispatcher");
+    var kAddClient = /* @__PURE__ */ Symbol("add client");
+    var kRemoveClient = /* @__PURE__ */ Symbol("remove client");
+    var kRetireClient = /* @__PURE__ */ Symbol("retire client");
+    var kRetiring = /* @__PURE__ */ Symbol("retiring clients");
     var QueuedRequest = class extends AsyncResource {
       constructor(opts, handler) {
         super("UNDICI_POOL_QUEUED_REQUEST");
@@ -14359,11 +14368,11 @@ var require_pool = __commonJS({
     var util = require_util();
     var { kConnecting, kHTTPContext, kUrl, kQueued } = require_symbols();
     var buildConnector = require_connect();
-    var kOptions = Symbol("options");
-    var kConnections = Symbol("connections");
-    var kFactory = Symbol("factory");
-    var kProtocol = Symbol("protocol");
-    var kProtocolProbe = Symbol("protocol probe");
+    var kOptions = /* @__PURE__ */ Symbol("options");
+    var kConnections = /* @__PURE__ */ Symbol("connections");
+    var kFactory = /* @__PURE__ */ Symbol("factory");
+    var kProtocol = /* @__PURE__ */ Symbol("protocol");
+    var kProtocolProbe = /* @__PURE__ */ Symbol("protocol probe");
     function defaultFactory(origin, opts) {
       return new Client(origin, opts);
     }
@@ -14533,14 +14542,14 @@ var require_balanced_pool = __commonJS({
     var Pool2 = require_pool();
     var { kOriginless, kUrl } = require_symbols();
     var util = require_util();
-    var kFactory = Symbol("factory");
-    var kOptions = Symbol("options");
-    var kGreatestCommonDivisor = Symbol("kGreatestCommonDivisor");
-    var kCurrentWeight = Symbol("kCurrentWeight");
-    var kIndex = Symbol("kIndex");
-    var kWeight = Symbol("kWeight");
-    var kMaxWeightPerServer = Symbol("kMaxWeightPerServer");
-    var kErrorPenalty = Symbol("kErrorPenalty");
+    var kFactory = /* @__PURE__ */ Symbol("factory");
+    var kOptions = /* @__PURE__ */ Symbol("options");
+    var kGreatestCommonDivisor = /* @__PURE__ */ Symbol("kGreatestCommonDivisor");
+    var kCurrentWeight = /* @__PURE__ */ Symbol("kCurrentWeight");
+    var kIndex = /* @__PURE__ */ Symbol("kIndex");
+    var kWeight = /* @__PURE__ */ Symbol("kWeight");
+    var kMaxWeightPerServer = /* @__PURE__ */ Symbol("kMaxWeightPerServer");
+    var kErrorPenalty = /* @__PURE__ */ Symbol("kErrorPenalty");
     function getGreatestCommonDivisor(a, b) {
       if (a === 0) return b;
       while (b !== 0) {
@@ -14684,10 +14693,10 @@ var require_round_robin_pool = __commonJS({
     var util = require_util();
     var { kUrl, kQueued } = require_symbols();
     var buildConnector = require_connect();
-    var kOptions = Symbol("options");
-    var kConnections = Symbol("connections");
-    var kFactory = Symbol("factory");
-    var kIndex = Symbol("index");
+    var kOptions = /* @__PURE__ */ Symbol("options");
+    var kConnections = /* @__PURE__ */ Symbol("connections");
+    var kFactory = /* @__PURE__ */ Symbol("factory");
+    var kIndex = /* @__PURE__ */ Symbol("index");
     function defaultFactory(origin, opts) {
       return new Client(origin, opts);
     }
@@ -14813,13 +14822,13 @@ var require_agent = __commonJS({
     var Pool2 = require_pool();
     var Client = require_client();
     var util = require_util();
-    var kOnConnect = Symbol("onConnect");
-    var kOnDisconnect = Symbol("onDisconnect");
-    var kOnConnectionError = Symbol("onConnectionError");
-    var kOnDrain = Symbol("onDrain");
-    var kFactory = Symbol("factory");
-    var kOptions = Symbol("options");
-    var kOrigins = Symbol("origins");
+    var kOnConnect = /* @__PURE__ */ Symbol("onConnect");
+    var kOnDisconnect = /* @__PURE__ */ Symbol("onDisconnect");
+    var kOnConnectionError = /* @__PURE__ */ Symbol("onConnectionError");
+    var kOnDrain = /* @__PURE__ */ Symbol("onDrain");
+    var kFactory = /* @__PURE__ */ Symbol("factory");
+    var kOptions = /* @__PURE__ */ Symbol("options");
+    var kOrigins = /* @__PURE__ */ Symbol("origins");
     function defaultFactory(origin, opts) {
       return opts && opts.connections === 1 ? new Client(origin, opts) : new Pool2(origin, opts);
     }
@@ -15551,15 +15560,15 @@ var require_socks5_proxy_agent = __commonJS({
     var { debuglog } = __require("node:util");
     var debug = debuglog("undici:socks5-proxy");
     var DEFAULT_SOCKS5_CONNECT_TIMEOUT = 5e3;
-    var kProxyUrl = Symbol("proxy url");
-    var kProxyHeaders = Symbol("proxy headers");
-    var kProxyAuth = Symbol("proxy auth");
-    var kProxyProtocol = Symbol("proxy protocol");
-    var kPools = Symbol("pools");
-    var kConnector = Symbol("connector");
-    var kConnectTimeout = Symbol("connect timeout");
-    var kRequestTls = Symbol("request tls settings");
-    var kRequestTlsTimeout = Symbol("request tls timeout");
+    var kProxyUrl = /* @__PURE__ */ Symbol("proxy url");
+    var kProxyHeaders = /* @__PURE__ */ Symbol("proxy headers");
+    var kProxyAuth = /* @__PURE__ */ Symbol("proxy auth");
+    var kProxyProtocol = /* @__PURE__ */ Symbol("proxy protocol");
+    var kPools = /* @__PURE__ */ Symbol("pools");
+    var kConnector = /* @__PURE__ */ Symbol("connector");
+    var kConnectTimeout = /* @__PURE__ */ Symbol("connect timeout");
+    var kRequestTls = /* @__PURE__ */ Symbol("request tls settings");
+    var kRequestTlsTimeout = /* @__PURE__ */ Symbol("request tls timeout");
     function createConnectTimeoutError(hostname, port, timeout) {
       return new ConnectTimeoutError(
         `Connect Timeout Error (attempted address: ${hostname}:${port}, timeout: ${timeout}ms)`
@@ -15820,14 +15829,14 @@ var require_proxy_agent = __commonJS({
     var { channels } = require_diagnostics();
     var Socks5ProxyAgent = require_socks5_proxy_agent();
     var { hasSafeIterator } = require_util();
-    var kAgent = Symbol("proxy agent");
-    var kClient = Symbol("proxy client");
-    var kProxyHeaders = Symbol("proxy headers");
-    var kRequestTls = Symbol("request tls settings");
-    var kProxyTls = Symbol("proxy tls settings");
-    var kConnectEndpoint = Symbol("connect endpoint function");
-    var kConnectEndpointHTTP1 = Symbol("connect endpoint function (http/1.1 only)");
-    var kTunnelProxy = Symbol("tunnel proxy");
+    var kAgent = /* @__PURE__ */ Symbol("proxy agent");
+    var kClient = /* @__PURE__ */ Symbol("proxy client");
+    var kProxyHeaders = /* @__PURE__ */ Symbol("proxy headers");
+    var kRequestTls = /* @__PURE__ */ Symbol("request tls settings");
+    var kProxyTls = /* @__PURE__ */ Symbol("proxy tls settings");
+    var kConnectEndpoint = /* @__PURE__ */ Symbol("connect endpoint function");
+    var kConnectEndpointHTTP1 = /* @__PURE__ */ Symbol("connect endpoint function (http/1.1 only)");
+    var kTunnelProxy = /* @__PURE__ */ Symbol("tunnel proxy");
     var proxyAuthorization = "proxy-authorization";
     function defaultProtocolPort(protocol) {
       return protocol === "https:" ? 443 : 80;
@@ -16895,14 +16904,14 @@ var require_readable = __commonJS({
     var { Readable } = __require("node:stream");
     var { RequestAbortedError, NotSupportedError, InvalidArgumentError, AbortError } = require_errors();
     var util = require_util();
-    var kConsume = Symbol("kConsume");
-    var kReading = Symbol("kReading");
-    var kBody = Symbol("kBody");
-    var kAbort = Symbol("kAbort");
-    var kContentType = Symbol("kContentType");
-    var kContentLength = Symbol("kContentLength");
-    var kUsed = Symbol("kUsed");
-    var kBytesRead = Symbol("kBytesRead");
+    var kConsume = /* @__PURE__ */ Symbol("kConsume");
+    var kReading = /* @__PURE__ */ Symbol("kReading");
+    var kBody = /* @__PURE__ */ Symbol("kBody");
+    var kAbort = /* @__PURE__ */ Symbol("kAbort");
+    var kContentType = /* @__PURE__ */ Symbol("kContentType");
+    var kContentLength = /* @__PURE__ */ Symbol("kContentLength");
+    var kUsed = /* @__PURE__ */ Symbol("kUsed");
+    var kBytesRead = /* @__PURE__ */ Symbol("kBytesRead");
     var noop = () => {
     };
     var BodyReadable = class extends Readable {
@@ -17505,8 +17514,8 @@ var require_abort_signal = __commonJS({
     "use strict";
     var { addAbortListener } = require_util();
     var { RequestAbortedError } = require_errors();
-    var kListener = Symbol("kListener");
-    var kSignal = Symbol("kSignal");
+    var kListener = /* @__PURE__ */ Symbol("kListener");
+    var kSignal = /* @__PURE__ */ Symbol("kSignal");
     function abort(self) {
       if (self.abort) {
         self.abort(self[kSignal]?.reason);
@@ -17782,7 +17791,7 @@ var require_api_pipeline = __commonJS({
     var { addSignal, removeSignal } = require_abort_signal();
     function noop() {
     }
-    var kResume = Symbol("resume");
+    var kResume = /* @__PURE__ */ Symbol("resume");
     var PipelineRequest = class extends Readable {
       constructor() {
         super({ autoDestroy: true });
@@ -18177,7 +18186,7 @@ var require_mock_errors = __commonJS({
   "../../../../usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/undici/lib/mock/mock-errors.js"(exports, module) {
     "use strict";
     var { UndiciError } = require_errors();
-    var kMockNotMatchedError = Symbol.for("undici.error.UND_MOCK_ERR_MOCK_NOT_MATCHED");
+    var kMockNotMatchedError = /* @__PURE__ */ Symbol.for("undici.error.UND_MOCK_ERR_MOCK_NOT_MATCHED");
     var MockNotMatchedError = class extends UndiciError {
       constructor(message2) {
         super(message2);
@@ -18203,34 +18212,34 @@ var require_mock_symbols = __commonJS({
   "../../../../usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/undici/lib/mock/mock-symbols.js"(exports, module) {
     "use strict";
     module.exports = {
-      kAgent: Symbol("agent"),
-      kOptions: Symbol("options"),
-      kFactory: Symbol("factory"),
-      kDispatches: Symbol("dispatches"),
-      kDispatchKey: Symbol("dispatch key"),
-      kDefaultHeaders: Symbol("default headers"),
-      kDefaultTrailers: Symbol("default trailers"),
-      kContentLength: Symbol("content length"),
-      kMockAgent: Symbol("mock agent"),
-      kMockAgentSet: Symbol("mock agent set"),
-      kMockAgentGet: Symbol("mock agent get"),
-      kMockDispatch: Symbol("mock dispatch"),
-      kClose: Symbol("close"),
-      kOriginalClose: Symbol("original agent close"),
-      kOriginalDispatch: Symbol("original dispatch"),
-      kOrigin: Symbol("origin"),
-      kIsMockActive: Symbol("is mock active"),
-      kNetConnect: Symbol("net connect"),
-      kGetNetConnect: Symbol("get net connect"),
-      kConnected: Symbol("connected"),
-      kIgnoreTrailingSlash: Symbol("ignore trailing slash"),
-      kMockAgentMockCallHistoryInstance: Symbol("mock agent mock call history name"),
-      kMockAgentRegisterCallHistory: Symbol("mock agent register mock call history"),
-      kMockAgentAddCallHistoryLog: Symbol("mock agent add call history log"),
-      kMockAgentIsCallHistoryEnabled: Symbol("mock agent is call history enabled"),
-      kMockAgentAcceptsNonStandardSearchParameters: Symbol("mock agent accepts non standard search parameters"),
-      kMockCallHistoryAddLog: Symbol("mock call history add log"),
-      kTotalDispatchCount: Symbol("total dispatch count")
+      kAgent: /* @__PURE__ */ Symbol("agent"),
+      kOptions: /* @__PURE__ */ Symbol("options"),
+      kFactory: /* @__PURE__ */ Symbol("factory"),
+      kDispatches: /* @__PURE__ */ Symbol("dispatches"),
+      kDispatchKey: /* @__PURE__ */ Symbol("dispatch key"),
+      kDefaultHeaders: /* @__PURE__ */ Symbol("default headers"),
+      kDefaultTrailers: /* @__PURE__ */ Symbol("default trailers"),
+      kContentLength: /* @__PURE__ */ Symbol("content length"),
+      kMockAgent: /* @__PURE__ */ Symbol("mock agent"),
+      kMockAgentSet: /* @__PURE__ */ Symbol("mock agent set"),
+      kMockAgentGet: /* @__PURE__ */ Symbol("mock agent get"),
+      kMockDispatch: /* @__PURE__ */ Symbol("mock dispatch"),
+      kClose: /* @__PURE__ */ Symbol("close"),
+      kOriginalClose: /* @__PURE__ */ Symbol("original agent close"),
+      kOriginalDispatch: /* @__PURE__ */ Symbol("original dispatch"),
+      kOrigin: /* @__PURE__ */ Symbol("origin"),
+      kIsMockActive: /* @__PURE__ */ Symbol("is mock active"),
+      kNetConnect: /* @__PURE__ */ Symbol("net connect"),
+      kGetNetConnect: /* @__PURE__ */ Symbol("get net connect"),
+      kConnected: /* @__PURE__ */ Symbol("connected"),
+      kIgnoreTrailingSlash: /* @__PURE__ */ Symbol("ignore trailing slash"),
+      kMockAgentMockCallHistoryInstance: /* @__PURE__ */ Symbol("mock agent mock call history name"),
+      kMockAgentRegisterCallHistory: /* @__PURE__ */ Symbol("mock agent register mock call history"),
+      kMockAgentAddCallHistoryLog: /* @__PURE__ */ Symbol("mock agent add call history log"),
+      kMockAgentIsCallHistoryEnabled: /* @__PURE__ */ Symbol("mock agent is call history enabled"),
+      kMockAgentAcceptsNonStandardSearchParameters: /* @__PURE__ */ Symbol("mock agent accepts non standard search parameters"),
+      kMockCallHistoryAddLog: /* @__PURE__ */ Symbol("mock call history add log"),
+      kTotalDispatchCount: /* @__PURE__ */ Symbol("total dispatch count")
     };
   }
 });
@@ -18256,7 +18265,7 @@ var require_mock_utils = __commonJS({
       }
     } = __require("node:util");
     var { InvalidArgumentError } = require_errors();
-    var requestAborted = Symbol("request aborted");
+    var requestAborted = /* @__PURE__ */ Symbol("request aborted");
     function matchValue(match, value) {
       if (typeof match === "string") {
         return match === value;
@@ -20022,11 +20031,11 @@ var require_snapshot_agent = __commonJS({
     var { InvalidArgumentError, UndiciError } = require_errors();
     var util = require_util();
     var { validateSnapshotMode } = require_snapshot_utils();
-    var kSnapshotRecorder = Symbol("kSnapshotRecorder");
-    var kSnapshotMode = Symbol("kSnapshotMode");
-    var kSnapshotPath = Symbol("kSnapshotPath");
-    var kSnapshotLoaded = Symbol("kSnapshotLoaded");
-    var kRealAgent = Symbol("kRealAgent");
+    var kSnapshotRecorder = /* @__PURE__ */ Symbol("kSnapshotRecorder");
+    var kSnapshotMode = /* @__PURE__ */ Symbol("kSnapshotMode");
+    var kSnapshotPath = /* @__PURE__ */ Symbol("kSnapshotPath");
+    var kSnapshotLoaded = /* @__PURE__ */ Symbol("kSnapshotLoaded");
+    var kRealAgent = /* @__PURE__ */ Symbol("kRealAgent");
     var warningEmitted = false;
     var SnapshotAgent = class extends MockAgent {
       constructor(opts = {}) {
@@ -20315,8 +20324,8 @@ var require_snapshot_agent = __commonJS({
 var require_global2 = __commonJS({
   "../../../../usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/undici/lib/global.js"(exports, module) {
     "use strict";
-    var globalDispatcher = Symbol.for("undici.globalDispatcher.2");
-    var legacyGlobalDispatcher = Symbol.for("undici.globalDispatcher.1");
+    var globalDispatcher = /* @__PURE__ */ Symbol.for("undici.globalDispatcher.2");
+    var legacyGlobalDispatcher = /* @__PURE__ */ Symbol.for("undici.globalDispatcher.1");
     var { InvalidArgumentError } = require_errors();
     var Agent2 = require_agent();
     var Dispatcher1Wrapper2 = require_dispatcher1_wrapper();
@@ -21340,7 +21349,7 @@ var require_cache = __commonJS({
     var { kRequestOrigin } = require_symbols();
     var MAX_DELTA_SECONDS = 2147483647;
     var RESTRICTIVE_DIRECTIVE_NAMES = ["no-store", "private", "no-cache"];
-    var kInvalidCacheControlDirectives = Symbol("invalid cache-control directives");
+    var kInvalidCacheControlDirectives = /* @__PURE__ */ Symbol("invalid cache-control directives");
     function trimOWS(value) {
       return value.replace(/^[\t ]+|[\t ]+$/g, "");
     }
@@ -30339,8 +30348,8 @@ var require_permessage_deflate = __commonJS({
     var { isValidClientWindowBits } = require_util5();
     var { MessageSizeExceededError } = require_errors();
     var tail = Buffer.from([0, 0, 255, 255]);
-    var kBuffer = Symbol("kBuffer");
-    var kLength = Symbol("kLength");
+    var kBuffer = /* @__PURE__ */ Symbol("kBuffer");
+    var kLength = /* @__PURE__ */ Symbol("kLength");
     var PerMessageDeflate = class {
       /** @type {import('node:zlib').InflateRaw} */
       #inflate;
@@ -30901,8 +30910,8 @@ var require_websocket = __commonJS({
     var { SendQueue } = require_sender();
     var { WebsocketFrameSend } = require_frame();
     var { channels } = require_diagnostics();
-    var kRef = Symbol.for("nodejs.ref");
-    var kUnref = Symbol.for("nodejs.unref");
+    var kRef = /* @__PURE__ */ Symbol.for("nodejs.ref");
+    var kUnref = /* @__PURE__ */ Symbol.for("nodejs.unref");
     var ping;
     function getSocketAddress(socket) {
       if (typeof socket?.address === "function") {
@@ -32861,6 +32870,7 @@ var SettingsStore = class {
   constructor(scope) {
     this.scope = scope;
   }
+  scope;
   kind = "settings";
   load() {
     const value = this.scope.get();
@@ -32973,6 +32983,9 @@ var FileStore = class {
     this.path = path4;
     this.logger = logger2;
   }
+  home;
+  path;
+  logger;
   kind = "file";
   load() {
     try {
@@ -34164,6 +34177,11 @@ var CODEBUDDY = {
   cliVersion: "2.137.1",
   defaultCredentialRef: "BUDDY_ACCESS_TOKEN",
   appendSessionParams: false,
+  // 与上游 gitee cdb7aca0 对齐：deepseek-v4.1-flash 走会话稳定头（上游 e2e「Flash
+  // 连续三轮」验证可完成推理、请求/消息头仍逐次刷新）。另按本地运行统计，hy4.1-flash
+  // 在 CodeBuddy 上长期命中率约 0%，一并列入以吃回上游前缀缓存。
+  // ⚠️ 不扩到 hy4flash / hy4flash-free（上游实测触发 403/11140）。
+  sessionConversationModels: ["deepseek-v4.1-flash", "hy4.1-flash"],
   fallbackModels: CODEBUDDY_FALLBACK_MODELS
 };
 var WORKBUDDY_FALLBACK_MODELS = [
@@ -34363,6 +34381,9 @@ var WORKBUDDY = {
   defaultCredentialRef: "WORKBUDDY_ACCESS_TOKEN",
   appendSessionParams: true,
   pluginVersion: "5.5.2",
+  // WorkBuddy 国际版：与上游 gitee 78d50b7f 一致，hy4.1-flash 走会话稳定头
+  // （上游实测命中率 4.0% → 95.5%）。⚠️ 不扩到 hy4flash（会触发 403/11140）。
+  sessionConversationModels: ["hy4.1-flash"],
   fallbackModels: WORKBUDDY_FALLBACK_MODELS
 };
 var ALL_PRODUCTS = [CODEBUDDY, WORKBUDDY];
@@ -34766,6 +34787,8 @@ var FileLockStore = class {
     this.path = path4;
     this.logger = logger2;
   }
+  path;
+  logger;
   kind = "file";
   load() {
     try {
@@ -34830,6 +34853,7 @@ var AccountPool = class {
       this.ctx.logger?.warn?.("[channel-pack] \u65E0\u53EF\u7528\u6301\u4E45\u5316\u540E\u7AEF\uFF0C\u8D26\u53F7\u5217\u8868\u4E0E\u6A21\u578B\u9ED1\u540D\u5355\u4EC5\u5B58\u5728\u4E8E\u5185\u5B58\u4E2D");
     }
   }
+  ctx;
   /** 持久化后端；两个后端都不可用时是仅内存实现。 */
   store;
   /**
@@ -36633,6 +36657,8 @@ var FileDeadModelStore = class {
     this.path = path4;
     this.logger = logger2;
   }
+  path;
+  logger;
   kind = "file";
   load() {
     try {
@@ -37172,7 +37198,7 @@ function accumulateBucket(target, source) {
 var TOKEN_LEDGER_HISTORY_MAX_DAYS = 90;
 
 // vendor/channel-pack/src/openai-gateway/channel.ts
-var GATEWAY_CHANNEL_MARK = Symbol("dsh.openai-gateway.channel");
+var GATEWAY_CHANNEL_MARK = /* @__PURE__ */ Symbol("dsh.openai-gateway.channel");
 function markGatewayChannel(options) {
   try {
     if (typeof options === "object" && options !== null) {
@@ -37755,6 +37781,7 @@ var CodeArtsAdapter = class extends LlmAdapter {
       options.onCatalogLoaded === void 0 ? {} : { onLoaded: options.onCatalogLoaded }
     );
   }
+  options;
   fetchImpl;
   chatId;
   /**
@@ -38598,6 +38625,26 @@ import {
   LlmError as LlmError3,
   ReasoningEffortId as ReasoningEffortId2
 } from "@deepseek-ai/dsh-llm";
+
+// vendor/channel-pack/src/buddy-conversation-header.ts
+import { createHmac, randomBytes as randomBytes3 } from "node:crypto";
+function makeConversationKey() {
+  return randomBytes3(32);
+}
+function conversationHeader(product, options, accountId, userId, requestId, key) {
+  const { model, sessionId, purpose } = options;
+  const hasAccount = accountId !== void 0 && accountId.length > 0;
+  const hasUser = userId !== void 0 && userId.length > 0;
+  if (!product.sessionConversationModels?.includes(model) || purpose !== void 0 && purpose !== "conversation" || typeof sessionId !== "string" || sessionId.trim().length === 0 || !hasAccount && !hasUser) {
+    return requestId;
+  }
+  const id = createHmac("sha256", key).update(JSON.stringify([product.id, accountId ?? "", userId ?? "", sessionId])).digest().subarray(0, 16);
+  id[6] = id[6] & 15 | 64;
+  id[8] = id[8] & 63 | 128;
+  return id.toString("hex");
+}
+
+// vendor/channel-pack/src/buddy-adapter.ts
 import { ToolCallId as ToolCallId2 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/image-budget.ts
@@ -38883,6 +38930,7 @@ function rewriteTencentContentFingerprints(text, provider) {
 function isDeepSeekModel(model) {
   return /^deepseek/i.test(model.trim());
 }
+var conversationKey = makeConversationKey();
 var DEFAULT_MODELS2 = [
   "deepseek-v4-flash",
   "deepseek-v4-pro",
@@ -39255,6 +39303,7 @@ var BuddyAdapter = class _BuddyAdapter extends LlmAdapter2 {
       fallback.filter((model) => model.contextWindow !== void 0).map((model) => [model.id, model.contextWindow])
     );
   }
+  options;
   /** 本适配器所属的产品配置（默认 CodeBuddy）。 */
   product;
   fetchImpl;
@@ -39746,7 +39795,7 @@ var BuddyAdapter = class _BuddyAdapter extends LlmAdapter2 {
       bodyObj.reasoning_effort = this.defaultEffortFor(options.model) ?? (efforts.includes("high") ? "high" : efforts[0]);
     }
     const body = JSON.stringify(bodyObj);
-    let response = await this.send(credential, body, options);
+    let response = await this.send(credential, body, options, currentAccountId);
     if (!response.ok && (response.status === 401 || response.status === 403)) {
       const rejectedBody = await response.clone().text().catch(() => "");
       const contentRejected = isContentRejection(rejectedBody);
@@ -39774,7 +39823,7 @@ var BuddyAdapter = class _BuddyAdapter extends LlmAdapter2 {
       }
       if (refreshedCredential !== void 0 && refreshedCredential.access_token.length > 0) {
         credential = refreshedCredential;
-        response = await this.send(credential, body, options);
+        response = await this.send(credential, body, options, currentAccountId);
         if (response.ok) {
           yield* this.consumeSse(response, options, currentAccountId);
           return;
@@ -39799,7 +39848,7 @@ var BuddyAdapter = class _BuddyAdapter extends LlmAdapter2 {
           rotated = true;
           credential = next.credential;
           currentAccountId = next.entry.id;
-          response = await this.send(credential, body, options);
+          response = await this.send(credential, body, options, currentAccountId);
           if (response.ok) {
             yield* this.consumeSse(response, options, currentAccountId);
             return;
@@ -39877,7 +39926,7 @@ var BuddyAdapter = class _BuddyAdapter extends LlmAdapter2 {
             `[${this.product.id}] \u6A21\u578B ${options.model} \u8BF7\u6C42\u91CF\u9971\u548C\uFF08\u4E0A\u6E38 14003 model busy\uFF09\uFF0C${waitMs}ms \u540E**\u5728\u672C\u8D26\u53F7**\u91CD\u8BD5\uFF08\u7B2C ${attempt + 1}/${BUDDY_SATURATION_MAX_RETRIES} \u6B21\uFF09\u2014\u2014 \u4E0D\u6362\u53F7\u3001\u4E0D\u5199\u9650\u6D41\u6807\u8BB0\uFF1A\u9971\u548C\u662F\u6A21\u578B\u7EA7\uFF0C\u6C60\u91CC\u5176\u5B83\u8D26\u53F7\u4F1A\u649E\u540C\u4E00\u5835\u5899`
           );
           await sleepMs(waitMs);
-          response = await this.send(credential, body, options);
+          response = await this.send(credential, body, options, currentAccountId);
           if (response.ok) {
             yield* this.consumeSse(response, options, currentAccountId);
             return;
@@ -39934,7 +39983,7 @@ var BuddyAdapter = class _BuddyAdapter extends LlmAdapter2 {
           tried.add(next.entry.id);
           credential = next.credential;
           currentAccountId = next.entry.id;
-          response = await this.send(credential, body, options);
+          response = await this.send(credential, body, options, currentAccountId);
           if (response.ok) {
             yield* this.consumeSse(response, options, currentAccountId);
             return;
@@ -39992,7 +40041,7 @@ var BuddyAdapter = class _BuddyAdapter extends LlmAdapter2 {
     yield* this.consumeSse(response, options, currentAccountId);
   }
   /** 发起一次 chat 请求；网络失败映射为可重试的 TRANSPORT 错误。 */
-  async send(credential, body, options) {
+  async send(credential, body, options, accountId) {
     const headers = new Headers(attributionHeaders2());
     headers.set("Authorization", `Bearer ${credential.access_token}`);
     headers.set("Accept", "text/event-stream");
@@ -40000,10 +40049,11 @@ var BuddyAdapter = class _BuddyAdapter extends LlmAdapter2 {
     headers.set(HTTP_HEADER_DOMAIN, this.product.apiDomain || credential.domain || "");
     headers.set(HTTP_HEADER_PRODUCT_CODE, this.product.productCode);
     headers.set("X-Agent-Purpose", "conversation");
-    const conversationId = crypto.randomUUID().replace(/-/g, "");
+    const requestId = crypto.randomUUID().replace(/-/g, "");
+    const conversationId = conversationHeader(this.product, options, accountId, credential.user_id, requestId, conversationKey);
     headers.set("X-Conversation-ID", conversationId);
-    headers.set("X-Conversation-Request-ID", conversationId);
-    headers.set("X-Conversation-Message-ID", conversationId);
+    headers.set("X-Conversation-Request-ID", requestId);
+    headers.set("X-Conversation-Message-ID", requestId);
     headers.set("X-IDE-Name", this.product.attributionName);
     headers.set("X-IDE-Type", this.product.attributionName);
     headers.set("X-IDE-Version", this.product.clientVersion);
@@ -40593,6 +40643,7 @@ var LobsteraiClientVersionResolver = class {
   constructor(options = {}) {
     this.options = options;
   }
+  options;
   cached;
   cachedAt = 0;
   /**
@@ -40979,6 +41030,8 @@ var LobsteraiStreamError = class extends LlmError4 {
     this.kind = kind;
     this.detail = detail;
   }
+  kind;
+  detail;
 };
 function buildLobsteraiFailure(input) {
   const { kind, status, text, model, fromStream, exhausted } = input;
@@ -41044,6 +41097,7 @@ var LobsteraiAdapter = class extends LlmAdapter3 {
       (this.product.fallbackModels ?? []).map((model) => [model.id, model])
     );
   }
+  options;
   product;
   fetchImpl;
   /** 动态模型缓存（首次 listModels 成功后填充）。 */
@@ -41708,7 +41762,7 @@ function buildLobsteraiModelsUrl(product, credential, clientVersion) {
 import { LlmAdapter as LlmAdapter4, LlmError as LlmError7, ReasoningEffortId as ReasoningEffortId4 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/qoder.ts
-import { createHash as createHash3, randomUUID as randomUUID2, randomBytes as randomBytes3 } from "node:crypto";
+import { createHash as createHash3, randomUUID as randomUUID2, randomBytes as randomBytes4 } from "node:crypto";
 var QODER_REQUEST_TIMEOUT_MS = 3e4;
 var QODER_LOGIN_TIMEOUT_MS = 3e5;
 var QODER_POLL_INTERVAL_MS = 1e3;
@@ -41720,7 +41774,7 @@ var QODER_USERINFO_PATH = "/api/v1/userinfo";
 var PKCE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
 function createQoderPkce() {
   const length = 43 + Math.floor(86 * Math.random());
-  const bytes = randomBytes3(length);
+  const bytes = randomBytes4(length);
   let verifier = "";
   for (let i = 0; i < length; i++) {
     verifier += PKCE_ALPHABET[bytes[i] % PKCE_ALPHABET.length];
@@ -42126,6 +42180,10 @@ var QoderEncryptedInfer = class _QoderEncryptedInfer {
     this.metadata = metadata;
     this.host = host;
   }
+  g;
+  context;
+  metadata;
+  host;
   /** 创建客户端（会调 WASM 构造 `QoderContext`）。 */
   static async create(options) {
     const g = await getGlue();
@@ -43253,6 +43311,7 @@ var QoderAdapter = class extends LlmAdapter4 {
       (this.product.fallbackModels ?? []).map((model) => [model.id, model])
     );
   }
+  options;
   product;
   fetchImpl;
   /** 产品级兜底模型索引（`product.fallbackModels` 的 id → 条目）。 */
@@ -43800,7 +43859,7 @@ function canonicalReasoningEffortFor(id, provider) {
 }
 
 // vendor/channel-pack/src/trae.ts
-import { createHash as createHash4, randomBytes as randomBytes4, randomUUID as randomUUID3 } from "node:crypto";
+import { createHash as createHash4, randomBytes as randomBytes5, randomUUID as randomUUID3 } from "node:crypto";
 
 // vendor/channel-pack/src/trae-product.ts
 var TRAE_AGENT_HOST = "https://trae-api-cn.mchost.guru";
@@ -43981,7 +44040,7 @@ function traeSOLOHeaders(credential, product, stream, machineIdGeneration = 0) {
 }
 function traeRawChatHeaders(credential, product, channel, machineIdGeneration = 0) {
   const base = traeSOLOHeaders(credential, product, true, machineIdGeneration);
-  const trace = randomBytes4(16).toString("hex");
+  const trace = randomBytes5(16).toString("hex");
   return {
     ...base,
     "User-Agent": "",
@@ -43995,7 +44054,7 @@ function traeRawChatHeaders(credential, product, channel, machineIdGeneration = 
     "X-Ide-Function": channel,
     "X-Request-Id": randomUUID3(),
     "X-Custom-Trace-Id": trace,
-    "X-Flow-Traceparent": `04-${trace}-${randomBytes4(8).toString("hex")}-01`,
+    "X-Flow-Traceparent": `04-${trace}-${randomBytes5(8).toString("hex")}-01`,
     "Request-Traffic-Type": "prod",
     "X-Device-Cpu": "AMD",
     "X-System-Type": "Windows",
@@ -45101,6 +45160,7 @@ var TraeStreamErrorCause = class extends Error {
     this.code = code;
     this.name = "TraeStreamErrorCause";
   }
+  code;
 };
 
 // vendor/channel-pack/src/trae-cooldown-table.ts
@@ -45394,6 +45454,7 @@ var TraeAdapter = class extends LlmAdapter5 {
       (this.product.fallbackModels ?? []).map((model) => [model.id, model])
     );
   }
+  options;
   product;
   fetchImpl;
   /** 动态模型缓存。 */
@@ -46267,6 +46328,7 @@ var TraeModelAccess = class {
   constructor(sources) {
     this.sources = sources;
   }
+  sources;
   snapshots = /* @__PURE__ */ new Map();
   rejected = /* @__PURE__ */ new Map();
   retryAt = Infinity;
@@ -47470,6 +47532,7 @@ var ClineAdapter = class extends LlmAdapter6 {
     );
     this.loadModelsDev = options.loadModelsDev ?? makeClineModelsDevLoader({ fetcher: this.fetchImpl });
   }
+  options;
   product;
   fetchImpl;
   /** 远端模型目录缓存（首次成功后填充）。 */
@@ -48239,6 +48302,7 @@ var LoomyAdapter = class extends LlmAdapter7 {
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.fallbackIndex = new Map(this.product.fallbackModels.map((model) => [model.id, model]));
   }
+  options;
   product;
   fetchImpl;
   /** 兜底模型索引（id → 条目）。 */
@@ -48503,7 +48567,7 @@ function registerLoomyLlm(ctx, options) {
 import { LlmAdapter as LlmAdapter8, LlmError as LlmError11, ReasoningEffortId as ReasoningEffortId8 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/raccoon.ts
-import { createCipheriv, randomBytes as randomBytes5 } from "node:crypto";
+import { createCipheriv, randomBytes as randomBytes6 } from "node:crypto";
 var RACCOON_API_BASE = "https://xiaohuanxiong.com";
 var RACCOON_POINTS_PREFIX = "/api/web/points/v1";
 var RACCOON_DESKTOP_PREFIX = "/api/web/desktop/v1";
@@ -48547,7 +48611,7 @@ function isRaccoonRefreshable(credential) {
 }
 function encryptRaccoonPhone(phone, iv) {
   const key = Buffer.from(RACCOON_PHONE_CIPHER_SECRET, "utf8");
-  const nonce = iv ?? randomBytes5(16);
+  const nonce = iv ?? randomBytes6(16);
   const cipher = createCipheriv("aes-128-cfb", key, nonce);
   cipher.setAutoPadding(false);
   const ciphertext = Buffer.concat([cipher.update(Buffer.from(phone, "utf8")), cipher.final()]);
@@ -48725,6 +48789,7 @@ var RaccoonAdapter = class extends LlmAdapter8 {
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.fallbackIndex = new Map(this.product.fallbackModels.map((model) => [model.id, model]));
   }
+  options;
   product;
   fetchImpl;
   /** 兜底模型索引（id → 条目）。 */
@@ -49090,6 +49155,8 @@ var RefreshScheduler = class {
     this.refresh = refresh;
     this.onError = onError;
   }
+  refresh;
+  onError;
   timer;
   pending = false;
   /** 调度代号：stop()/arm() 都会推进它，用于让在途 run() 放弃失败后的重试武装。 */
@@ -49923,6 +49990,7 @@ var BuddyAuth = class extends Service2 {
     this.product = product;
     this.credentialRefName = this.product.defaultCredentialRef;
   }
+  options;
   /** 本实例所属的产品配置（CodeBuddy 或 WorkBuddy）。 */
   product;
   /**
@@ -50461,6 +50529,7 @@ var LobsteraiAuth = class extends Service3 {
       ...this.options.fetcher === void 0 ? {} : { fetcher: this.options.fetcher }
     });
   }
+  options;
   /** 本实例所属的产品配置。 */
   product;
   /**
@@ -51088,6 +51157,7 @@ var QoderAuth = class extends Service4 {
     this.product = product;
     this.credentialRefName = this.product.defaultCredentialRef;
   }
+  options;
   /** 本实例所属的产品配置。 */
   product;
   /** 本实例默认读写的凭据 ref 名称（`QODER_ACCESS_TOKEN`）。 */
@@ -51833,6 +51903,7 @@ var TraeAuth = class _TraeAuth extends Service5 {
     this.product = product;
     this.credentialRefName = this.product.defaultCredentialRef;
   }
+  options;
   /** 本实例所属的产品配置。 */
   product;
   /** 本实例默认读写的凭据 ref 名称（`TRAE_ACCESS_TOKEN`）。 */
@@ -52588,6 +52659,7 @@ var ClineAuth = class extends Service6 {
     this.product = product;
     this.credentialRefName = this.product.defaultCredentialRef;
   }
+  options;
   /** 本实例所属的产品配置。 */
   product;
   /** 本实例默认读写的凭据 ref 名称（`CLINE_ACCESS_TOKEN`）。 */
@@ -52938,7 +53010,7 @@ import { credentialRef as credentialRef8 } from "@deepseek-ai/dsh-credentials";
 import { randomUUID as randomUUID6 } from "node:crypto";
 
 // vendor/channel-pack/src/loomy-sign.ts
-import { createHash as createHash5, createHmac, randomUUID as randomUUID5 } from "node:crypto";
+import { createHash as createHash5, createHmac as createHmac2, randomUUID as randomUUID5 } from "node:crypto";
 function loomyContentMd5(body) {
   if (body.length === 0) return "";
   return createHash5("md5").update(body, "utf8").digest("base64");
@@ -52984,7 +53056,7 @@ function loomyAuthHeaders(options) {
   const contentType = options.contentType ?? "application/json";
   const body = options.body ?? "";
   const stringToSign = buildLoomySigningString({ ...options, contentType, body, date, nonce });
-  const signature = createHmac("sha1", options.accessKeySecret).update(stringToSign, "utf8").digest("base64");
+  const signature = createHmac2("sha1", options.accessKeySecret).update(stringToSign, "utf8").digest("base64");
   const headers = {
     Authorization: `account ${options.accessKeyId}:${signature}`,
     Date: date,
@@ -53856,6 +53928,7 @@ var LoomyAuth = class extends Service7 {
     this.product = product;
     this.credentialRefName = this.product.defaultCredentialRef;
   }
+  options;
   /** 本实例所属的产品配置。 */
   product;
   /** 本实例默认读写的凭据 ref 名称（`LOOMY_ACCESS_TOKEN`）。 */
@@ -54314,7 +54387,7 @@ async function fetchRaccoonOnboardingStatus(product, credential, fetcher = fetch
 }
 
 // vendor/channel-pack/src/raccoon-oauth.ts
-import { randomBytes as randomBytes6 } from "node:crypto";
+import { randomBytes as randomBytes7 } from "node:crypto";
 function parseEnvelope2(payload, status) {
   const record = typeof payload === "object" && payload !== null && !Array.isArray(payload) ? payload : {};
   const code = typeof record.code === "number" ? record.code : status >= 400 ? status : 0;
@@ -54351,7 +54424,7 @@ async function postJson2(url, body, fetcher, headers = {}) {
   return { envelope: parseEnvelope2(parsed, response.status), status: response.status };
 }
 function generateQrCode() {
-  return randomBytes6(16).toString("hex");
+  return randomBytes7(16).toString("hex");
 }
 function buildQrImageUrl(product, code) {
   const params = new URLSearchParams({ code, appname: "\u5546\u6C64\u5C0F\u6D63\u718A\u5B98\u7F51" });
@@ -55339,6 +55412,7 @@ var RaccoonAuth = class extends Service8 {
     this.product = product;
     this.credentialRefName = this.product.defaultCredentialRef;
   }
+  options;
   /** 本实例所属的产品配置。 */
   product;
   /** 本实例默认读写的凭据 ref 名称。 */
@@ -55734,6 +55808,7 @@ var LoomyBalanceSelector = class {
   constructor(deps) {
     this.deps = deps;
   }
+  deps;
   cache = /* @__PURE__ */ new Map();
   /** 清空缓存（凭据变化、手动刷新余额后调用）。 */
   invalidate(accountId) {
@@ -56130,6 +56205,7 @@ var CdpConnection = class {
       else slot2.resolve(message2.result);
     });
   }
+  ws;
   nextId = 0;
   pending = /* @__PURE__ */ new Map();
   /** 发送一条 CDP 命令并等结果。 */
@@ -56463,6 +56539,7 @@ var ZcodeCaptchaBrowser = class {
     this.options = options;
     this.log = options.log;
   }
+  options;
   child;
   browserWs;
   browserCdp;
@@ -57658,7 +57735,7 @@ function buildCarrierPageHtml(config) {
 }
 
 // vendor/channel-pack/src/zcode-login.ts
-import { randomBytes as randomBytes7, randomUUID as randomUUID8 } from "node:crypto";
+import { randomBytes as randomBytes8, randomUUID as randomUUID8 } from "node:crypto";
 var ZCODE_ORIGIN = "https://zcode.z.ai";
 var ZCODE_OAUTH_CLI_INIT_URL = `${ZCODE_ORIGIN}/api/v1/oauth/cli/init`;
 var zcodeOauthCliPollUrl = (flowId) => `${ZCODE_ORIGIN}/api/v1/oauth/cli/poll/${encodeURIComponent(flowId)}`;
@@ -57669,9 +57746,10 @@ var ZcodeLoginError = class extends Error {
     this.kind = kind;
     this.name = "ZcodeLoginError";
   }
+  kind;
 };
 function generateFlowSecret() {
-  return randomBytes7(32).toString("hex");
+  return randomBytes8(32).toString("hex");
 }
 function generateDeviceMid() {
   return randomUUID8();
@@ -60544,6 +60622,7 @@ var ZcodeAdapter = class extends LlmAdapter9 {
     this.sleepImpl = options.sleep ?? defaultAdapterSleep;
     this.nowImpl = options.now ?? (() => Date.now());
   }
+  options;
   product;
   fetchImpl;
   /** 兜底模型索引（id → 条目）。 */
@@ -62105,7 +62184,7 @@ async function fetchMinimaxCreditBalance(credential, fetcher = fetch, product = 
 }
 
 // vendor/channel-pack/src/gemini.ts
-import { randomBytes as randomBytes8 } from "node:crypto";
+import { randomBytes as randomBytes9 } from "node:crypto";
 import { LlmError as LlmError14, ReasoningEffortId as ReasoningEffortId10 } from "@deepseek-ai/dsh-llm";
 var GEMINI_ENDPOINT_DAILY = "https://daily-cloudcode-pa.googleapis.com";
 var GEMINI_ENDPOINT_SANDBOX = "https://daily-cloudcode-pa.sandbox.googleapis.com";
@@ -62216,7 +62295,7 @@ function marshalAlphabetical(value) {
   return sortedStringify(value);
 }
 function newGeminiRequestId(nowMs = Date.now()) {
-  return `agent/${nowMs}/${randomBytes8(4).toString("hex")}`;
+  return `agent/${nowMs}/${randomBytes9(4).toString("hex")}`;
 }
 var GEMINI_UPSTREAM_FLASH = "gemini-3.8-flash";
 var GEMINI_BUDGET_LOW = 1e3;
@@ -64453,6 +64532,7 @@ var GeminiAdapter = class extends LlmAdapter10 {
     this.options = options;
     this.product = options.product ?? GEMINI;
   }
+  options;
   product;
   providerInfo(provider) {
     const id = typeof provider === "string" && provider.length > 0 ? provider : this.product.id;
@@ -64863,7 +64943,7 @@ __export(officeace_auth_exports, {
   refreshStoredCredential: () => refreshStoredCredential,
   startLogin: () => startLogin
 });
-import { createHash as createHash7, createHmac as createHmac2, randomBytes as randomBytes9, webcrypto } from "node:crypto";
+import { createHash as createHash7, createHmac as createHmac3, randomBytes as randomBytes10, webcrypto } from "node:crypto";
 import { execFile, execFileSync as execFileSync3 } from "node:child_process";
 import * as fs from "node:fs";
 import * as https from "node:https";
@@ -64937,7 +65017,7 @@ async function importDpopPrivateKey(jwk) {
 }
 async function generateDpopJwt(privateKey, publicJwk, htm, htu, nowMs = Date.now()) {
   const header = { typ: "dpop+jwt", alg: "ES256", jwk: { kty: publicJwk.kty, x: publicJwk.x, y: publicJwk.y, crv: publicJwk.crv } };
-  const payload = { htm, htu, iat: Math.floor(nowMs / 1e3), jti: randomBytes9(16).toString("hex") };
+  const payload = { htm, htu, iat: Math.floor(nowMs / 1e3), jti: randomBytes10(16).toString("hex") };
   const input = `${b64(Buffer.from(JSON.stringify(header)))}.${b64(Buffer.from(JSON.stringify(payload)))}`;
   const sig2 = await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privateKey, Buffer.from(input));
   return `${input}.${b64(new Uint8Array(sig2))}`;
@@ -64956,7 +65036,7 @@ async function startLogin() {
   if (typeof state !== "string" || state.length === 0) {
     throw new Error("\u534E\u4E3A\u4E91\u672A\u8FD4\u56DE state");
   }
-  const codeVerifier = b64(randomBytes9(32));
+  const codeVerifier = b64(randomBytes10(32));
   const codeChallenge = createHash7("sha256").update(codeVerifier).digest("base64url");
   const { privateJwk, publicJwk } = await generateDpopKeyPair2();
   const params = new URLSearchParams({
@@ -65011,7 +65091,7 @@ function signHuaweiRequest(method, url, headers, bodyText, accessKey, secretKey)
   const bodyHash = method === "PUT" || method === "PATCH" || method === "POST" ? createHash7("sha256").update(bodyText).digest("hex") : createHash7("sha256").update("").digest("hex");
   const canonicalRequest = [method, canonicalUri, canonicalQuery, canonicalHeaders, signedHeaders.join(";"), bodyHash].join("\n");
   const stringToSign = ["SDK-HMAC-SHA256", xdate, createHash7("sha256").update(canonicalRequest).digest("hex")].join("\n");
-  const sig2 = createHmac2("sha256", secretKey).update(stringToSign).digest("hex");
+  const sig2 = createHmac3("sha256", secretKey).update(stringToSign).digest("hex");
   return {
     ...headers,
     "X-Sdk-Date": xdate,
@@ -65433,9 +65513,9 @@ async function signAndRequest(url, credential, method, body) {
   ].join("\n");
   const scope = `${xdate.slice(0, 8)}/${region}/${service}`;
   const stringToSign = ["V11-HMAC-SHA256", xdate, scope, createHash7("sha256").update(canonicalRequest).digest("hex")].join("\n");
-  const u1 = createHmac2("sha256", credential.access).update(credential.secret).digest();
-  const derivedKey = createHmac2("sha256", u1).update(Buffer.concat([Buffer.from(scope, "utf8"), Buffer.from([1])])).digest().subarray(0, 32).toString("hex");
-  const signature = createHmac2("sha256", Buffer.from(derivedKey, "utf8")).update(stringToSign).digest("hex");
+  const u1 = createHmac3("sha256", credential.access).update(credential.secret).digest();
+  const derivedKey = createHmac3("sha256", u1).update(Buffer.concat([Buffer.from(scope, "utf8"), Buffer.from([1])])).digest().subarray(0, 32).toString("hex");
+  const signature = createHmac3("sha256", Buffer.from(derivedKey, "utf8")).update(stringToSign).digest("hex");
   const r = await fetch(url, {
     method,
     headers: {
@@ -65825,6 +65905,7 @@ var OfficeAceAdapter = class extends LlmAdapter11 {
     super();
     this.options = options;
   }
+  options;
   /** 目录是否已广播过（只广播一次）。 */
   announced = false;
   /** 倍率缓存（listModels 时填充，resolveModel 复用——保持两处名字一致）。 */
@@ -66522,7 +66603,7 @@ async function importBackup(credentials, pool, raw) {
 
 // vendor/channel-pack/src/opencode-rpc.ts
 import { credentialRef as credentialRef13 } from "@deepseek-ai/dsh-credentials";
-import { randomBytes as randomBytes12 } from "node:crypto";
+import { randomBytes as randomBytes13 } from "node:crypto";
 
 // vendor/channel-pack/src/opencode-product.ts
 var OPENCODE = {
@@ -66623,15 +66704,15 @@ function classifyOpencodeError(status, body, headers) {
 }
 
 // vendor/channel-pack/src/opencode-auth.ts
-import { randomBytes as randomBytes11 } from "node:crypto";
+import { randomBytes as randomBytes12 } from "node:crypto";
 
 // vendor/channel-pack/src/opencode.ts
-import { createHash as createHash9, randomBytes as randomBytes10 } from "node:crypto";
+import { createHash as createHash9, randomBytes as randomBytes11 } from "node:crypto";
 var BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 var SESSION_TAIL_LENGTH = 26;
 var SESSION_RANDOM_LENGTH = SESSION_TAIL_LENGTH - 12;
 function randomBase62(length) {
-  const bytes = randomBytes10(length);
+  const bytes = randomBytes11(length);
   let out = "";
   for (let i = 0; i < length; i++) out += BASE62[bytes[i] % BASE62.length];
   return out;
@@ -66650,7 +66731,7 @@ function deriveSessionId() {
   return `ses_${time.toString("hex")}${randomBase62(SESSION_RANDOM_LENGTH)}`;
 }
 function deriveRequestId() {
-  return `req_${randomBytes10(16).toString("hex")}`;
+  return `req_${randomBytes11(16).toString("hex")}`;
 }
 function opencodeUserAgent(override) {
   const value = override?.trim();
@@ -66736,8 +66817,8 @@ function isAnonymousCredential(apiKey) {
 async function ensureDefaultAnonymousSlot(addEntry, writeCredential, listEntries, alreadyHasAnonymous) {
   try {
     if (alreadyHasAnonymous()) return "";
-    const id = `${OPENCODE.id}-anon-${randomBytes11(3).toString("hex")}`;
-    const refName = `OPENCODE_ANON_${randomBytes11(4).toString("hex").toUpperCase()}`;
+    const id = `${OPENCODE.id}-anon-${randomBytes12(3).toString("hex")}`;
+    const refName = `OPENCODE_ANON_${randomBytes12(4).toString("hex").toUpperCase()}`;
     await writeCredential(refName, JSON.stringify({
       api_key: OPENCODE.anonymousKey,
       nickname: "\u533F\u540D\u901A\u9053"
@@ -66968,8 +67049,8 @@ async function handleOpencodeRpc(ctx, pool, method, payload) {
       }
       case "opencode.addAnonymous": {
         const req = call.payload;
-        const id = `${OPENCODE.id}-anon-${randomBytes12(3).toString("hex")}`;
-        const refName = `OPENCODE_ANON_${randomBytes12(4).toString("hex").toUpperCase()}`;
+        const id = `${OPENCODE.id}-anon-${randomBytes13(3).toString("hex")}`;
+        const refName = `OPENCODE_ANON_${randomBytes13(4).toString("hex").toUpperCase()}`;
         const count2 = pool.listAccountsByProvider(OPENCODE.id).filter((a) => a.id.startsWith(`${OPENCODE.id}-anon-`)).length;
         const nickname = typeof req?.nickname === "string" && req.nickname.trim().length > 0 ? req.nickname.trim() : `\u533F\u540D\u901A\u9053 ${count2 + 1}`;
         await ctx.credentials.set(credentialRef13(refName), JSON.stringify({
@@ -67073,6 +67154,8 @@ var FilePreferenceStore = class {
     this.path = path4;
     this.logger = logger2;
   }
+  path;
+  logger;
   kind = "file";
   load() {
     try {
@@ -67180,6 +67263,7 @@ var BadgeRpcFailure = class extends Error {
     this.detail = detail;
     this.name = "BadgeRpcFailure";
   }
+  detail;
 };
 function createUsageBadge(deps) {
   const now = deps.now ?? (() => Date.now());
@@ -67354,6 +67438,8 @@ var FileAutoCheckinStore = class {
     this.path = path4;
     this.logger = logger2;
   }
+  path;
+  logger;
   kind = "file";
   load() {
     try {
@@ -70571,7 +70657,7 @@ import { join as join11 } from "node:path";
 
 // vendor/channel-pack/src/openai-gateway/auth.ts
 import { mkdirSync as mkdirSync9, readFileSync as readFileSync10, renameSync as renameSync8, writeFileSync as writeFileSync9, existsSync as existsSync10 } from "node:fs";
-import { randomBytes as randomBytes13 } from "node:crypto";
+import { randomBytes as randomBytes14 } from "node:crypto";
 import { join as join10 } from "node:path";
 var KEY_FILE = "api-key";
 var KEY_PATTERN2 = /^[A-Za-z0-9_-]{43}$/;
@@ -70591,7 +70677,7 @@ function loadOrCreateApiKey(home, env = process.env) {
       `\u7F51\u5173\u5BC6\u94A5\u6587\u4EF6\u5185\u5BB9\u5F02\u5E38\uFF08\u4E0D\u662F\u672C\u63D2\u4EF6\u751F\u6210\u7684\u5F62\u6001\uFF09\uFF1A${path4}\u3002\u53EF\u80FD\u662F\u88AB\u624B\u5DE5\u7F16\u8F91\u6216\u88AB\u5176\u5B83\u7A0B\u5E8F\u6539\u5199\uFF1B\u672C\u63D2\u4EF6\u4E0D\u4F1A\u9759\u9ED8\u66F4\u6362\u5B83\uFF0C\u5426\u5219\u5DF2\u914D\u7F6E\u7684\u5BA2\u6237\u7AEF\u4F1A\u5168\u90E8\u5931\u6548\u3002\u5982\u9700\u66F4\u6362\uFF1A\u5220\u9664\u8BE5\u6587\u4EF6\u540E\u91CD\u542F DSH\uFF08\u4F1A\u91CD\u65B0\u751F\u6210\uFF09\uFF0C\u6216\u6539\u7528 DSH_OPENAI_GATEWAY_API_KEY \u73AF\u5883\u53D8\u91CF\u3002`
     );
   }
-  const key = randomBytes13(32).toString("base64url");
+  const key = randomBytes14(32).toString("base64url");
   mkdirSync9(directory, { recursive: true });
   const temporary = `${path4}.${process.pid}.${Date.now()}.tmp`;
   writeFileSync9(temporary, key, { encoding: "utf8", mode: 384 });
@@ -70697,6 +70783,9 @@ var OpenAiGatewayError = class extends Error {
     this.code = code;
     this.name = "OpenAiGatewayError";
   }
+  status;
+  type;
+  code;
 };
 var GATEWAY_SOURCE_KIND = "openai-gateway";
 function normalizeMaxTokens(value, provider, model) {
@@ -72466,6 +72555,8 @@ var FileLedgerStore = class {
     this.days = this.readFile();
     this.written = cloneDays(this.days);
   }
+  path;
+  logger;
   days = /* @__PURE__ */ new Map();
   /**
    * **已落盘基线**：上次成功写盘时各桶的快照。
@@ -72673,6 +72764,7 @@ var BuddyBalanceSelector = class {
   constructor(deps) {
     this.deps = deps;
   }
+  deps;
   cache = /* @__PURE__ */ new Map();
   /** 清空缓存（凭据变化、手动刷新余额、领取积分后调用）。 */
   invalidate(accountId) {
@@ -72890,7 +72982,7 @@ async function fetchMinimaxUserIdentity(credential, fetcher = fetch, product) {
 }
 
 // vendor/channel-pack/src/minimax-oauth.ts
-import { createHash as createHash11, randomBytes as randomBytes14 } from "node:crypto";
+import { createHash as createHash11, randomBytes as randomBytes15 } from "node:crypto";
 var MinimaxLoginCancelledError = class extends Error {
   constructor(message2 = "\u7528\u6237\u53D6\u6D88\u4E86 MiniMax \u6388\u6743") {
     super(message2);
@@ -72989,7 +73081,7 @@ function parseMinimaxTokenGrant(payload, previousRefreshToken, product = MINIMAX
   };
 }
 function createMinimaxPkce() {
-  const codeVerifier = randomBytes14(32).toString("base64url");
+  const codeVerifier = randomBytes15(32).toString("base64url");
   const codeChallenge = createHash11("sha256").update(codeVerifier, "ascii").digest("base64url");
   return { codeVerifier, codeChallenge };
 }
@@ -73109,6 +73201,7 @@ var MinimaxAuth = class extends Service10 {
     this.product = product;
     this.credentialRefName = product.defaultCredentialRef;
   }
+  options;
   /** 本实例所属的产品配置。 */
   product;
   /** 本实例默认读写的凭据 ref 名称。 */
@@ -73863,6 +73956,7 @@ var MinimaxAdapter = class extends LlmAdapter12 {
     );
     this.product = options.product ?? MINIMAX;
   }
+  options;
   product;
   remoteModels;
   /** 目录加载闸门：并发去重 + 失败/空结果冷却（见 `remote-catalog-gate.ts`）。 */
@@ -74236,7 +74330,7 @@ function createChannelFetch(options = {}) {
 
 // vendor/channel-pack/src/gemini-oauth.ts
 import { createServer as createServer8 } from "node:http";
-import { randomBytes as randomBytes15 } from "node:crypto";
+import { randomBytes as randomBytes16 } from "node:crypto";
 var GEMINI_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 var GEMINI_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 var GEMINI_USERINFO_ENDPOINT = "https://www.googleapis.com/oauth2/v2/userinfo";
@@ -74476,7 +74570,7 @@ async function listenCallback(handler, preferredPort) {
   return attempt(preferredPort);
 }
 async function startGeminiOAuthFlow(options = {}) {
-  const state = randomBytes15(16).toString("hex");
+  const state = randomBytes16(16).toString("hex");
   let resolveCode = () => {
   };
   let rejectCode = () => {
@@ -74574,6 +74668,7 @@ var GeminiAuth = class extends Service11 {
     this.product = product;
     this.credentialRefName = product.defaultCredentialRef;
   }
+  options;
   /** 本实例所属的产品配置。 */
   product;
   /** 本实例默认读写的凭据 ref 名称。 */
@@ -74886,7 +74981,7 @@ import { Service as Service12 } from "@deepseek-ai/cordis";
 import { credentialRef as credentialRef17 } from "@deepseek-ai/dsh-credentials";
 
 // vendor/channel-pack/src/accio.ts
-import { createHash as createHash12, randomBytes as randomBytes16, randomUUID as randomUUID14 } from "node:crypto";
+import { createHash as createHash12, randomBytes as randomBytes17, randomUUID as randomUUID14 } from "node:crypto";
 function accioExpiresAtMs(raw) {
   const n = typeof raw === "number" ? raw : Number(raw);
   if (!Number.isFinite(n) || n <= 0) return void 0;
@@ -74910,7 +75005,7 @@ function accioSgK(requestId) {
   return createHash12("md5").update(requestId, "utf8").digest("hex");
 }
 function accioMessageId(requestId) {
-  return createHash12("md5").update(`${requestId}:${randomBytes16(16).toString("hex")}`, "utf8").digest("hex");
+  return createHash12("md5").update(`${requestId}:${randomBytes17(16).toString("hex")}`, "utf8").digest("hex");
 }
 function accioToSnake(value) {
   if (Array.isArray(value)) return value.map((v) => accioToSnake(v));
@@ -74986,15 +75081,15 @@ function accioHeaders(options) {
 }
 
 // vendor/channel-pack/src/accio-oauth.ts
-import { createHash as createHash13, randomBytes as randomBytes17 } from "node:crypto";
+import { createHash as createHash13, randomBytes as randomBytes18 } from "node:crypto";
 import { execFile as execFile3 } from "node:child_process";
 function createAccioPkcePair() {
-  const verifier = randomBytes17(48).toString("base64url");
+  const verifier = randomBytes18(48).toString("base64url");
   const challenge = createHash13("sha256").update(verifier).digest("base64url");
   return { verifier, challenge };
 }
 function createAccioState() {
-  return randomBytes17(32).toString("hex");
+  return randomBytes18(32).toString("hex");
 }
 function buildAccioAuthUrl(options) {
   const params = new URLSearchParams({
@@ -75003,7 +75098,7 @@ function buildAccioAuthUrl(options) {
     code_challenge: options.codeChallenge,
     code_challenge_method: "S256",
     client_id: ACCIO.clientId,
-    ttid: `ttid_${randomBytes17(16).toString("hex")}`,
+    ttid: `ttid_${randomBytes18(16).toString("hex")}`,
     language: "zh"
   });
   return `${ACCIO.loginBaseUrlOf(options.region)}/login?${params.toString()}`;
@@ -75185,6 +75280,7 @@ var AccioAuth = class extends Service12 {
     this.options = options;
     this.credentialRefName = ACCIO.defaultCredentialRef;
   }
+  options;
   /** 本实例默认读写的凭据 ref 名称（`ACCIO_ACCESS_TOKEN`）。 */
   credentialRefName;
   /**
@@ -76674,6 +76770,7 @@ var AccioAdapter = class extends LlmAdapter13 {
       }
     );
   }
+  options;
   product;
   fetchImpl;
   utdid;
@@ -77872,6 +77969,8 @@ var GeminiSigStore = class {
     this.logger = logger2;
     this.entries = this.load();
   }
+  path;
+  logger;
   entries;
   dirty = false;
   /** 当前条目数（诊断用）。 */
@@ -78387,6 +78486,7 @@ var OpencodeAdapter = class extends LlmAdapter15 {
     super();
     this.options = options;
   }
+  options;
   providerInfo(provider) {
     const id = typeof provider === "string" && provider.length > 0 ? provider : OPENCODE.id;
     return { id, name: OPENCODE.displayName };

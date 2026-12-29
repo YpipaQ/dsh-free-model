@@ -18,6 +18,7 @@ import {
   ReasoningEffortId,
 } from '@deepseek-ai/dsh-llm'
 import { readCacheTokenCount } from './cache-token-count.js'
+import { conversationHeader, makeConversationKey } from './buddy-conversation-header.js'
 import { AccountPool, providerCatalogVisible } from './account-pool.js'
 import { resolveCacheKey } from './cache-key.js'
 import { RemoteCatalogGate } from './remote-catalog-gate.js'
@@ -79,6 +80,10 @@ function isDeepSeekModel(model: string): boolean {
  * 本常量只表示 CodeBuddy 那一份取值，不再代表所有产品。
  */
 export const PROVIDER = 'buddy'
+
+// #234：会话稳定 X-Conversation-ID 的派生逻辑在 buddy-conversation-header.ts（可单测）；
+// 此处只持进程级派生密钥。
+const conversationKey = makeConversationKey()
 
 /** 静态默认模型（对齐 /v3/config 返回的 craft agent models；动态拉取失败时的兜底）。 */
 const DEFAULT_MODELS: readonly string[] = [
@@ -1680,7 +1685,7 @@ export class BuddyAdapter extends LlmAdapter {
     const body = JSON.stringify(bodyObj)
 
     // 4. 发送请求（401/403 时刷新当前账号一次，仍失败则换号重试）
-    let response = await this.send(credential, body, options)
+    let response = await this.send(credential, body, options, currentAccountId)
     if (!response.ok && (response.status === 401 || response.status === 403)) {
       // ⚠️ 腾讯侧的安全策略拦截（`code:11140`）**也回 HTTP 403**。实测确认它是
       // **账号级**拦截（同一请求体在池里 7 个账号上「2 通 4 拦 1 限流」），因此
@@ -1735,7 +1740,7 @@ export class BuddyAdapter extends LlmAdapter {
       }
       if (refreshedCredential !== undefined && refreshedCredential.access_token.length > 0) {
         credential = refreshedCredential
-        response = await this.send(credential, body, options)
+        response = await this.send(credential, body, options, currentAccountId)
         if (response.ok) {
           yield* this.consumeSse(response, options, currentAccountId)
           return
@@ -1772,7 +1777,7 @@ export class BuddyAdapter extends LlmAdapter {
           rotated = true
           credential = next.credential as BuddyCredential
           currentAccountId = next.entry.id
-          response = await this.send(credential, body, options)
+          response = await this.send(credential, body, options, currentAccountId)
           if (response.ok) {
             yield* this.consumeSse(response, options, currentAccountId)
             return
@@ -1904,7 +1909,7 @@ export class BuddyAdapter extends LlmAdapter {
             + `—— 不换号、不写限流标记：饱和是模型级，池里其它账号会撞同一堵墙`,
           )
           await sleepMs(waitMs)
-          response = await this.send(credential, body, options)
+          response = await this.send(credential, body, options, currentAccountId)
           if (response.ok) {
             yield* this.consumeSse(response, options, currentAccountId)
             return
@@ -2049,7 +2054,7 @@ export class BuddyAdapter extends LlmAdapter {
           tried.add(next.entry.id)
           credential = next.credential as BuddyCredential
           currentAccountId = next.entry.id
-          response = await this.send(credential, body, options)
+          response = await this.send(credential, body, options, currentAccountId)
           if (response.ok) {
             yield* this.consumeSse(response, options, currentAccountId)
             return
@@ -2133,6 +2138,7 @@ export class BuddyAdapter extends LlmAdapter {
     credential: BuddyCredential,
     body: string,
     options: GenerateOptions,
+    accountId: string,
   ): Promise<Response> {
     const headers = new Headers(attributionHeaders())
     headers.set('Authorization', `Bearer ${credential.access_token}`)
@@ -2166,13 +2172,17 @@ export class BuddyAdapter extends LlmAdapter {
     // 一致**；三枚填空串 400；逐请求判定、非账号封禁、非状态粘性；内容无关。
     // 多数账号不带也 200（无害），故**三条出站路径都必须发**，删任何一枚都会让
     // 「要求三头」的账号整条渠道不可用 —— 别按「多数账号无害」把它删了。
-    // 语义：逐请求一次性 id（上游只当 completion id 的种子 + 准入判据），
-    // ⚠️ 刻意不复用前缀缓存的 sessionId（`cacheKeyFor` 的返回值）—— 那是
-    // `prompt_cache_key` 的分桶键，要求**跨请求稳定**；这里是逐请求一次性，两码事。
-    const conversationId = crypto.randomUUID().replace(/-/g, '')
+    // 语义：三头是**准入必需**的 id（见上）。#234 起，对
+    // `product.sessionConversationModels` 列出的模型，X-Conversation-ID 按
+    // (产品, 账号, 用户, 会话) 派生**会话稳定**值以命中前缀缓存；请求 ID / 消息 ID
+    // 仍每次刷新。其余模型三枚都退回逐请求随机（原行为）。
+    // ⚠️ 会话头不直接复用 `prompt_cache_key`（`cacheKeyFor` 的返回值）：二者分桶
+    // 语义不同，这里按独立密钥 + 账号/会话标识派生。
+    const requestId = crypto.randomUUID().replace(/-/g, '')
+    const conversationId = conversationHeader(this.product, options, accountId, credential.user_id, requestId, conversationKey)
     headers.set('X-Conversation-ID', conversationId)
-    headers.set('X-Conversation-Request-ID', conversationId)
-    headers.set('X-Conversation-Message-ID', conversationId)
+    headers.set('X-Conversation-Request-ID', requestId)
+    headers.set('X-Conversation-Message-ID', requestId)
     headers.set('X-IDE-Name', this.product.attributionName)
     headers.set('X-IDE-Type', this.product.attributionName)
     headers.set('X-IDE-Version', this.product.clientVersion)

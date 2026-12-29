@@ -110,6 +110,19 @@ export interface BuddyProduct {
    */
   userAgentByModelFamily?: readonly BuddyUserAgentRule[]
   /**
+   * 主对话中按「(产品, 账号, 会话)」稳定 `X-Conversation-ID` 的模型白名单。
+   *
+   * 未列入（或缺少 sessionId / 账号标识 / 非主对话）时，会话头逐请求随机生成
+   * —— 与改动前行为一致。用途：前缀缓存以会话为桶，逐请求换会话头会让上游
+   * 反复逐出缓存（实测 `hy4.1-flash` 命中率约 0%）。列入后由
+   * `buddy-adapter.ts` 的 `conversationHeader()` 派生稳定值。
+   *
+   * ⚠️ **只按模型实证扩容**，不要按「同族」推：上游在本机把 `hy4flash` 也加进来后，
+   * 上游直接回 `HTTP 403 code 11140「request illegal」`（复用同一值被安全策略判异常）。
+   * 故 `hy4flash` / `hy4flash-free` 等**不得**凭猜测加入。
+   */
+  sessionConversationModels?: readonly string[]
+  /**
    * 归属头名（`X-IDE-Name` / `X-IDE-Type` / `X-Product` 三头共用同一取值）。
    *
    * 注意语义：`X-Product` 是**用量归属名**，不是部署类型 —— 历史实现把它发成
@@ -282,6 +295,11 @@ export const CODEBUDDY: BuddyProduct = {
   cliVersion: '2.137.1',
   defaultCredentialRef: 'BUDDY_ACCESS_TOKEN',
   appendSessionParams: false,
+  // 与上游 gitee cdb7aca0 对齐：deepseek-v4.1-flash 走会话稳定头（上游 e2e「Flash
+  // 连续三轮」验证可完成推理、请求/消息头仍逐次刷新）。另按本地运行统计，hy4.1-flash
+  // 在 CodeBuddy 上长期命中率约 0%，一并列入以吃回上游前缀缓存。
+  // ⚠️ 不扩到 hy4flash / hy4flash-free（上游实测触发 403/11140）。
+  sessionConversationModels: ['deepseek-v4.1-flash', 'hy4.1-flash'],
   fallbackModels: CODEBUDDY_FALLBACK_MODELS,
 }
 
@@ -436,6 +454,9 @@ export const WORKBUDDY: BuddyProduct = {
   defaultCredentialRef: 'WORKBUDDY_ACCESS_TOKEN',
   appendSessionParams: true,
   pluginVersion: '5.5.2',
+  // WorkBuddy 国际版：与上游 gitee 78d50b7f 一致，hy4.1-flash 走会话稳定头
+  // （上游实测命中率 4.0% → 95.5%）。⚠️ 不扩到 hy4flash（会触发 403/11140）。
+  sessionConversationModels: ['hy4.1-flash'],
   fallbackModels: WORKBUDDY_FALLBACK_MODELS,
 }
 

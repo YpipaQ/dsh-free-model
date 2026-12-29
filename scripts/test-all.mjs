@@ -95,6 +95,9 @@ const suites = [
   // 前缀缓存分桶键必须逐请求取 `options.sessionId`（实例常量会让全进程共用一个
   // 随机 key，多会话互相逐出缓存 ⇒ hy4std 实测只 24.4% 命中）。
   ['channel-cache-key', 'channel-cache-key-test.mjs', []],
+  // 会话稳定 X-Conversation-ID（hy4.1-flash 命中缓存）：纯函数单测，钉住
+  // 「白名单内按会话稳定、白名单外逐请求随机、缺标识/辅助请求兜底」三段判据。
+  ['channel-cache-header', 'channel-cache-header-test.mjs', ['--experimental-strip-types']],
   // CodeArts 上下文窗口必须恒有值：查不到就省略 `context` 会让界面既无占用条
   // 也无「已用 N%」（带日期后缀的模型不在静态表里，正是现场形态）。
   ['channel-codearts-context', 'channel-codearts-context-test.mjs', []],
