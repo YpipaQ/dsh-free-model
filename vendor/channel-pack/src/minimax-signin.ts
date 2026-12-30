@@ -44,8 +44,31 @@ import type { MinimaxProduct } from './minimax-product.js'
 /** 上游对「该账号当前不可领取每日签到积分」的业务码（HTTP 200 + `base_resp.status_code`）。 */
 export const MINIMAX_CHECKIN_UNAVAILABLE_CODE = 1406010471
 
-/** 与官方 CLI 0.8.8 对齐的 `desktop_version`；服务端用它参与 `yy` 签名校验。 */
+/**
+ * 签到网页形状的 `desktop_version`。网页形状仍保留 `is_desktop/desktop_version`
+ * 这对字段（上游 2026-12-30 的 web shape 用 0.6.12），但其余指纹与 UA 必须是
+ * 浏览器形态，否则服务端回「合成成功」而积分不到账。
+ */
 export const MINIMAX_SIGNIN_DESKTOP_VERSION = '0.8.8'
+
+/** 仅签到状态和领取使用网页参数与网页 UA（上游 2026-12-30 实测）。 */
+const MINIMAX_WEB_USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36'
+
+/** 网页形状的固定指纹查询参数（`uuid`/`device_id` 按站点+账号派生，见下）。 */
+const MINIMAX_WEB_QUERY: Readonly<Record<string, string>> = Object.freeze({
+  device_platform: 'web',
+  is_desktop: '1',
+  desktop_version: '0.6.12',
+  client: 'web',
+  os_name: 'macOS',
+  browser_name: 'Chrome',
+  device_memory: '16',
+  cpu_core_num: '4',
+  browser_language: 'zh-CN',
+  browser_platform: 'MacIntel',
+  screen_width: '1680',
+  screen_height: '1050',
+})
 
 /** 官方 `x-signature` 计算式里固定拼接的盐。 */
 const MINIMAX_SIGNIN_SIGNATURE_SALT = 'I*7Cf%WZ#S&%1RlZJ&C2'
@@ -119,14 +142,21 @@ export function buildMinimaxSignedSigninRequest(
   const timezoneOffsetSeconds = options.timezoneOffsetSeconds
     ?? -new Date(nowMs).getTimezoneOffset() * 60
 
+  // 网页形状的设备标识按站点和账号隔离：缺失真实 ID 时按凭据隔离，避免未知账号共用固定值。
+  const identity = userId && userId !== '0' ? `user:${userId}` : `token:${credential.access_token}`
+  const digest = createHash('sha256').update(`minimax-checkin:${product.id}:${identity}`).digest()
+  digest.writeUInt8((digest.readUInt8(6) & 0x0f) | 0x80, 6)
+  digest.writeUInt8((digest.readUInt8(8) & 0x3f) | 0x80, 8)
+  const hex = digest.toString('hex', 0, 16)
+  const webUuid = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
+  const webDeviceId = String(10000000 + digest.readUInt32BE(16) % 90000000)
+
   const url = new URL(`${product.apiHost}${pathName}`)
-  url.search = new URLSearchParams({
-    device_platform: 'web',
+  const params = new URLSearchParams({
+    device_platform: 'mcode',
     biz_id: '3',
     app_id: '3001',
     version_code: '22201',
-    is_desktop: '1',
-    desktop_version: MINIMAX_SIGNIN_DESKTOP_VERSION,
     unix: String(nowMs),
     timezone_offset: String(timezoneOffsetSeconds),
     sys_language: lang,
@@ -136,8 +166,12 @@ export function buildMinimaxSignedSigninRequest(
     browser_name: 'mcode',
     user_id: userId,
     client: 'mcode',
-    timezone_id: timezoneId,
-  }).toString()
+  })
+  for (const [key, value] of Object.entries(MINIMAX_WEB_QUERY)) params.set(key, value)
+  params.set('uuid', webUuid)
+  params.set('device_id', webDeviceId)
+  params.set('timezone_id', timezoneId)
+  url.search = params.toString()
 
   const rawBody = body ?? ''
   const yyBody = body ?? '{}'
@@ -147,7 +181,7 @@ export function buildMinimaxSignedSigninRequest(
   const headers = new Headers()
   headers.set('Accept', 'application/json')
   headers.set('Content-Type', 'application/json')
-  headers.set('User-Agent', 'MiniMaxCode')
+  headers.set('User-Agent', MINIMAX_WEB_USER_AGENT)
   headers.set('Authorization', `Bearer ${credential.access_token}`)
   headers.set('yy', md5Hex(`${encodeURIComponent(signedPath)}_${yyBody}${md5Hex(String(nowMs))}ooui`))
   headers.set('x-timestamp', String(timestampSec))

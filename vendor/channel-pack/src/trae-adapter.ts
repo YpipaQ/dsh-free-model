@@ -61,12 +61,16 @@ import {
 import {
   classifyTraeError,
   classifyTraeStreamCode,
+  isTraeContextSizeRejection,
+  isTraeEndpointRejection,
   isRotatableTraeStreamCode,
   recordsTraeRateLimit,
   shouldRotateTraeAccount,
   TraeStreamErrorCause,
   type TraeErrorKind,
 } from './trae-errors.js'
+import { tokensOfText } from './token-estimate.js'
+import { isTraeAgentTaskChatEnabled, newAgentTaskSessionId, openAgentTaskStreamResponse } from './trae-agent-task.js'
 import { traeCooldownFor } from './trae-cooldown-table.js'
 import { dropBlankWireMessages, normalizeHarnessMessages } from './message-shape.js'
 import {
@@ -294,6 +298,12 @@ export interface TraeAdapterOptions {
   /** 动态拉取远端模型列表；失败时回退到 `product.fallbackModels`。 */
   fetchRemoteModels?: () => Promise<TraeRemoteModel[]>
   fetchImpl?: typeof fetch
+  /**
+   * 对话协议通道：`agent-task`（默认，官方 `create_agent_task`，AES-GCM 加密体），
+   * 或 `legacy`（旧 `llm_utils_chat`，上游自 2026-12 起对该端点返回 403 access_rejected）。
+   * 不传时读环境变量 `DSH_TRAE_CHAT_TRANSPORT`（legacy/llm_utils_chat/off/0 回退旧通道）。
+   */
+  chatTransport?: 'agent-task' | 'legacy'
   /** 多账号池（用于限流时切换账号）。 */
   accountPool?: AccountPool
   /**
@@ -717,6 +727,149 @@ export function isTraePlanLimitBody(body: string): boolean {
 }
 
 /**
+ * 实测的 `create_agent_task` 上下文闸门：约 128k token 起上游回 403 `access_rejected`。
+ * 取 110k 作判据（留 15% 余量）；超过它又收到 `access_rejected` 就归 `CONTEXT_WINDOW_EXCEEDED`
+ * （宿主会压缩重试），而不是终态的 `INVALID_REQUEST`（GitHub #303）。
+ */
+export const TRAE_LIKELY_CONTEXT_LIMIT_TOKENS = 110_000
+
+/**
+ * 只估算 **messages** 的 token（CJK 加权，不含 tools）。
+ * 闸门只看 messages 文本（实测 25 万 token 的工具表也能过、480KB 文本过、512KB 拒）。
+ */
+export function estimateTraeMessageTokens(openaiBody: { messages?: unknown }): number {
+  const tokensOf = (value: unknown): number => {
+    if (typeof value === 'string') return tokensOfText(value)
+    if (Array.isArray(value)) return value.reduce<number>((sum, item) => sum + tokensOf(item), 0)
+    if (value !== null && typeof value === 'object') {
+      return Object.values(value as Record<string, unknown>).reduce<number>((sum, item) => sum + tokensOf(item), 0)
+    }
+    return 0
+  }
+  return Math.ceil(tokensOf(openaiBody.messages))
+}
+
+/**
+ * `access_rejected` 但输入明显超过实测窗口时的错误：必须抛 `CONTEXT_WINDOW_EXCEEDED`
+ * 让宿主压缩重试；误当 `INVALID_REQUEST` 是终态（用户只能手动开新会话）。
+ */
+function traeContextOverflowError(model: string, body: string, tokens: number): LlmError {
+  return new LlmError(
+    `trae: 输入约 ${Math.round(tokens / 1000)}k token，超过该端点的实测窗口`
+      + `（约 ${Math.round(TRAE_LIKELY_CONTEXT_LIMIT_TOKENS / 1000)}k 起会被上游拒绝：`
+      + `实测 480KB 文本通过、512KB 被拒，HTTP 403 ${errorDetail(body)}）。`
+      + '这不是凭据问题；已按「上下文超限」上报，宿主会自动压缩后重试；'
+      + '若反复出现，请开新会话或减少一次性的长文本/工具结果。',
+    'CONTEXT_WINDOW_EXCEEDED',
+    { status: 413 },
+  )
+}
+
+/**
+ * `access_rejected` 时是否「换一个全新 `conversation_id` 重试一次」（**默认关**，GitHub #303）。
+ *
+ * 报障者实测「同 conversation 继续发立刻 403、克隆会话能跑一段」，但仍可能只是风控
+ * 冷却到期 ⇒ 先做成显式开关。语义边界：只重试一次、只换 sessionId；
+ * 不刷新 token、不换账号、不写冷却（#292 的三条铁律不动）。
+ */
+export function retryAccessRejectedWithNewConversation(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  const raw = (env.DSH_TRAE_RETRY_ACCESS_REJECTED_NEW_CONVERSATION ?? '').trim().toLowerCase()
+  return raw === '1' || raw === 'true' || raw === 'yes'
+}
+
+/** 从 403 响应头里捞出能跟上游对账的那几个（火山 `x-dsa-*` / 阿里 `x-alicdn-*`）。 */
+function accessRejectedTraceOf(response: Response): string | undefined {
+  const parts: string[] = []
+  for (const key of [
+    'x-tt-logid',
+    'x-tt-trace-id',
+    'x-dsa-trace-id',
+    'x-dsa-origin-status',
+    'x-alicdn-da-ups-status',
+    'server-timing',
+    'server',
+  ]) {
+    const value = response.headers.get(key)
+    if (value !== null && value.length > 0) parts.push(`${key}=${value}`)
+  }
+  return parts.length === 0 ? undefined : parts.join(' ')
+}
+
+/**
+ * 把一次 `create_agent_task` 请求压成一段**不含内容**的形状摘要（GitHub #303）。
+ * 只输出计数与体积（消息条数按角色、工具数、图片数、工具调用条数、序列化体积、采样参数）。
+ * ⚠️ **绝不拼任何 content / 凭据**：body 里 `extra.auth_token` 就是 token。
+ */
+export function summarizeTraeRequestShape(
+  options: { messages?: unknown, tools?: unknown, maxTokens?: number, maxContextWindow?: number, reasoningEffort?: string },
+  bodyLength: number,
+): string {
+  const messages = Array.isArray(options.messages) ? options.messages as Array<Record<string, unknown>> : []
+  const roles: Record<string, number> = {}
+  let images = 0
+  let toolCalls = 0
+  for (const message of messages) {
+    const role = typeof message?.role === 'string' ? message.role : '?'
+    roles[role] = (roles[role] ?? 0) + 1
+    const content = message?.content
+    if (Array.isArray(content)) {
+      for (const block of content as Array<Record<string, unknown>>) {
+        if (block?.type === 'image' || block?.type === 'image_url') images++
+      }
+    }
+    if (Array.isArray(message?.tool_calls)) toolCalls += (message.tool_calls as unknown[]).length
+  }
+  const roleText = Object.entries(roles).map(([k, v]) => `${k}=${v}`).join('/') || 'none'
+  const tools = Array.isArray(options.tools) ? options.tools.length : 0
+  const parts = [
+    `msgs=${messages.length}(${roleText})`,
+    `tools=${tools}`,
+    `imgs=${images}`,
+    `toolCalls=${toolCalls}`,
+    `body=${Math.round(bodyLength / 1024)}KB`,
+  ]
+  if (typeof options.maxTokens === 'number') parts.push(`maxTokens=${options.maxTokens}`)
+  if (typeof options.maxContextWindow === 'number') parts.push(`ctx=${options.maxContextWindow}`)
+  if (typeof options.reasoningEffort === 'string' && options.reasoningEffort.length > 0) {
+    parts.push(`effort=${options.reasoningEffort}`)
+  }
+  return parts.join(' ')
+}
+
+/**
+ * `access_rejected` 的完整错误文案（GitHub #303 / #329）。
+ *
+ * 不把成因断言成单一解释；列已知两道闸门（`available_tool_list` 少于 10 项、
+ * prompt 超过约 128k token）并带上对账头与形状摘要，便于再次定位。
+ */
+function traeAccessRejectedError(
+  model: string,
+  body: string,
+  shape?: string,
+  trace?: string,
+): LlmError {
+  return new LlmError(
+    `trae: 上游拒绝了该端点的对话请求（模型 ${model}，HTTP 403 ${errorDetail(body)}）。`
+      + '这是上游对 `create_agent_task` 的**准入拒绝**（`access_rejected`），不是凭证失效 —— '
+      + '刷新或重新登录不会恢复。**换账号通常也没有用**（我们 4 个账号同时撞过同一道门）。'
+      + '⚠️ 已知的两道闸门（GitHub #329 单变量实测）：'
+      + '① `available_tool_list` 少于 10 项会被直接拒 —— 本插件自 v0.3.0-rc.39 起补满 16 槽位，'
+      + '若你仍看到本错误且插件版本更旧，请先升级；'
+      + '② 同一字段已满足时，**prompt 超过约 128k token（≈515KB 文本）**也会回本错误 —— '
+      + '此时压缩上下文或换更短的任务即可恢复，不必换号。'
+      + '若两条都不成立，请把 `x-tt-logid` 一并反馈，我们会比对上游规则是否又变了。'
+      + (trace === undefined || trace.length === 0 ? '' : `上游对账头：${trace}。`)
+      + (shape === undefined || shape.length === 0 ? '' : `请求形状：${shape}。`)
+      + '若本插件已是最新版本，请把「插件版本 / 模型 / 发生时间 / 这条原文（含请求形状与对账头）」'
+      + '反馈到仓库 issue：上游的端点准入策略会不定期变化，需要对照实测记录。',
+    'INVALID_REQUEST',
+    { status: 422 },
+  )
+}
+
+/**
  * 组合 SOLO **流内** `event:error` 的文案。
  *
  * `code=4001` 的上游原文是 *"We're sorry, the param is invalid. Please try with a
@@ -793,6 +946,11 @@ export function traeDisplayName(model: TraeRemoteModel): string {
   return `${model.name} · ${current}`
 }
 
+/** 同一 session_id 上游最多接受 3 次无状态轮次（GitHub #298），满则换新一代。 */
+const TRAE_AGENT_TASK_SESSION_MAX_USES = 3
+/** 会话轮换表容量上限（FIFO 淘汰最旧）。 */
+const TRAE_AGENT_TASK_SESSION_TRACK_LIMIT = 256
+
 /**
  * TRAE 模型适配器。
  */
@@ -817,6 +975,8 @@ export class TraeAdapter extends LlmAdapter {
    * {@link TraeAdapter.machineIdGeneration}）。
    */
   private sendCount = 0
+  /** agent-task 会话轮换计数（同 session_id 每满 3 轮换新，防 4000105；GitHub #298）。 */
+  private readonly agentTaskSessions = new Map<string, { current: string, uses: number }>()
 
   constructor(private readonly options: TraeAdapterOptions) {
     super()
@@ -1365,7 +1525,13 @@ export class TraeAdapter extends LlmAdapter {
     //（缺则恒定 `2001`，见 `transformToSOLOBody`）。同一会话内保持连续，
     // 而不是每次随机 —— 与 `prompt_cache_key` 取同一个来源。
     const channel = this.channelFor(options.model)
-    const bodyObj = transformToSOLOBody(openaiBody, undefined, channel, options.sessionId)
+    // 深拷贝后再转 SOLO：保持 `openaiBody` 为 OpenAI 原形（agent-task 通道需要它）。
+    const bodyObj = transformToSOLOBody(
+      JSON.parse(JSON.stringify(openaiBody)) as Record<string, unknown>,
+      undefined,
+      channel,
+      options.sessionId,
+    )
 
     /**
      * raw_chat v2（上游 12-19 迁移）：
@@ -1393,8 +1559,10 @@ export class TraeAdapter extends LlmAdapter {
 
     const body = JSON.stringify(bodyObj)
 
-    // 4. 发送请求（401/403 时刷新一次凭据后重试）
-    let response = await this.send(credential, body, options, rawChannel)
+    // 4. 发送请求（401/403 时刷新一次凭据后重试；端点级拒绝直接快速失败）
+    /** GitHub #303：只在显式开关打开时，为 `access_rejected` 换一个全新 conversation 重试一次。 */
+    let conversationRetried = false
+    let response = await this.send(credential, body, options, rawChannel, openaiBody)
     /**
      * 403 不一定是「凭据过期」：它也可能是业务拒绝（`hard-plan` / `quota-exceeded`
      * / `identity`）。先读响应体判类别 —— 这些类别刷新凭据没有意义（会白烧一次
@@ -1405,6 +1573,33 @@ export class TraeAdapter extends LlmAdapter {
       firstErrorText = await response.text().catch(() => '')
     }
     const firstKind = firstErrorText === undefined ? undefined : classifyTraeError(response.status, firstErrorText)
+    const shapeOf = (): string => summarizeTraeRequestShape(
+      {
+        messages: openaiBody.messages,
+        tools: openaiBody.tools,
+        maxTokens: options.maxTokens,
+        reasoningEffort: options.reasoningEffort,
+      },
+      JSON.stringify(openaiBody).length,
+    )
+    // 端点级拒绝（403 access_rejected，issue #292）：与凭证无关，不刷新 token、不换号、不写冷却。
+    if (!response.ok && response.status === 403 && isTraeEndpointRejection(response.status, firstErrorText ?? '')) {
+      // GitHub #303（默认关）：换新 conversation 重试一次；不刷新 token、不换号、不写冷却。
+      if (!conversationRetried && retryAccessRejectedWithNewConversation()) {
+        conversationRetried = true
+        const freshSessionId = `${String(options.sessionId ?? 'session')}#cr${Date.now().toString(36)}`
+          + Math.random().toString(36).slice(2, 8)
+        response = await this.send(credential, body, { ...options, sessionId: freshSessionId as unknown as typeof options.sessionId }, rawChannel, openaiBody)
+        firstErrorText = response.ok ? undefined : await response.text().catch(() => '')
+      }
+      if (firstErrorText !== undefined) {
+        const estimated = estimateTraeMessageTokens(openaiBody)
+        if (isTraeContextSizeRejection(firstErrorText) && estimated >= TRAE_LIKELY_CONTEXT_LIMIT_TOKENS) {
+          throw traeContextOverflowError(options.model, firstErrorText, estimated)
+        }
+        throw traeAccessRejectedError(options.model, firstErrorText, shapeOf(), accessRejectedTraceOf(response))
+      }
+    }
     if (!response.ok && (response.status === 401 || (response.status === 403
       && firstKind !== 'hard-plan' && firstKind !== 'quota-exceeded' && firstKind !== 'identity'))) {
       if (firstErrorText === undefined) await response.text().catch(() => {})
@@ -1416,7 +1611,7 @@ export class TraeAdapter extends LlmAdapter {
         throw new LlmError('trae: credential expired and refresh failed', 'AUTH', { status: response.status })
       }
       credential = refreshed
-      response = await this.send(credential, body, options, rawChannel)
+      response = await this.send(credential, body, options, rawChannel, openaiBody)
     }
     // 5. 统一的重试 / 换号循环（对齐上游做法）
     //
@@ -1439,7 +1634,7 @@ export class TraeAdapter extends LlmAdapter {
       credential = next.credential
       currentAccountId = next.entry.id
       reportLedgerAccount(this.product.id, currentAccountId)
-      response = await this.send(credential, body, options, rawChannel)
+      response = await this.send(credential, body, options, rawChannel, openaiBody)
       return true
     }
 
@@ -1471,6 +1666,34 @@ export class TraeAdapter extends LlmAdapter {
         let kind = classifyTraeError(status, text)
         // HTTP 错误响应里的**结构化 1005** 直接识别为 hard-plan（见函数注释）。
         if (isTraePlanLimitBody(text)) kind = 'hard-plan'
+        // 端点级拒绝（403 access_rejected，issue #292）：优先于换号；不写冷却、不刷新 token。
+        if (kind === 'access-rejected' || isTraeEndpointRejection(status, text)) {
+          if (!conversationRetried && retryAccessRejectedWithNewConversation()) {
+            conversationRetried = true
+            const freshSessionId = `${String(options.sessionId ?? 'session')}#cr${Date.now().toString(36)}`
+              + Math.random().toString(36).slice(2, 8)
+            response = await this.send(credential, body, { ...options, sessionId: freshSessionId as unknown as typeof options.sessionId }, rawChannel, openaiBody)
+            continue
+          }
+          const estimated = estimateTraeMessageTokens(openaiBody)
+          if (isTraeContextSizeRejection(text) && estimated >= TRAE_LIKELY_CONTEXT_LIMIT_TOKENS) {
+            throw traeContextOverflowError(options.model, text, estimated)
+          }
+          throw traeAccessRejectedError(
+            options.model,
+            text,
+            summarizeTraeRequestShape(
+              {
+                messages: openaiBody.messages,
+                tools: openaiBody.tools,
+                maxTokens: options.maxTokens,
+                reasoningEffort: options.reasoningEffort,
+              },
+              JSON.stringify(openaiBody).length,
+            ),
+            accessRejectedTraceOf(response),
+          )
+        }
         if (this.options.accountPool !== undefined && shouldRotateTraeAccount(kind)) {
           // 先标记再换号：预算耗尽的那次也必须留下标记，否则下次选号又会选回它。
           if (recordsTraeRateLimit(kind)) await markRestriction(kind, traeCooldownFor(kind))
@@ -1519,7 +1742,7 @@ export class TraeAdapter extends LlmAdapter {
         if (!empty || emptyRetried.has(currentAccountId)) throw error
         if (options.signal?.aborted) throw error
         emptyRetried.add(currentAccountId)
-        response = await this.send(credential, body, options, rawChannel)
+        response = await this.send(credential, body, options, rawChannel, openaiBody)
       }
     }
   }
@@ -1530,8 +1753,37 @@ export class TraeAdapter extends LlmAdapter {
     body: string,
     options: GenerateOptions,
     rawChannel?: string,
+    openaiBody?: Record<string, unknown>,
   ): Promise<Response> {
     this.sendCount += 1
+    if (this.useAgentTaskTransport() && openaiBody !== undefined) {
+      const meta = this.remoteMeta.get(options.model)
+      try {
+        return await openAgentTaskStreamResponse(credential, this.product, {
+          fetchImpl: this.fetchImpl,
+          model: options.model,
+          messages: openaiBody.messages,
+          tools: openaiBody.tools as Parameters<typeof openAgentTaskStreamResponse>[2]['tools'],
+          toolChoice: openaiBody.tool_choice,
+          reasoningEffort: typeof openaiBody.reasoning_effort === 'string' ? openaiBody.reasoning_effort : undefined,
+          maxTokens: typeof openaiBody.max_tokens === 'number' ? openaiBody.max_tokens : undefined,
+          temperature: typeof openaiBody.temperature === 'number' ? openaiBody.temperature : undefined,
+          stop: Array.isArray(openaiBody.stop) ? (openaiBody.stop as unknown[]).filter((x): x is string => typeof x === 'string') : undefined,
+          channel: this.channelFor(options.model),
+          maxContextWindow: meta?.maxContextWindow,
+          maxModeOutputTokens: meta?.maxModeOutputTokens,
+          maxMode: this.maxModeFor(options.model),
+          sessionId: options.sessionId as string | undefined,
+          taskSessionId: this.nextAgentTaskSession(options.sessionId as string | undefined),
+          machineIdGeneration: this.machineIdGeneration(),
+          signal: options.signal,
+        })
+      } catch (error) {
+        if (options.signal?.aborted) throw error
+        if (isTransportError(error)) throw new LlmError(`trae: transport error: ${errorMessage(error)}`, 'TRANSPORT', { cause: error as Error })
+        throw error
+      }
+    }
     const headers = new Headers(rawChannel !== undefined
       ? traeRawChatHeaders(credential, this.product, rawChannel, this.machineIdGeneration())
       : traeSOLOHeaders(credential, this.product, true, this.machineIdGeneration()))
@@ -1565,6 +1817,33 @@ export class TraeAdapter extends LlmAdapter {
   private machineIdGeneration(): number {
     if (process.env.DSH_TRAE_ROTATE_MACHINE_ID !== '1') return 0
     return Math.floor(this.sendCount / TRAE_MACHINE_ID_ROTATE_EVERY)
+  }
+
+  /** 当前是否走官方 `create_agent_task` 通道（默认开启；DSH_TRAE_CHAT_TRANSPORT=legacy 回退）。 */
+  private useAgentTaskTransport(): boolean {
+    if (this.options.chatTransport === 'legacy') return false
+    if (this.options.chatTransport === 'agent-task') return true
+    return isTraeAgentTaskChatEnabled(process.env)
+  }
+
+  /** 取本次下发的 task session_id（首 3 轮沿用 DSH 会话 id，之后每满 3 轮换随机新 id）。 */
+  private nextAgentTaskSession(sessionId: string | undefined): string | undefined {
+    if (typeof sessionId !== 'string' || sessionId.trim() === '') return undefined
+    let state = this.agentTaskSessions.get(sessionId)
+    if (state === undefined) {
+      state = { current: sessionId, uses: 0 }
+      if (this.agentTaskSessions.size >= TRAE_AGENT_TASK_SESSION_TRACK_LIMIT) {
+        const oldest = this.agentTaskSessions.keys().next()
+        if (!oldest.done) this.agentTaskSessions.delete(oldest.value)
+      }
+      this.agentTaskSessions.set(sessionId, state)
+    }
+    if (state.uses >= TRAE_AGENT_TASK_SESSION_MAX_USES) {
+      state.current = newAgentTaskSessionId()
+      state.uses = 0
+    }
+    state.uses += 1
+    return state.current
   }
 
   /**

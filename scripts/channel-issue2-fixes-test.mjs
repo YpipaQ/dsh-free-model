@@ -148,10 +148,26 @@ await check('MiniMax 签到请求带官方 query 与 yy / x-timestamp / x-signat
   assert.equal(url.searchParams.get('biz_id'), '3')
   assert.equal(url.searchParams.get('user_id'), 'REAL1', '优先 real_user_id')
   assert.equal(url.searchParams.get('timezone_id'), 'Asia/Shanghai')
+  // 网页形状（上游 2026-12-30 实测：桌面形状会「合成成功」但积分不到账）
+  assert.equal(url.searchParams.get('client'), 'web')
+  assert.equal(url.searchParams.get('browser_name'), 'Chrome')
+  assert.equal(url.searchParams.get('os_name'), 'macOS')
+  assert.equal(url.searchParams.get('desktop_version'), '0.6.12')
+  assert.ok(url.searchParams.get('uuid')?.length === 36, 'uuid 应为网页形状的 UUID')
+  assert.ok(/^\d{8}$/.test(url.searchParams.get('device_id') ?? ''), 'device_id 应为 8 位数字')
+  const another = pack.buildMinimaxSignedSigninRequest(product, credential, '/minimax-cloud/api/v1/signin/claim', 'POST', '{}', {
+    timezoneId: 'Asia/Shanghai', nowMs: 1_700_000_000_000, timezoneOffsetSeconds: 28800,
+  })
+  const url2 = new URL(another.url)
+  const otherUser = pack.buildMinimaxSignedSigninRequest(product, { access_token: 'tok', real_user_id: 'REAL2', user_id: 'UID2' }, '/minimax-cloud/api/v1/signin/claim', 'POST', '{}', {
+    timezoneId: 'Asia/Shanghai', nowMs: 1_700_000_000_000, timezoneOffsetSeconds: 28800,
+  })
+  assert.equal(url2.searchParams.get('uuid'), url.searchParams.get('uuid'), '同账号 uuid 稳定')
+  assert.notEqual(new URL(otherUser.url).searchParams.get('uuid'), url.searchParams.get('uuid'), '不同账号 uuid 不同')
   assert.equal(req.headers.get('yy')?.length, 32)
   assert.equal(req.headers.get('x-timestamp'), '1700000000')
   assert.equal(req.headers.get('x-signature')?.length, 32)
-  assert.equal(req.headers.get('User-Agent'), 'MiniMaxCode')
+  assert.match(req.headers.get('User-Agent') ?? '', /^Mozilla\/5\.0 /, '网页形状用浏览器 UA')
   const fallback = pack.buildMinimaxSignedSigninRequest(product, { access_token: 'tok', user_id: 'UID1' }, '/minimax-cloud/api/v1/signin/status', 'GET', undefined, {
     timezoneId: 'Asia/Shanghai', nowMs: 1_700_000_000_000,
   })

@@ -124,15 +124,15 @@ before importing the plugin (when it is present, the dsh ranges in `peerDependen
 and prereleases participate in the match:
 
 ```json
-"dsh": ">=0.1.2-rc.1 <0.5.0-0"
+"dsh": "*"
 ```
 
-The range covers the 0.1 (from `0.1.2-rc.1`), 0.2, 0.3 and 0.4 generations, bounded above by
-`<0.5.0-0` so the unverified 0.5 line is not admitted early. This repository has verified hosts
-**0.2.2-rc.5**, **0.3.0-alpha.1** and **0.4.0-rc.1** (0.4.0-rc.1 was tested to start and mount the
-settings API). 3.4.2 is refused by 0.3.0-alpha.1 with `incompatible-version` because its old dsh
-peer ranges stopped at 0.2.x; `scripts/version-test.mjs` matches the running host against the
-declaration inside a DSH shell.
+The declaration is deliberately wide open (`engines.dsh` and the DSH-related `peerDependencies`
+are all `*`): DSH's load gate is a pure semver check with no API probing, so a narrow cap only
+makes an unannounced DSH release refuse to load the plugin outright instead of letting it run
+and surface a runtime error where it truly breaks. Verified hosts are **0.2.2-rc.5**,
+**0.3.0-alpha.1** and **0.4.0-rc.1**; `scripts/version-test.mjs` matches the running host against
+the declaration inside a DSH shell.
 
 The trust fence resolves its admission service in two tiers:
 

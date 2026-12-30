@@ -33090,7 +33090,7 @@ function createChannelPackStore(ctx) {
 
 // vendor/channel-pack/src/index.ts
 import { credentialRef as credentialRef18 } from "@deepseek-ai/dsh-credentials";
-import { LlmError as LlmError23 } from "@deepseek-ai/dsh-llm";
+import { LlmError as LlmError24 } from "@deepseek-ai/dsh-llm";
 import Schema2 from "@deepseek-ai/schemastery";
 
 // vendor/channel-pack/src/credential-persist.ts
@@ -36187,8 +36187,8 @@ function resolveToolPairing(messages) {
     if (calls.length === 0) continue;
     const usable = calls.filter((block) => hasUsableToolName(block.name));
     if (usable.length === 0) continue;
-    if (usable.every((block) => allResultIds.has(String(block.id)))) {
-      for (const block of usable) keepCallIds.add(String(block.id));
+    for (const block of usable.filter((block2) => allResultIds.has(String(block2.id)))) {
+      keepCallIds.add(String(block.id));
     }
   }
   const keepResultIds = /* @__PURE__ */ new Set();
@@ -43776,7 +43776,7 @@ function registerQoderLlm(ctx, options) {
 }
 
 // vendor/channel-pack/src/trae-adapter.ts
-import { CONTEXT_WINDOW_EXCEEDED_CODE as CONTEXT_WINDOW_EXCEEDED_CODE3, LlmAdapter as LlmAdapter5, LlmError as LlmError8, ReasoningEffortId as ReasoningEffortId5 } from "@deepseek-ai/dsh-llm";
+import { CONTEXT_WINDOW_EXCEEDED_CODE as CONTEXT_WINDOW_EXCEEDED_CODE3, LlmAdapter as LlmAdapter5, LlmError as LlmError9, ReasoningEffortId as ReasoningEffortId5 } from "@deepseek-ai/dsh-llm";
 import { ToolCallId as ToolCallId5 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/reasoning-ladder.ts
@@ -45107,6 +45107,7 @@ var PLAN_LIMIT_MARKERS = ['"code":1005', "1005"];
 var QUOTA_CODE_MARKERS = ["4008", '"code":4008'];
 var QUOTA_TEXT_MARKERS = ["quota"];
 function classifyTraeError(status, body) {
+  if (isTraeEndpointRejection(status, body)) return "access-rejected";
   const lower = body.toLowerCase();
   for (const marker of PLAN_LIMIT_MARKERS) {
     if (body.includes(marker) && (body.includes("plan") || lower.includes("plan"))) {
@@ -45132,13 +45133,31 @@ function classifyTraeError(status, body) {
   return "none";
 }
 function shouldRotateTraeAccount(kind) {
-  return kind !== "none";
+  return kind !== "none" && kind !== "access-rejected";
 }
 function recordsTraeRateLimit(kind) {
   return kind === "hard-plan" || kind === "soft-rate" || kind === "not-found" || kind === "quota-exceeded";
 }
 function isTraeTerminalError(kind) {
   return kind === "session-dead";
+}
+function isTraeEndpointRejection(status, body) {
+  if (status !== 403) return false;
+  let parsed;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return false;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+  const record = parsed;
+  const nested = record.error !== null && typeof record.error === "object" && !Array.isArray(record.error) ? record.error.message : void 0;
+  return [record.message, record.msg, nested].some(
+    (value) => typeof value === "string" && value.toLowerCase().includes("access_rejected")
+  );
+}
+function isTraeContextSizeRejection(body) {
+  return body.toLowerCase().includes("access_rejected");
 }
 var TRAE_STREAM_ERROR_KINDS = {
   /** 套餐权益不足 ⇒ 长冷却 12h（与 `trae-credits.ts` 的 PlanLimit 同值）。 */
@@ -45162,6 +45181,1472 @@ var TraeStreamErrorCause = class extends Error {
   }
   code;
 };
+
+// vendor/channel-pack/src/token-estimate.ts
+var CJK = /[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
+var WIDE_CODE_POINT = /[\u{1f000}-\u{1faff}\u{20000}-\u{3ffff}]/u;
+function tokensOfText(text) {
+  if (text.length === 0) return 0;
+  let wide = 0;
+  let codePoints = 0;
+  for (const ch of text) {
+    codePoints += 1;
+    if (CJK.test(ch) || WIDE_CODE_POINT.test(ch)) wide += 1;
+  }
+  return Math.ceil(wide + (codePoints - wide) / 4);
+}
+
+// vendor/channel-pack/src/trae-agent-task.ts
+import { createHash as createHash5, randomBytes as randomBytes7, randomUUID as randomUUID5 } from "node:crypto";
+import { LlmError as LlmError8 } from "@deepseek-ai/dsh-llm";
+
+// vendor/channel-pack/src/trae-agent-task-wire.ts
+import { createCipheriv, createDecipheriv, randomBytes as randomBytes6, randomUUID as randomUUID4 } from "node:crypto";
+var V3_PATH = "/api/agent/v3/create_agent_task";
+var V3_CLIENT = { version: "3.4.38", code: "20261124" };
+var BASE_KEY_MASKED_B64 = "aqWnNjsQ2faX20BFHGG9AYrIBU4IUnNrnFKlqksq2NM=";
+function revealBaseKey() {
+  const raw = Buffer.from(BASE_KEY_MASKED_B64, "base64");
+  for (let i = 0; i < raw.length; i++) raw[i] = raw[i] ^ i * 37 + 11 & 255;
+  return raw;
+}
+var BASE_KEY = revealBaseKey();
+var OLD_IMAGE = "[\u5386\u53F2\u56FE\u7247]";
+function seal(plain2, options = {}) {
+  const { salt = randomBytes6(8), nonce = randomBytes6(12), at = Math.floor(Date.now() / 1e3) } = options;
+  if (salt.length !== 8) throw new Error("trae agent task salt must be 8 bytes");
+  if (nonce.length !== 12) throw new Error("trae agent task nonce must be 12 bytes");
+  const key = Buffer.from(BASE_KEY);
+  for (let i = 0; i < 8; i++) key[i] ^= salt[i];
+  const cipher = createCipheriv("aes-256-gcm", key, nonce);
+  cipher.setAAD(Buffer.from(String(at), "ascii"));
+  const ct = Buffer.concat([cipher.update(Buffer.from(plain2, "utf8")), cipher.final()]);
+  return {
+    body: Buffer.concat([nonce, ct, cipher.getAuthTag()]).toString("base64"),
+    pin: Buffer.from(salt).toString("hex"),
+    at: String(at)
+  };
+}
+var isRecord = (v) => v !== null && typeof v === "object";
+var isImage = (p) => isRecord(p) && (p.type === "image_url" || p.type === "image" || p.type === "input_image" || p.image_url != null);
+var textOf = (p) => {
+  if (typeof p === "string") return p;
+  if (!isRecord(p)) return "";
+  if (["text", "input_text", "output_text"].includes(String(p.type)) || !p.type && "text" in p) {
+    return String(p.text ?? p.content ?? "");
+  }
+  return "";
+};
+var partsOf = (c) => c == null ? [] : typeof c === "string" ? [c] : Array.isArray(c) ? c : [c];
+var said = (c) => partsOf(c).map((p) => isImage(p) ? OLD_IMAGE : textOf(p)).filter(Boolean).join("\n").trim();
+function flatten(messages) {
+  if (!Array.isArray(messages)) return null;
+  const names = /* @__PURE__ */ new Map();
+  for (const m of messages) {
+    const calls = isRecord(m) && Array.isArray(m.tool_calls) ? m.tool_calls : [];
+    for (const c of calls) {
+      if (isRecord(c) && c.id && isRecord(c.function) && c.function.name) {
+        names.set(String(c.id), String(c.function.name));
+      }
+    }
+  }
+  const blocks = [];
+  const system = [];
+  for (const m of messages) {
+    if (!isRecord(m)) continue;
+    const role = String(m.role ?? "user").toLowerCase();
+    if (role === "system" || role === "developer") {
+      const t = said(m.content);
+      if (t) system.push(t);
+      continue;
+    }
+    if (role === "user") {
+      blocks.push("User: " + said(m.content));
+    } else if (role === "assistant") {
+      const t = said(m.content);
+      let out = t ? "Assistant: " + t : "Assistant:";
+      const calls = Array.isArray(m.tool_calls) ? m.tool_calls : [];
+      for (const c of calls) {
+        if (!isRecord(c)) continue;
+        const fn = isRecord(c.function) ? c.function : {};
+        const name2 = String(fn.name ?? c.name ?? "").trim();
+        let args = fn.arguments;
+        if (args && typeof args === "object") args = JSON.stringify(args);
+        out += `
+[Assistant called tool ${name2} (call_id=${String(c.id ?? "")}) with arguments: ${args === void 0 ? "" : String(args)}]`;
+      }
+      blocks.push(out);
+    } else if (role === "tool" || role === "function") {
+      const id = String(m.tool_call_id ?? "");
+      const name2 = String(m.name ?? names.get(id) ?? "").trim();
+      blocks.push(`Tool result (call_id=${id}${name2 ? ", name=" + name2 : ""}):
+` + said(m.content));
+    } else {
+      blocks.push(`${role}: ${said(m.content)}`);
+    }
+  }
+  if (!blocks.length) return null;
+  return { prompt: blocks.join("\n\n"), system: system.join("\n\n") };
+}
+function offeredOf(req) {
+  const choice = req.tool_choice;
+  if (choice === "none" || !Array.isArray(req.tools)) return [];
+  const choiceRec = typeof choice === "object" && choice !== null ? choice : null;
+  const choiceFn = choiceRec && isRecord(choiceRec.function) ? choiceRec.function : null;
+  const only = choiceRec ? String((choiceFn ? choiceFn.name : void 0) ?? choiceRec.name ?? "") : typeof choice === "string" && !["auto", "required", "any", ""].includes(choice) ? choice : "";
+  const out = /* @__PURE__ */ new Map();
+  for (const t of req.tools) {
+    const rec = isRecord(t) ? t : {};
+    const fn = isRecord(rec.function) ? rec.function : rec;
+    const name2 = String(fn.name ?? "").trim();
+    if (!name2 || out.has(name2) || only && name2 !== only) continue;
+    out.set(name2, { ...fn, name: name2 });
+  }
+  return [...out.values()];
+}
+function toolsOf(req) {
+  const tools = offeredOf(req).map((fn) => {
+    let schema = fn.parameters ?? { type: "object", properties: {} };
+    if (typeof schema !== "string") schema = JSON.stringify(schema);
+    return { name: fn.name, full_label: "client_" + fn.name, description: String(fn.description ?? ""), input_schema: String(schema) };
+  });
+  if (!tools.length) return { list: [], names: {} };
+  return {
+    list: [{ server_name: "client", defer_loading_server_name: "client", tools }],
+    names: { client: tools.map((t) => t.name) }
+  };
+}
+var TRAE_AVAILABLE_TOOL_SLOTS = 16;
+var TRAE_TOOL_SLOT_PREFIX = "__trae_client_tool_slot_";
+function availableToolListForUpstream(clientNames) {
+  const labels = [];
+  for (const raw of clientNames ?? []) {
+    const name2 = String(raw ?? "").trim();
+    if (name2.length === 0) continue;
+    const label = "client_" + name2;
+    if (!labels.includes(label)) labels.push(label);
+  }
+  const size = Math.max(TRAE_AVAILABLE_TOOL_SLOTS, labels.length);
+  return Array.from({ length: size }, (_, i) => labels[i] ?? TRAE_TOOL_SLOT_PREFIX + i);
+}
+function toolNote(names) {
+  if (!names?.length) return "";
+  return `Available tools: ${names.join(", ")}.
+Only these can be run in this conversation. Call one through run_mcp, with server_name "client" and tool_name exactly as written here. A call to any other name fails, even if an earlier turn made one.`;
+}
+function dayOf(now) {
+  const f = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit", weekday: "long" });
+  const p = {};
+  for (const x of f.formatToParts(now)) p[x.type] = x.value;
+  return { date: `${p.year}-${p.month}-${p.day}`, stamp: `${p.year}${p.month}${p.day} 00:00:00, ${p.weekday}` };
+}
+function variablesOf(a, model, prompt, system, now) {
+  const d = dayOf(now);
+  return {
+    agent_name: "Agent",
+    agent_type: "solo_agent",
+    is_solo_mode: true,
+    is_in_chat_mode: false,
+    is_in_plan_v2: true,
+    finish_tool_name: "finish",
+    response_can_be_text: true,
+    native_function_call: true,
+    is_auto_mode: false,
+    powered_by: model,
+    date: d.date,
+    current_time: d.stamp,
+    user_timezone: "Asia/Shanghai",
+    workspace_folder: "",
+    workspace_folders: "",
+    workspace_rule: "",
+    global_rule: "",
+    left_turns: null,
+    enable_multi_agent_reader: false,
+    sub_agents: null,
+    parent_agent_instruction: null,
+    user_auto_run_prompt: null,
+    custom_agent_prompt: system || null,
+    system_type: "Windows",
+    locale: "zh-cn",
+    language_settings: "zh-cn",
+    environment_context: "",
+    os_version: "Windows 11 Pro",
+    available_commands: null,
+    actived_environments: "",
+    supported_environments: "",
+    init_env_enabled: "true",
+    has_terminal_info: true,
+    max_terminals_count: 5,
+    available_terminals_count: 0,
+    available_terminals: "<available_terminal>\nNo available terminals. Running command will automatically create a new terminal.\n</available_terminal>",
+    terminal_shell_type: "powershell7+",
+    memory_info: null,
+    project_chat_memory_folder: "",
+    chat_memory_folder: "",
+    project_id_for_chat_memory: "",
+    enable_chat_memory_with_history: false,
+    enable_todo_list: true,
+    empty_todo_list: true,
+    current_filename: "",
+    brand: "Trae",
+    hash_workspace: false,
+    hash_code: 0,
+    hash_file: 0,
+    hash_folder: 0,
+    is_command: false,
+    identifier: "",
+    is_inline_chat: false,
+    badge_clickable: true,
+    workspace_path: "",
+    file_path: null,
+    is_workspace_folder_changed: false,
+    is_worktree: false,
+    home_dir: "",
+    unique_user_id: String(a.deviceId || a.uid || ""),
+    workspace_id: "",
+    user_data_dir: "",
+    skills_dir: null,
+    vm_session_base_dir: null,
+    work_dir: null,
+    upload_dir: null,
+    design_libraries_dir: null,
+    enable_terminal_tool: null,
+    enable_plan_mode: null,
+    language: "",
+    raw_input: prompt,
+    input: prompt,
+    doc_type: "",
+    sandbox_mode_enabled: "true",
+    sandbox_filesystem_config: "",
+    sandbox_network_config: null,
+    ralph_loop_context: null,
+    is_scheduled_task: null
+  };
+}
+function v3Body(req, a, model, options = {}) {
+  const { conv = "", effort = "", now = /* @__PURE__ */ new Date() } = options;
+  const flat = flatten(req.messages);
+  if (!flat) return null;
+  const tools = toolsOf(req);
+  const prompt = [flat.prompt, toolNote(tools.names.client)].filter(Boolean).join("\n\n");
+  const query = JSON.stringify([{ type: "text", data: { content: prompt } }]);
+  const body = {
+    agent_id: null,
+    tunnel_id: null,
+    is_custom_model: false,
+    provider: "",
+    conversation_id: conv || randomUUID4(),
+    session_id: randomBytes6(12).toString("hex"),
+    user_id: String(a.uid ?? ""),
+    device_id: String(a.deviceId ?? ""),
+    ide_version: V3_CLIENT.version,
+    plugin_channel: "stable_cn",
+    agent_type: "solo_agent",
+    function: "solo_agent",
+    config_name: model,
+    model_name: model,
+    config_source: 1,
+    agent_version: "v3",
+    mode_type: 2,
+    is_solo_mode: true,
+    session_type: "side_chat",
+    permission_profile_id: "auto_approval",
+    extra: { auth_token: a.token, user_scope: "marscode" },
+    query,
+    user_input: { id: randomBytes6(12).toString("hex"), messages: [{ type: "text", text_content: prompt }], query },
+    history_id_list: [],
+    missing_history: null,
+    // ⚠️ 不能是 `[]`：上游在 2026-12-27 之后把「≥10 项」做成了准入门槛（见 `availableToolListForUpstream`）。
+    available_tool_list: availableToolListForUpstream(tools.names.client),
+    mcp_tool_list: tools.list,
+    mcp_tool_name: tools.names,
+    render_context: { variables: JSON.stringify(variablesOf(a, model, prompt, flat.system, now)), references: {} },
+    request_seq: 1,
+    queue_id: null,
+    custom_agent_list: [],
+    custom_subagent_info: {},
+    extra_config: {
+      disable_parallel_agent: true,
+      enable_todo_list: true,
+      enable_core_memory: false,
+      enable_ask_user_question_tool_user_config: true,
+      enable_init_command_user_config: false,
+      enable_chat_memory_user_config: false,
+      enable_cloud_memory_client_config: false,
+      disable_exit_plan_mode_tool: true,
+      visible_session_ids: null,
+      hooks_configured: false
+    },
+    skill_list: [],
+    skill_list_changed: false,
+    access_type: 0,
+    is_remote_req: false,
+    mcp_folder_base_path: "",
+    enable_decouple_model_extra_config: true,
+    history_message_limit: 600,
+    raw_rules: flat.system ? [{ file_path: "SYSTEM_INSTRUCTIONS.md", content: flat.system, rule_type: "always_apply" }] : []
+  };
+  if (effort) body.reasoning_effort_level = String(effort);
+  return body;
+}
+function mergeArgs(pieces) {
+  const joined = pieces.map((p) => typeof p === "string" ? p : JSON.stringify(p) ?? "").join("").trim();
+  if (joined) {
+    try {
+      const whole = JSON.parse(joined);
+      if (isRecord(whole) && !Array.isArray(whole)) return whole;
+    } catch {
+    }
+  }
+  const keys = /* @__PURE__ */ new Map();
+  for (const p of pieces) {
+    let o = p;
+    if (typeof o === "string") {
+      try {
+        o = JSON.parse(o);
+      } catch {
+        continue;
+      }
+    }
+    if (!isRecord(o) || Array.isArray(o)) continue;
+    for (const [k, v] of Object.entries(o)) {
+      const s = keys.get(k) ?? { s: "", raw: void 0, str: false };
+      keys.set(k, s);
+      if (typeof v === "string") {
+        if (!v) continue;
+        s.str = true;
+        s.s = s.s && v.startsWith(s.s) ? v : s.s + v;
+      } else {
+        s.raw = v;
+      }
+    }
+  }
+  const out = {};
+  for (const [k, s] of keys) {
+    if (s.str) out[k] = s.s;
+    else if (s.raw !== void 0) out[k] = s.raw;
+  }
+  return out;
+}
+function unwrapCall(name2, args, declared) {
+  if (name2 !== "run_mcp") {
+    const rawArgs = isRecord(args) && !Array.isArray(args) ? args : {};
+    if (!declared.has(name2) && name2.startsWith("client_") && declared.has(name2.slice(7))) {
+      return { name: name2.slice(7), args: rawArgs };
+    }
+    return { name: name2, args: rawArgs };
+  }
+  if (!isRecord(args)) return { name: name2, args: {} };
+  let inner = String(args.tool_name ?? args.name ?? "").trim();
+  if (!inner) return { name: name2, args };
+  if (!declared.has(inner) && inner.startsWith("client_") && declared.has(inner.slice(7))) inner = inner.slice(7);
+  let a = args.args ?? args.arguments;
+  if (typeof a === "string") {
+    try {
+      a = JSON.parse(a);
+    } catch {
+      a = { arguments: a };
+    }
+  }
+  return { name: inner, args: isRecord(a) && !Array.isArray(a) ? a : {} };
+}
+var plain = (name2) => String(name2).toLowerCase().replace(/[\s_.-]+/g, "");
+function shapeOf(fn) {
+  let p = fn.parameters;
+  if (typeof p === "string") {
+    try {
+      p = JSON.parse(p);
+    } catch {
+      p = null;
+    }
+  }
+  const rec = isRecord(p) ? p : {};
+  return {
+    props: isRecord(rec.properties) ? rec.properties : {},
+    required: Array.isArray(rec.required) ? rec.required : []
+  };
+}
+function takes(p, v) {
+  const type = v === null ? "null" : Array.isArray(v) ? "array" : typeof v;
+  const rawType = p?.type;
+  const types = rawType == null ? [] : Array.isArray(rawType) ? rawType.map(String) : [String(rawType)];
+  if (types.length && !types.includes(type) && !(type === "number" && Number.isInteger(v) && types.includes("integer"))) return false;
+  return !Array.isArray(p?.enum) || p.enum.includes(v);
+}
+var fits = (args, shape) => shape.required.every((k) => args[k] !== void 0) && Object.entries(args).every(([k, v]) => Object.hasOwn(shape.props, k) && takes(shape.props[k], v));
+var STARTS_AGENT = /(?:^|__)(?:task|(?:(?:spawn|run|start|launch)[_-]?)?(?:sub[_-]?)?agent)$/i;
+var CARRIES = /(?<!\b(?:not|never|without) |n't )(?:\bfork|\binherit|\balready sees)/i;
+function startsFresh(fn) {
+  const { props } = shapeOf(fn);
+  const prompt = props.prompt;
+  if (!STARTS_AGENT.test(fn.name) || !prompt || !takes({ type: prompt.type }, "") || Object.keys(props).some((k) => /fork/i.test(k))) return false;
+  const about = String(fn.description ?? "");
+  return !CARRIES.test(about.split(/[.\n]/, 1)[0]) && !CARRIES.test(String(prompt.description ?? "")) && !/\bomit[^.\n]*\bfork/i.test(about);
+}
+var TRAE_AGENTS = /* @__PURE__ */ new Set(["search", "generalpurposetask", "linuxoperationexpert"]);
+var AGENT_TYPE = ["subagent_type", "agent_type", "agent_preset", "agent"];
+function freshAgent(args, offered) {
+  const tools = offered.filter(startsFresh);
+  if (tools.length !== 1 || tools[0].name.includes("__")) return null;
+  const shape = shapeOf(tools[0]);
+  const { query, prompt, subagent_type: kind, response_language: language, ...rest } = args;
+  const work = [...new Set([query, prompt].filter((v) => v != null && v !== ""))];
+  if (work.length !== 1 || typeof work[0] !== "string" || !work[0].trim()) return null;
+  const out = Object.fromEntries(Object.entries(rest).filter(([, v]) => v != null && v !== ""));
+  out.prompt = work[0];
+  if (language && shape.props.response_language) out.response_language = language;
+  const field = AGENT_TYPE.find((k) => Object.hasOwn(shape.props, k));
+  if (kind && field && !(field in out)) {
+    const allowed = shape.props[field]?.enum;
+    if (Array.isArray(allowed) ? allowed.includes(kind) : field === "subagent_type" && !TRAE_AGENTS.has(plain(String(kind)))) out[field] = kind;
+  }
+  return fits(out, shape) ? { name: tools[0].name, args: out } : null;
+}
+function declaredCall(call, declared, offered) {
+  if (declared.has(call.name)) return call;
+  const name2 = plain(call.name);
+  const same = offered.filter((fn) => plain(fn.name) === name2);
+  if (same.length === 1 && fits(call.args, shapeOf(same[0]))) return { name: same[0].name, args: call.args };
+  return name2 === "task" && freshAgent(call.args, offered) || call;
+}
+function isKeyByKeyPieces(pieces) {
+  if (pieces.length < 2) return false;
+  const startsNewObj = pieces.slice(1).some((p) => {
+    if (isRecord(p)) return true;
+    return typeof p === "string" && p.trimStart().startsWith("{");
+  });
+  if (startsNewObj) return true;
+  return pieces.every((p) => {
+    if (isRecord(p)) return true;
+    if (typeof p !== "string") return false;
+    try {
+      return isRecord(JSON.parse(p));
+    } catch {
+      return false;
+    }
+  });
+}
+var FINISH = { end_turn: "stop", tool_use: "tool_calls", max_tokens: "length", stop: "stop", tool_calls: "tool_calls", length: "length", content_filter: "content_filter" };
+function turnUsage(calls) {
+  const each = calls.filter((u, i) => u.prompt_tokens !== calls[i + 1]?.prompt_tokens);
+  if (each.length < 2) return each[0] ?? null;
+  const sum = (of) => each.reduce((n, u) => n + (Number(of(u)) || 0), 0);
+  const { completion_tokens_details: _ignored, reasoning_tokens: _ignoredReasoning, ...first } = each[0];
+  void _ignored;
+  void _ignoredReasoning;
+  const written = sum((u) => u.completion_tokens);
+  const thought = sum((u) => u.completion_tokens_details?.reasoning_tokens ?? u.reasoning_tokens);
+  return {
+    ...first,
+    completion_tokens: written,
+    total_tokens: Number(first.prompt_tokens ?? 0) + written,
+    ...thought ? { completion_tokens_details: { reasoning_tokens: thought } } : {}
+  };
+}
+async function* v3Parts(events, tools, options) {
+  const toolList = Array.isArray(tools) ? tools : [];
+  const offered = options.offered ?? offeredOf({ tools: toolList });
+  const declared = new Set(toolList.map((t) => String(t?.function?.name ?? t?.name ?? "")).filter(Boolean));
+  const calls = /* @__PURE__ */ new Map();
+  const counts = [];
+  let finish = "";
+  let done = false;
+  let text = false;
+  for await (const { event, data } of events) {
+    const d = isRecord(data) ? data : {};
+    if (event === "error" || !event && (d.code != null || d.error != null) && !d.thought && !d.content) {
+      const e = isRecord(d.error) ? d.error : {};
+      yield {
+        error: String(d.message ?? d.msg ?? e.message ?? (typeof data === "string" ? data : "")) || "\u4E0A\u6E38 agent \u4EFB\u52A1\u8FD4\u56DE\u9519\u8BEF",
+        code: d.code ?? e.code ?? null
+      };
+      return;
+    }
+    if (event === "thought" || event === "output" || event === "message") {
+      const r = d.reasoning_content;
+      if (typeof r === "string" && r) yield { reasoning: r };
+      const t = event === "thought" ? d.thought : d.response ?? d.content;
+      if (typeof t === "string" && t) {
+        text = true;
+        yield { text: t };
+      }
+      continue;
+    }
+    if (event === "tool_call") {
+      const id = String(d.toolcall_id ?? d.tool_call_id ?? d.toolCallId ?? d.id ?? "").trim();
+      const name2 = String(d.tool_name ?? d.name ?? "").trim();
+      if (!id && !name2) continue;
+      if (name2.startsWith(TRAE_TOOL_SLOT_PREFIX)) continue;
+      const key = id || "name:" + name2;
+      const c = calls.get(key) ?? { id: id || options.callId(), name: name2, pieces: [] };
+      calls.set(key, c);
+      if (name2) c.name = name2;
+      const args = d.arguments ?? d.args;
+      if (args != null && args !== "") c.pieces.push(args);
+      continue;
+    }
+    if (event === "token_usage") {
+      const u = options.tokensOf(isRecord(d.usage) ? d.usage : d);
+      if (u) counts.push(u);
+      continue;
+    }
+    if (event === "turn_completion" || event === "done" || event === "chat_done") {
+      done = true;
+      const f = FINISH[String(d.finish_reason ?? d.stop_reason ?? "").trim().toLowerCase()];
+      if (f) finish = f;
+      continue;
+    }
+  }
+  if (!done) {
+    yield { error: "\u4E0A\u6E38 agent \u4EFB\u52A1\u5728 turn \u5B8C\u6210\u524D\u7ED3\u675F\uFF08\u672A\u6536\u5230 turn_completion\uFF09", code: null, empty: true };
+    return;
+  }
+  const out = [];
+  for (const c of calls.values()) {
+    const whole = c.pieces.map((p) => typeof p === "string" ? p : JSON.stringify(p)).join("").trim();
+    let wholeObj = null;
+    try {
+      const parsed = whole ? JSON.parse(whole) : null;
+      if (isRecord(parsed)) wholeObj = parsed;
+    } catch {
+    }
+    if (wholeObj === null && whole && !isKeyByKeyPieces(c.pieces)) {
+      if (c.name) out.push({ id: c.id, name: c.name, arguments: c.pieces.map((p) => typeof p === "string" ? p : JSON.stringify(p)).join("") });
+      continue;
+    }
+    const u = declaredCall(unwrapCall(c.name, wholeObj ?? mergeArgs(c.pieces), declared), declared, offered);
+    if (u.name) out.push({ id: c.id, name: u.name, arguments: JSON.stringify(u.args) });
+  }
+  for (const c of out) yield { call: c };
+  const usage = turnUsage(counts);
+  if (usage) yield { usage };
+  yield { finish: out.length && finish !== "length" ? "tool_calls" : finish || "stop" };
+}
+
+// vendor/channel-pack/src/trae-agent-task.ts
+var TRACE_HEADER_KEYS = [
+  "x-tt-logid",
+  "x-tt-trace-id",
+  "x-dsa-trace-id",
+  "x-dsa-origin-status",
+  "x-alicdn-da-ups-status",
+  "server-timing",
+  "server"
+];
+var MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+var MAX_TOTAL_IMAGE_BYTES = 20 * 1024 * 1024;
+var DEFAULT_IDLE_TIMEOUT_MS = 12e4;
+var IMAGE_UPLOAD_TIMEOUT_MS = 6e4;
+var HISTORICAL_IMAGE_PLACEHOLDER = "[\u5386\u53F2\u56FE\u7247\uFF08\u65E9\u524D\u8F6E\u6B21\u5DF2\u53D1\u8FC7\uFF0C\u672C\u8F6E\u672A\u91CD\u65B0\u9644\u4E0A\uFF09]";
+var TOOL_RESULT_IMAGE_TEXT4 = "Attached image(s) from tool result:";
+var ImageValidationError = class extends Error {
+};
+var ImageUploadHttpError = class extends Error {
+  constructor(status, message2) {
+    super(message2);
+    this.status = status;
+    this.name = "ImageUploadHttpError";
+  }
+  status;
+};
+var TOOL_RESULT_FOLLOWUP_NOTE = "[System] The tool result(s) above are the completed results of the tool calls made for this turn. Do NOT call the same tool with the same arguments again. If you now have enough information to answer the user, reply directly in plain text. Only call a tool if a DIFFERENT tool or new information is still required to complete the user's request.";
+function isTraeAgentTaskChatEnabled(env = process.env) {
+  const raw = String(env.DSH_TRAE_CHAT_TRANSPORT ?? "").trim().toLowerCase();
+  return raw !== "legacy" && raw !== "llm_utils_chat" && raw !== "off" && raw !== "0";
+}
+function deriveAgentTaskConversationId(sessionId) {
+  if (sessionId === void 0 || sessionId.trim() === "") return randomUUID5();
+  const h = createHash5("sha256").update("trae-agent-task-conv\0" + sessionId, "utf8").digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+function newAgentTaskSessionId() {
+  return randomBytes7(12).toString("hex");
+}
+function buildAgentTaskHeaders(credential, product, sealed, machineIdGeneration = 0) {
+  const headers = { ...traeSOLOHeaders(credential, product, true, machineIdGeneration) };
+  const trace = randomBytes7(16).toString("hex");
+  const span = randomBytes7(8).toString("hex");
+  return {
+    ...headers,
+    "Content-Type": "application/json",
+    "Accept": "*/*",
+    "User-Agent": "TraeClient/TTNet",
+    "App-Version": V3_CLIENT.version,
+    "X-App-Version": V3_CLIENT.version,
+    "X-Ide-Version": V3_CLIENT.version,
+    "X-Ide-Version-Code": V3_CLIENT.code,
+    "X-App-Version-Code": V3_CLIENT.code,
+    "X-Ide-Version-Type": "stable",
+    "X-Plugin-Channel": "stable_cn",
+    "Package-Type": "stable_cn",
+    "X-Device-Type": "windows",
+    "X-Device-Cpu": "Intel",
+    "X-OS-Version": "Windows 11 Pro",
+    "X-Device-Brand": "All%20Series",
+    "Request-Traffic-Type": "prod",
+    "X-User-Region": "CN",
+    "X-Harness": "1",
+    "X-Bridge-Transport": "aha",
+    /**
+     * 2026-12-26 起上游网关新增的**SDK 请求头校验**（GitHub #301）。
+     *
+     * 缺任一个 → `HTTP 403 {"code":4011,"message":"access_rejected [U002]"}`，
+     * 在进入模型之前就被拒（不是凭证失效、刷新/重登都无效）。本机 4 个 CN 账号 A/B 实测：
+     * 都不带 ⇒ 403；只带 `X-Helios` 或只带 `X-Medusa` ⇒ 403；**两个都带（非空）⇒ 200 SSE**。
+     * 值为空串等同缺失（实测 `''` 仍 403），故这里必须给非空值。
+     *
+     * 取值：上游**只校验「存在且非空」**（本机实测任意值均可：`1:abc:def` / `mabc` / `12345` /
+     * 随机 hex 都过；空串等同缺失）。形状 `1:<x>:<y>` / `m<x>` 来自
+     * [magpie-community/plugins#2998](https://github.com/magpie-community/plugins/issues/2998) 的实测值，
+     * **官方客户端真实取值未取到**（桌面端没有可搜索的字面量，可能由原生层注入）⇒ 这里按 trace 语义
+     * 与 `X-Custom-Trace-Id` **同源**生成：`X-Helios` 复用同一 `trace`/`span`，`X-Medusa` 取 trace 前缀。
+     * 这样若上游将来把 `X-Helios` 与 `Traceparent` 关联校验，天然对得上；若改成校验别的格式，只改这两行。
+     */
+    "X-Helios": `1:${trace}:${span}`,
+    "X-Medusa": "m" + trace.slice(0, 16),
+    "X-Agent-Host-Type": "0",
+    "X-Lgw-Req-Sdk-Type": "3",
+    "X-Custom-Trace-Id": trace,
+    "Traceparent": `00-${trace}-${span}-01`,
+    "X-Flow-Traceparent": `04-${trace}-${span}-01`,
+    "X-Request-Id": "req_" + randomUUID5(),
+    "X-Trae-Request-Id": randomUUID5(),
+    "X-Request-Pin": sealed.pin,
+    "X-Requested-At": sealed.at,
+    "X-Requested-At-Ms": String(Date.now())
+  };
+}
+function plainApiHeaders(credential, product, machineIdGeneration) {
+  const h = buildAgentTaskHeaders(credential, product, { pin: "", at: "" }, machineIdGeneration);
+  delete h["X-Request-Pin"];
+  delete h["X-Requested-At"];
+  delete h["X-Requested-At-Ms"];
+  h.Accept = "application/json";
+  h["Content-Type"] = "application/json";
+  return h;
+}
+var isRecord2 = (v) => v !== null && typeof v === "object";
+function isImagePart(part) {
+  return isRecord2(part) && (part.type === "image_url" || part.type === "image" || part.type === "input_image" || part.image_url != null);
+}
+function imageUrlOf(part) {
+  if (!isRecord2(part)) return "";
+  const raw = part.image_url ?? part.url;
+  if (typeof raw === "string") return raw;
+  if (isRecord2(raw) && typeof raw.url === "string") return raw.url;
+  if (typeof part.image === "string") return part.image;
+  return "";
+}
+function partTextOf(part) {
+  if (typeof part === "string") return part;
+  if (!isRecord2(part)) return "";
+  if (["text", "input_text", "output_text"].includes(String(part.type)) || !part.type && "text" in part) {
+    return String(part.text ?? part.content ?? "");
+  }
+  return "";
+}
+function hasOnlyToolResultCarrierText(content) {
+  if (typeof content === "string") return content.trim() === "" || content.trim() === TOOL_RESULT_IMAGE_TEXT4;
+  if (!Array.isArray(content)) return content == null;
+  for (const p of content) {
+    if (isImagePart(p)) continue;
+    const t = partTextOf(p).trim();
+    if (t && t !== TOOL_RESULT_IMAGE_TEXT4) return false;
+  }
+  return true;
+}
+function hasCurrentToolResults(messages) {
+  if (!Array.isArray(messages) || !messages.length) return false;
+  let i = messages.length - 1;
+  if (i >= 1 && isRecord2(messages[i]) && String(messages[i].role ?? "").toLowerCase() === "user" && hasOnlyToolResultCarrierText(messages[i].content) && isRecord2(messages[i - 1]) && ["tool", "function"].includes(String(messages[i - 1].role ?? "").toLowerCase())) {
+    i--;
+  }
+  if (i < 0 || !isRecord2(messages[i])) return false;
+  return ["tool", "function"].includes(String(messages[i].role ?? "").toLowerCase());
+}
+function flattenMessagesWithImages(messages) {
+  if (!Array.isArray(messages)) return null;
+  let turnStart = messages.length;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (!isRecord2(m)) break;
+    const role = String(m.role ?? "user").toLowerCase();
+    if (role === "system" || role === "developer") continue;
+    if (role === "user" || role === "tool" || role === "function") {
+      turnStart = i;
+      const next = isRecord2(messages[i + 1]) ? String(messages[i + 1].role ?? "").toLowerCase() : "";
+      const prev = i >= 1 && isRecord2(messages[i - 1]) ? String(messages[i - 1].role ?? "").toLowerCase() : "";
+      if (role === "user" && (next === "user" || next === "") && prev === "user" && !hasOnlyToolResultCarrierText(messages[i - 1]?.content)) {
+        break;
+      }
+      continue;
+    }
+    if (role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls.length > 0 && turnStart < messages.length) {
+      turnStart = i;
+      continue;
+    }
+    break;
+  }
+  const names = /* @__PURE__ */ new Map();
+  for (const m of messages) {
+    const calls = isRecord2(m) && Array.isArray(m.tool_calls) ? m.tool_calls : [];
+    for (const c of calls) {
+      if (isRecord2(c) && c.id && isRecord2(c.function) && c.function.name) {
+        names.set(String(c.id), String(c.function.name));
+      }
+    }
+  }
+  const blocks = [];
+  const system = [];
+  const imageUrls = [];
+  const renderContent = (content, isCurrentTurn) => {
+    const arr = content == null ? [] : typeof content === "string" ? [content] : Array.isArray(content) ? content : [content];
+    const pieces = [];
+    for (const p of arr) {
+      if (isImagePart(p)) {
+        const url = imageUrlOf(p);
+        if (!url) continue;
+        if (isCurrentTurn) {
+          imageUrls.push(url);
+          pieces.push("[Image #" + imageUrls.length + "]");
+        } else {
+          pieces.push(HISTORICAL_IMAGE_PLACEHOLDER);
+        }
+      } else {
+        const t = partTextOf(p);
+        if (t) pieces.push(t);
+      }
+    }
+    return pieces.join("\n").trim();
+  };
+  for (let idx = 0; idx < messages.length; idx++) {
+    const m = messages[idx];
+    if (!isRecord2(m)) continue;
+    const role = String(m.role ?? "user").toLowerCase();
+    if (role === "system" || role === "developer") {
+      const t = renderContent(m.content, false);
+      if (t) system.push(t);
+      continue;
+    }
+    if (role === "user") {
+      blocks.push("User: " + renderContent(m.content, idx >= turnStart));
+    } else if (role === "assistant") {
+      const t = renderContent(m.content, false);
+      let out = t ? "Assistant: " + t : "Assistant:";
+      const calls = Array.isArray(m.tool_calls) ? m.tool_calls : [];
+      for (const c of calls) {
+        if (!isRecord2(c)) continue;
+        const fn = isRecord2(c.function) ? c.function : {};
+        const name2 = String(fn.name ?? c.name ?? "").trim();
+        let args = fn.arguments;
+        if (args && typeof args === "object") args = JSON.stringify(args);
+        out += "\n[Assistant called tool " + name2 + " (call_id=" + String(c.id ?? "") + ") with arguments: " + (args === void 0 ? "" : String(args)) + "]";
+      }
+      blocks.push(out);
+    } else if (role === "tool" || role === "function") {
+      const id = String(m.tool_call_id ?? "");
+      const name2 = String(m.name ?? names.get(id) ?? "").trim();
+      blocks.push("Tool result (call_id=" + id + (name2 ? ", name=" + name2 : "") + "):\n" + renderContent(m.content, idx >= turnStart));
+    } else {
+      blocks.push(role + ": " + renderContent(m.content, false));
+    }
+  }
+  if (!blocks.length) return null;
+  return { prompt: blocks.join("\n\n"), system: system.join("\n\n"), imageUrls };
+}
+var CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32Hex(buf) {
+  let c = 4294967295;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 255] ^ c >>> 8;
+  return ((c ^ 4294967295) >>> 0).toString(16).padStart(8, "0");
+}
+var MIME_EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
+function loadImageData(url, maxSingle) {
+  const m = /^data:([^;,]+);base64,([\s\S]*)$/i.exec(url);
+  if (!m) {
+    throw new ImageValidationError("\u4EC5\u652F\u6301\u5185\u8054 data:image/(png|jpeg|webp|gif);base64 \u56FE\u7247\uFF08\u4E0D\u63A5\u53D7\u8FDC\u7A0B URL \u62C9\u53D6\uFF09");
+  }
+  const mime = m[1].trim().toLowerCase();
+  const ext = MIME_EXT[mime];
+  if (!ext) throw new ImageValidationError("\u4E0D\u652F\u6301\u7684\u56FE\u7247\u683C\u5F0F\uFF1A" + mime);
+  const buf = Buffer.from(m[2], "base64");
+  if (!buf.length) throw new ImageValidationError("\u56FE\u7247\u6570\u636E\u4E3A\u7A7A");
+  if (buf.length > maxSingle) throw new ImageValidationError("\u5355\u5F20\u56FE\u7247\u8D85\u8FC7\u5927\u5C0F\u4E0A\u9650\uFF08" + buf.length + " > " + maxSingle + "\uFF09");
+  return { buf, mime, ext };
+}
+function unwrapEnvelope(obj) {
+  if (!isRecord2(obj)) return {};
+  for (const k of ["Result", "result", "data", "Data"]) {
+    const inner = obj[k];
+    if (isRecord2(inner) && (inner.store_infos || inner.upload_hosts || inner.override_resource_id)) return inner;
+  }
+  return obj;
+}
+function findOverrideId(obj, depth = 0) {
+  if (!isRecord2(obj) || depth > 6) return "";
+  for (const k of ["override_resource_id", "overrideResourceId"]) {
+    const v = obj[k];
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  for (const v of Object.values(obj)) {
+    const found = findOverrideId(v, depth + 1);
+    if (found) return found;
+  }
+  return "";
+}
+function firstUploadHost(hosts) {
+  if (typeof hosts === "string") return hosts.trim();
+  if (Array.isArray(hosts)) {
+    for (const h of hosts) {
+      if (typeof h === "string" && h.trim()) return h.trim();
+      if (isRecord2(h)) {
+        const v = h.host ?? h.url ?? h.upload_host ?? h.domain;
+        if (typeof v === "string" && v.trim()) return v.trim();
+      }
+    }
+  }
+  return "";
+}
+var imageIdCache = /* @__PURE__ */ new Map();
+function imageCacheKey(uid, buf) {
+  return String(uid) + ":" + createHash5("sha256").update(buf).digest("hex");
+}
+function cacheGetImage(key) {
+  const hit = imageIdCache.get(key);
+  if (hit !== void 0) {
+    imageIdCache.delete(key);
+    imageIdCache.set(key, hit);
+  }
+  return hit;
+}
+function cachePutImage(key, imageId) {
+  imageIdCache.set(key, imageId);
+  while (imageIdCache.size > 2048) {
+    const oldest = imageIdCache.keys().next().value;
+    if (oldest === void 0) break;
+    imageIdCache.delete(oldest);
+  }
+}
+function imageUploadTimeoutMs() {
+  const raw = Number.parseInt(process.env.DSH_TRAE_IMAGE_UPLOAD_TIMEOUT_MS ?? "", 10);
+  return Number.isFinite(raw) && raw > 0 ? raw : IMAGE_UPLOAD_TIMEOUT_MS;
+}
+function withUploadTimeout(signal) {
+  const timeout = AbortSignal.timeout(imageUploadTimeoutMs());
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+function normalizeUploadError(error, signal) {
+  if (signal?.aborted) return error;
+  if (error instanceof ImageUploadHttpError) return error;
+  if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
+    return new ImageUploadHttpError(504, "\u56FE\u7247\u4E0A\u4F20\u8BF7\u6C42\u8D85\u65F6\uFF1A" + error.message);
+  }
+  if (error instanceof TypeError) {
+    return new ImageUploadHttpError(502, "\u56FE\u7247\u4E0A\u4F20\u7F51\u7EDC\u9519\u8BEF\uFF1A" + error.message);
+  }
+  return new ImageUploadHttpError(502, "\u56FE\u7247\u4E0A\u4F20\u54CD\u5E94\u89E3\u6790\u5931\u8D25\uFF1A" + (error instanceof Error ? error.message : String(error)));
+}
+async function uploadImageBytes(fetchImpl, agentHost, credential, product, machineIdGeneration, buf, mime, ext, signal, precomputedCacheKey) {
+  const cacheKey = precomputedCacheKey ?? imageCacheKey(credential.uid, buf);
+  const cached2 = cacheGetImage(cacheKey);
+  if (cached2 !== void 0) return { imageId: cached2, fromCache: true };
+  const uploadSignal = withUploadTimeout(signal);
+  const base = agentHost.replace(/\/+$/, "");
+  const filename = randomUUID5() + "." + ext;
+  try {
+    const r1 = await fetchImpl(base + "/api/ide/v1/get_resource_upload_url", {
+      method: "POST",
+      headers: plainApiHeaders(credential, product, machineIdGeneration),
+      signal: uploadSignal,
+      body: JSON.stringify({ targets: [filename], biz_type: "image" })
+    });
+    const t1 = await r1.text().catch(() => "");
+    if (!r1.ok) throw new ImageUploadHttpError(r1.status, "get_resource_upload_url HTTP " + r1.status);
+    let parsed1;
+    try {
+      parsed1 = JSON.parse(t1);
+    } catch {
+      throw new ImageUploadHttpError(502, "get_resource_upload_url \u8FD4\u56DE\u975E JSON");
+    }
+    const info = unwrapEnvelope(parsed1);
+    const store2 = Array.isArray(info.store_infos) && isRecord2(info.store_infos[0]) ? info.store_infos[0] : {};
+    const storeUri = String(store2.store_uri ?? store2.storeUri ?? "").trim();
+    const auth = String(store2.auth ?? "").trim();
+    const sessionKey = String(info.session_key ?? info.sessionKey ?? "").trim();
+    let override = String(store2.override_resource_id ?? store2.overrideResourceId ?? findOverrideId(info) ?? "").trim();
+    let host = firstUploadHost(info.upload_hosts ?? info.uploadHosts);
+    if (!storeUri) throw new ImageUploadHttpError(502, "get_resource_upload_url \u672A\u8FD4\u56DE store_uri");
+    let putUrl = storeUri;
+    if (!/^https?:\/\//i.test(putUrl)) {
+      if (!host) throw new ImageUploadHttpError(502, "get_resource_upload_url \u672A\u8FD4\u56DE upload_hosts");
+      if (!host.includes("://")) host = "https://" + host;
+      putUrl = host.replace(/\/+$/, "") + "/" + storeUri.replace(/^\/+/, "");
+    }
+    const putRes = await fetchImpl(putUrl, {
+      method: "PUT",
+      headers: { Authorization: auth, "Content-CRC32": crc32Hex(buf), "Content-Type": mime },
+      body: new Uint8Array(buf),
+      signal: uploadSignal
+    });
+    if (!putRes.ok) throw new ImageUploadHttpError(putRes.status, "\u56FE\u7247\u5BF9\u8C61\u5B58\u50A8\u4E0A\u4F20\u5931\u8D25 HTTP " + putRes.status);
+    try {
+      const r3 = await fetchImpl(base + "/api/ide/v1/commit_resource_upload_result", {
+        method: "POST",
+        headers: plainApiHeaders(credential, product, machineIdGeneration),
+        signal: uploadSignal,
+        body: JSON.stringify({ oids: [storeUri], success_oids: [storeUri], session_key: sessionKey, biz_type: "image" })
+      });
+      if (r3.ok) override = findOverrideId(JSON.parse(await r3.text())) || override;
+    } catch (commitErr) {
+      if (signal?.aborted) throw commitErr;
+    }
+    const imageId = override || storeUri;
+    cachePutImage(cacheKey, imageId);
+    return { imageId, fromCache: false };
+  } catch (error) {
+    throw normalizeUploadError(error, signal);
+  }
+}
+function systemRuleContent(bodyObj) {
+  const rules = Array.isArray(bodyObj.raw_rules) ? bodyObj.raw_rules : [];
+  const texts = rules.map((r) => isRecord2(r) && typeof r.content === "string" ? r.content : "").filter((t) => t.length > 0);
+  return texts.length ? texts.join("\n\n") : null;
+}
+function writePromptAndImages(bodyObj, prompt, imageIds, extraNote) {
+  const fullPrompt = extraNote ? `${prompt}
+
+${extraNote}` : prompt;
+  const finalText2 = fullPrompt.length > 0 ? fullPrompt : "(image)";
+  const queryItems = [{ type: "text", data: { content: finalText2 } }];
+  const msgItems = [{ type: "text", text_content: finalText2 }];
+  for (const id of imageIds) {
+    queryItems.push({ type: "image", data: { image_id: id } });
+    msgItems.push({ type: "image", image_id: id });
+  }
+  const query = JSON.stringify(queryItems);
+  bodyObj.query = query;
+  const userInput = isRecord2(bodyObj.user_input) ? bodyObj.user_input : {};
+  bodyObj.user_input = userInput;
+  userInput.query = query;
+  userInput.messages = msgItems;
+  const rc = isRecord2(bodyObj.render_context) ? bodyObj.render_context : void 0;
+  if (rc && typeof rc.variables === "string") {
+    try {
+      const vars = JSON.parse(rc.variables);
+      vars.input = finalText2;
+      vars.raw_input = finalText2;
+      vars.custom_agent_prompt = systemRuleContent(bodyObj);
+      vars.agent_type = String(bodyObj.agent_type ?? "solo_agent");
+      rc.variables = JSON.stringify(vars);
+    } catch {
+    }
+  }
+}
+function promptFromBody(bodyObj) {
+  try {
+    const q = JSON.parse(String(bodyObj.user_input && isRecord2(bodyObj.user_input) ? bodyObj.user_input.query ?? "" : bodyObj.query));
+    if (Array.isArray(q) && isRecord2(q[0]) && isRecord2(q[0].data)) return String(q[0].data.content ?? "");
+  } catch {
+  }
+  return String(bodyObj.query ?? "");
+}
+function normalizeAgentEffort(effort) {
+  if (typeof effort !== "string") return "";
+  const e = effort.trim();
+  if (!e || e.toLowerCase() === "off" || e.toLowerCase() === "none") return "";
+  return e;
+}
+function normalizeAgentTools(tools) {
+  if (!Array.isArray(tools) || tools.length === 0) return void 0;
+  const out = [];
+  for (const raw of tools) {
+    if (!raw || typeof raw !== "object") continue;
+    const inner = raw.function && typeof raw.function === "object" ? raw.function : raw;
+    const name2 = String(inner.name ?? "").trim();
+    if (!name2) continue;
+    const rp = inner.parameters;
+    const schemaInput = rp && typeof rp === "object" && !Array.isArray(rp) ? rp : { type: "object", properties: {} };
+    const cleaned = sanitizeToolSchema(schemaInput);
+    const parameters = cleaned.type === "object" ? cleaned.properties === void 0 ? { ...cleaned, properties: {} } : cleaned : cleaned.properties !== void 0 || cleaned.required !== void 0 ? { ...cleaned, type: "object", ...cleaned.properties === void 0 ? { properties: {} } : {} } : { type: "object", properties: {} };
+    out.push({ name: name2, description: String(inner.description ?? ""), parameters });
+  }
+  return out.length > 0 ? out : void 0;
+}
+function normalizeAgentToolChoice(toolChoice) {
+  if (typeof toolChoice === "string") return toolChoice;
+  if (toolChoice && typeof toolChoice === "object" && !Array.isArray(toolChoice)) {
+    const tc = toolChoice;
+    const typ = typeof tc.type === "string" ? tc.type.toLowerCase().trim() : "";
+    if (typ === "none") return "none";
+    if (typ === "auto" || typ === "required") return typ;
+    if (typ === "function") {
+      const fn = tc.function;
+      const n = typeof fn?.name === "string" && fn.name.trim() ? fn.name.trim() : typeof tc.name === "string" ? tc.name.trim() : "";
+      return n || "auto";
+    }
+  }
+  return void 0;
+}
+function agentTypeForChannel(channel) {
+  return channel === "code_reviewer" ? "code_reviewer" : "solo_agent";
+}
+function maxTokensBudgetNote(maxTokens) {
+  if (typeof maxTokens !== "number" || !Number.isFinite(maxTokens) || maxTokens <= 0) return "";
+  const budget = Math.max(1, Math.floor(maxTokens));
+  return "[System] Keep your final answer concise (target output budget: ~" + budget + " tokens) unless the user explicitly asks for more detail.";
+}
+async function buildAgentTaskRequest(credential, product, opts) {
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const machineGen = opts.machineIdGeneration ?? 0;
+  const account = {
+    token: credential.access_token,
+    uid: String(credential.uid ?? ""),
+    deviceId: resolveSoloDeviceId(credential)
+  };
+  const rawModel = String(opts.model ?? "");
+  const baseModel = rawModel.includes("__") ? rawModel.split("__")[0] : rawModel;
+  const conv = deriveAgentTaskConversationId(opts.sessionId);
+  const messages = Array.isArray(opts.messages) ? opts.messages : [];
+  const hasImages = messages.some((m) => isRecord2(m) && Array.isArray(m.content) && m.content.some(isImagePart));
+  const followupNote = hasCurrentToolResults(messages) ? TOOL_RESULT_FOLLOWUP_NOTE : "";
+  const budgetNote = maxTokensBudgetNote(opts.maxTokens);
+  const tailNotes = [followupNote, budgetNote].filter(Boolean).join("\n\n");
+  const normTools = normalizeAgentTools(opts.tools);
+  const normChoice = normalizeAgentToolChoice(opts.toolChoice);
+  const normEffort = normalizeAgentEffort(opts.reasoningEffort);
+  const fnChannel = typeof opts.channel === "string" && opts.channel.trim() ? opts.channel.trim() : "solo_agent";
+  if (fnChannel === "git_ai" || fnChannel === "multimodal") {
+    throw new LlmError8("trae: \u6A21\u578B " + baseModel + " \u5C5E\u4E8E\u4E13\u7528\u901A\u9053 " + fnChannel + "\uFF0C\u5B98\u65B9 agent \u534F\u8BAE\u4E0D\u652F\u6301\u8BE5\u901A\u9053\u5BF9\u8BDD\uFF08\u65E7 llm_utils_chat \u4EA6\u88AB\u4E0A\u6E38\u7AEF\u70B9\u62D2\u7EDD\uFF09\uFF0C\u8BF7\u6539\u7528\u5176\u5B83\u5BF9\u8BDD\u6A21\u578B", "INVALID_REQUEST", { status: 422 });
+  }
+  const agentType = agentTypeForChannel(fnChannel);
+  let bodyObj = null;
+  try {
+    if (hasImages) {
+      const flat = flattenMessagesWithImages(messages);
+      if (!flat) throw new ImageValidationError("\u6D88\u606F\u5185\u5BB9\u4E3A\u7A7A\uFF0C\u65E0\u6CD5\u6784\u9020 agent \u4EFB\u52A1");
+      const maxSingle = opts.maxImageBytes ?? MAX_IMAGE_BYTES;
+      const maxTotal = opts.maxTotalImageBytes ?? MAX_TOTAL_IMAGE_BYTES;
+      const prepared = [];
+      const plannedUploadKeys = /* @__PURE__ */ new Set();
+      let plannedUploadBytes = 0;
+      for (const url of flat.imageUrls) {
+        const { buf, mime, ext } = loadImageData(url, maxSingle);
+        const cacheKey = imageCacheKey(credential.uid, buf);
+        const cachedId = cacheGetImage(cacheKey);
+        if (cachedId === void 0 && !plannedUploadKeys.has(cacheKey)) {
+          plannedUploadBytes += buf.length;
+          if (plannedUploadBytes > maxTotal) {
+            throw new ImageValidationError("\u5F53\u524D\u8F6E\u65B0\u4E0A\u4F20\u56FE\u7247\u603B\u5927\u5C0F\u8D85\u8FC7\u4E0A\u9650\uFF08" + plannedUploadBytes + " > " + maxTotal + "\uFF09");
+          }
+          plannedUploadKeys.add(cacheKey);
+        }
+        prepared.push({ buf, mime, ext, cacheKey, cachedId });
+      }
+      const imageIds = [];
+      for (const item of prepared) {
+        if (item.cachedId !== void 0) {
+          imageIds.push(item.cachedId);
+          continue;
+        }
+        const uploaded = await uploadImageBytes(
+          fetchImpl,
+          product.agentHost,
+          credential,
+          product,
+          machineGen,
+          item.buf,
+          item.mime,
+          item.ext,
+          opts.signal,
+          item.cacheKey
+        );
+        imageIds.push(uploaded.imageId);
+      }
+      const tSpec = toolsOf({ tools: normTools, tool_choice: normChoice });
+      const prompt = [flat.prompt, toolNote(tSpec.names.client)].filter(Boolean).join("\n\n");
+      const built = v3Body({ messages: [{ role: "user", content: prompt }], tools: normTools, tool_choice: normChoice }, account, baseModel, {
+        conv,
+        effort: normEffort
+      });
+      if (!built) throw new ImageValidationError("\u5E26\u56FE\u6D88\u606F\u6784\u9020 agent \u4EFB\u52A1\u8BF7\u6C42\u4F53\u5931\u8D25");
+      bodyObj = built;
+      bodyObj.raw_rules = flat.system ? [{ file_path: "SYSTEM_INSTRUCTIONS.md", content: flat.system, rule_type: "always_apply" }] : [];
+      writePromptAndImages(bodyObj, prompt, imageIds, tailNotes);
+    } else {
+      bodyObj = v3Body({ messages, tools: normTools, tool_choice: normChoice }, account, baseModel, {
+        conv,
+        effort: normEffort
+      });
+      if (bodyObj && tailNotes) {
+        writePromptAndImages(bodyObj, promptFromBody(bodyObj), [], tailNotes);
+      }
+    }
+  } catch (error) {
+    if (opts.signal?.aborted) throw error;
+    if (error instanceof ImageUploadHttpError) throw error;
+    if (error instanceof LlmError8) throw error;
+    if (error instanceof ImageValidationError) {
+      const msg = error instanceof Error ? error.message : String(error);
+      throw new LlmError8("trae: \u56FE\u7247\u6216\u8BF7\u6C42\u53C2\u6570\u4E0D\u5408\u6CD5\uFF1A" + msg, "INVALID_REQUEST", { status: 422 });
+    }
+    throw error;
+  }
+  if (!bodyObj) throw new LlmError8("trae: agent task \u8BF7\u6C42\u4F53\u6784\u9020\u5931\u8D25\uFF08\u6D88\u606F\u4E3A\u7A7A\uFF09", "INVALID_REQUEST", { status: 422 });
+  bodyObj.function = fnChannel;
+  bodyObj.agent_type = agentType;
+  if (opts.maxMode) {
+    const maxFields = traeMaxModeFields(opts.maxContextWindow ?? TRAE_MAX_CONTEXT_TOKENS, opts.maxModeOutputTokens);
+    if (typeof opts.maxTokens === "number" && opts.maxTokens > Number(maxFields.max_tokens ?? 0)) {
+      maxFields.max_tokens = Math.floor(opts.maxTokens);
+    }
+    Object.assign(bodyObj, maxFields);
+  } else {
+    bodyObj.mode_type = 0;
+    delete bodyObj.model_auto_selection;
+    delete bodyObj.model_selection_strategy;
+    if (typeof opts.maxTokens === "number" && opts.maxTokens > 0) bodyObj.max_tokens = Math.floor(opts.maxTokens);
+  }
+  const rcFinal = isRecord2(bodyObj.render_context) ? bodyObj.render_context : void 0;
+  if (rcFinal && typeof rcFinal.variables === "string") {
+    try {
+      const vars = JSON.parse(rcFinal.variables);
+      vars.agent_type = agentType;
+      vars.custom_agent_prompt = systemRuleContent(bodyObj);
+      rcFinal.variables = JSON.stringify(vars);
+    } catch {
+    }
+  }
+  const wireSessionId = opts.taskSessionId && opts.taskSessionId.trim() ? opts.taskSessionId : opts.sessionId;
+  if (wireSessionId && wireSessionId.trim()) bodyObj.session_id = wireSessionId;
+  const sealed = seal(JSON.stringify(bodyObj));
+  const headers = buildAgentTaskHeaders(credential, product, sealed, machineGen);
+  return {
+    url: product.agentHost.replace(/\/+$/, "") + V3_PATH,
+    headers,
+    body: sealed.body
+  };
+}
+function encodeSoloEvent(event, data) {
+  return `event: ${event}
+data: ${JSON.stringify(data)}
+
+`;
+}
+function firstNonNeg(...vals) {
+  for (const v of vals) {
+    if (typeof v === "number" && Number.isFinite(v) && v >= 0) return Math.trunc(v);
+  }
+  return 0;
+}
+function normalizeTaskUsage(raw) {
+  if (!isRecord2(raw)) return null;
+  const prompt = firstNonNeg(raw.prompt_tokens, raw.input_tokens);
+  const completion = firstNonNeg(raw.completion_tokens, raw.output_tokens);
+  const cacheRead = firstNonNeg(
+    raw.cache_read_input_tokens,
+    raw.cached_tokens,
+    raw.prompt_cache_hit_tokens,
+    isRecord2(raw.prompt_tokens_details) ? raw.prompt_tokens_details.cached_tokens : void 0
+  );
+  const cacheWrite = firstNonNeg(raw.cache_creation_input_tokens, raw.cache_write_input_tokens);
+  const details = isRecord2(raw.completion_tokens_details) ? raw.completion_tokens_details : {};
+  const reasoning = firstNonNeg(details.reasoning_tokens, raw.reasoning_tokens);
+  if (!prompt && !completion && !cacheRead && !cacheWrite && !raw.total_tokens) return null;
+  const { reasoning_tokens: _flatReasoning, ...rest } = raw;
+  void _flatReasoning;
+  return {
+    ...rest,
+    prompt_tokens: prompt,
+    completion_tokens: completion,
+    cache_read_input_tokens: cacheRead,
+    cache_creation_input_tokens: cacheWrite,
+    completion_tokens_details: { ...details, reasoning_tokens: reasoning }
+  };
+}
+function toSoloUsage(raw) {
+  const norm = normalizeTaskUsage(raw);
+  if (!norm) return null;
+  const details = isRecord2(norm.completion_tokens_details) ? norm.completion_tokens_details : void 0;
+  const reasoning = firstNonNeg(details?.reasoning_tokens, norm.reasoning_tokens);
+  return {
+    prompt_tokens: firstNonNeg(norm.prompt_tokens),
+    completion_tokens: firstNonNeg(norm.completion_tokens),
+    cache_read_input_tokens: firstNonNeg(norm.cache_read_input_tokens),
+    cache_creation_input_tokens: firstNonNeg(norm.cache_creation_input_tokens),
+    ...reasoning > 0 ? { reasoning_tokens: reasoning } : {}
+  };
+}
+function parseSseFrameBlock(block) {
+  let event = "";
+  const dataLines = [];
+  for (const line2 of block.split(/\r?\n/)) {
+    const t = line2.trim();
+    if (!t || t.startsWith(":")) continue;
+    if (t.startsWith("event:")) event = t.slice(6).trim();
+    else if (t.startsWith("data:")) {
+      const rest = t.slice(5);
+      dataLines.push(rest.startsWith(" ") ? rest.slice(1) : rest);
+    }
+  }
+  const data = dataLines.join("\n");
+  if (!event && !data) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(data);
+  } catch {
+    parsed = data;
+  }
+  const finalEvent = event || (isRecord2(parsed) && typeof parsed.event === "string" ? parsed.event : "");
+  return { event: finalEvent, data: parsed };
+}
+function hasVisiblePart(p) {
+  return Boolean(p.text && p.text.length > 0 || p.reasoning && p.reasoning.trim().length > 0 || p.call);
+}
+function isStructuredErrorCode(code) {
+  const n = typeof code === "number" ? code : typeof code === "string" && /^\d+$/.test(code.trim()) ? Number(code.trim()) : NaN;
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+async function openAgentTaskStreamResponse(credential, product, options) {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  let req;
+  try {
+    req = await buildAgentTaskRequest(credential, product, options);
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    if (error instanceof ImageUploadHttpError) {
+      const status = error.status >= 400 && error.status <= 599 ? error.status : 502;
+      return new Response(JSON.stringify({ message: "trae: image upload upstream failed (HTTP " + status + ")" }), {
+        status,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    throw error;
+  }
+  const upstream = await fetchImpl(req.url, {
+    method: "POST",
+    headers: new Headers(req.headers),
+    body: req.body,
+    signal: options.signal
+  });
+  if (!upstream.ok || !upstream.body) {
+    const text = await upstream.text().catch(() => "");
+    const headers = {
+      "Content-Type": upstream.headers.get("content-type") ?? "application/json"
+    };
+    for (const key of TRACE_HEADER_KEYS) {
+      const value = upstream.headers.get(key);
+      if (value !== null && value.length > 0) headers[key] = value;
+    }
+    return new Response(text, { status: upstream.status || 502, headers });
+  }
+  const stopMarkers = Array.isArray(options.stop) ? options.stop.filter((x) => typeof x === "string" && x.length > 0) : [];
+  const timeoutMs = options.readTimeoutMs ?? (Number.parseInt(process.env.DSH_TRAE_SSE_CHUNK_TIMEOUT_MS ?? "", 10) || DEFAULT_IDLE_TIMEOUT_MS);
+  const signal = options.signal;
+  const decoder2 = new TextDecoder();
+  const reader = upstream.body.getReader();
+  async function* rawEvents() {
+    let buffer = "";
+    try {
+      for (; ; ) {
+        const res = await readWithIdleTimeout(reader, timeoutMs, "trae agent task", signal);
+        if (res.done) break;
+        buffer += decoder2.decode(res.value, { stream: true });
+        const parts2 = buffer.split(/\r?\n\r?\n/);
+        buffer = parts2.pop() ?? "";
+        for (const block of parts2) {
+          const frame = parseSseFrameBlock(block);
+          if (frame) yield frame;
+        }
+      }
+      buffer += decoder2.decode();
+      if (buffer.trim()) {
+        const frame = parseSseFrameBlock(buffer);
+        if (frame) yield frame;
+      }
+    } finally {
+      try {
+        void reader.cancel().catch(() => {
+        });
+      } catch {
+      }
+      try {
+        reader.releaseLock();
+      } catch {
+      }
+    }
+  }
+  const tools = normalizeAgentTools(options.tools) ?? [];
+  const normChoice = normalizeAgentToolChoice(options.toolChoice);
+  const parts = v3Parts(rawEvents(), tools, {
+    tokensOf: normalizeTaskUsage,
+    callId: () => "call_" + randomUUID5().replace(/-/g, "").slice(0, 20),
+    offered: offeredOf({ tools, tool_choice: normChoice })
+  });
+  const buffered = [];
+  let iterDone = false;
+  let earlyError = null;
+  let pulls = 0;
+  try {
+    while (pulls++ < 2e3) {
+      const next = await parts.next();
+      if (next.done) {
+        iterDone = true;
+        break;
+      }
+      const p = next.value;
+      if (p.error !== void 0) {
+        earlyError = p;
+        iterDone = true;
+        break;
+      }
+      buffered.push(p);
+      if (hasVisiblePart(p)) break;
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => {
+    });
+    throw error;
+  }
+  if (earlyError) {
+    void reader.cancel().catch(() => {
+    });
+    const msg = String(earlyError.error || "\u4E0A\u6E38 agent \u4EFB\u52A1\u5931\u8D25");
+    const code = isStructuredErrorCode(earlyError.code);
+    if (code === null) {
+      if (earlyError.empty === true) {
+        return new Response(new ReadableStream({ start(c) {
+          c.close();
+        } }), {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream; charset=utf-8" }
+        });
+      }
+      throw new LlmError8("trae: agent task \u672A\u5B8C\u6210\uFF1A" + msg, "SERVER");
+    }
+    return new Response(encodeSoloEvent("error", { code, message: msg }), {
+      status: 200,
+      headers: { "Content-Type": "text/event-stream; charset=utf-8" }
+    });
+  }
+  async function* emitSoloEvents() {
+    let callIndex = 0;
+    const pushPart = (p) => {
+      const out = [];
+      if (p.reasoning) out.push(encodeSoloEvent("output", { reasoning_content: p.reasoning, response: "" }));
+      if (p.text) out.push(encodeSoloEvent("output", { response: p.text }));
+      if (p.call) {
+        const idx = callIndex++;
+        out.push(encodeSoloEvent("output", {
+          response: "",
+          tool_calls: [{
+            index: idx,
+            id: p.call.id || `call_${idx}`,
+            type: "function",
+            function: { name: p.call.name, arguments: p.call.arguments || "{}" }
+          }]
+        }));
+      }
+      if (p.usage) {
+        const su = toSoloUsage(p.usage);
+        if (su) out.push(encodeSoloEvent("token_usage", su));
+      }
+      if (p.finish) out.push(encodeSoloEvent("done", { finish_reason: p.finish }));
+      return out;
+    };
+    try {
+      let emittedProse = "";
+      let stoppedByMarker = false;
+      const pushWithStop = (p) => {
+        if (stoppedByMarker) return [];
+        if (p.text && stopMarkers.length > 0) {
+          const combined = emittedProse + p.text;
+          let cut = -1;
+          for (const m of stopMarkers) {
+            const idx = combined.indexOf(m);
+            if (idx !== -1 && (cut === -1 || idx < cut)) cut = idx;
+          }
+          if (cut !== -1) {
+            stoppedByMarker = true;
+            const keep = combined.slice(0, cut);
+            const fresh = combined.slice(emittedProse.length, cut);
+            emittedProse = keep;
+            return fresh ? [encodeSoloEvent("output", { response: fresh }), encodeSoloEvent("done", { finish_reason: "stop" })] : [encodeSoloEvent("done", { finish_reason: "stop" })];
+          }
+          emittedProse = combined;
+        }
+        return pushPart(p);
+      };
+      for (const p of buffered) {
+        for (const s of pushWithStop(p)) yield s;
+        if (stoppedByMarker) return;
+      }
+      buffered.length = 0;
+      while (!iterDone && !stoppedByMarker) {
+        const next = await parts.next();
+        if (next.done) {
+          iterDone = true;
+          break;
+        }
+        const p = next.value;
+        if (p.error !== void 0) {
+          const msg = String(p.error || "\u4E0A\u6E38 agent \u4EFB\u52A1\u9519\u8BEF");
+          const code = isStructuredErrorCode(p.code);
+          if (code !== null) {
+            yield encodeSoloEvent("error", { code, message: msg });
+            return;
+          }
+          throw new LlmError8(`trae: agent task \u8F93\u51FA\u4E2D\u65AD\uFF1A${msg}`, "SERVER");
+        }
+        for (const s of pushWithStop(p)) yield s;
+      }
+    } finally {
+      try {
+        await parts.return(void 0);
+      } catch {
+      }
+      try {
+        await reader.cancel();
+      } catch {
+      }
+    }
+  }
+  const encoder2 = new TextEncoder();
+  const iter = emitSoloEvents()[Symbol.asyncIterator]();
+  const stream = new ReadableStream({
+    async pull(controller) {
+      try {
+        const { value, done } = await iter.next();
+        if (done) controller.close();
+        else controller.enqueue(encoder2.encode(value));
+      } catch (e) {
+        controller.error(e);
+      }
+    },
+    async cancel() {
+      try {
+        await iter.return(void 0);
+      } catch {
+      }
+      await upstream.body?.cancel().catch(() => {
+      });
+    }
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache"
+    }
+  });
+}
 
 // vendor/channel-pack/src/trae-cooldown-table.ts
 var TRAE_COOLDOWN_MS = {
@@ -45245,7 +46730,7 @@ function contentToText6(content) {
   if (!Array.isArray(content)) return "";
   return content.filter((block) => typeof block === "object" && block !== null && block.type === "text").map((block) => String(block.text)).join("");
 }
-var TOOL_RESULT_IMAGE_TEXT4 = "Attached image(s) from tool result:";
+var TOOL_RESULT_IMAGE_TEXT5 = "Attached image(s) from tool result:";
 function userContentParts4(content, imageUrls) {
   const parts = [];
   let hasImage = false;
@@ -45299,7 +46784,7 @@ function serializeTraeMessages(messages, imageUrls) {
     if (pendingToolImages.length === 0) return;
     wire.push({
       role: "user",
-      content: [{ type: "text", text: TOOL_RESULT_IMAGE_TEXT4 }, ...pendingToolImages]
+      content: [{ type: "text", text: TOOL_RESULT_IMAGE_TEXT5 }, ...pendingToolImages]
     });
     pendingToolImages = [];
   };
@@ -45357,7 +46842,7 @@ function serializeTraeMessages(messages, imageUrls) {
       wire.push({
         role: "tool",
         tool_call_id: String(result.toolCallId),
-        content: contentToText6(result.content) || (innerParts !== void 0 ? TOOL_RESULT_IMAGE_TEXT4 : "(no output)")
+        content: contentToText6(result.content) || (innerParts !== void 0 ? TOOL_RESULT_IMAGE_TEXT5 : "(no output)")
       });
     }
     if (deferred && (parts !== void 0 || text.length > 0)) {
@@ -45415,6 +46900,84 @@ function isTraePlanLimitBody(body) {
     return false;
   }
 }
+var TRAE_LIKELY_CONTEXT_LIMIT_TOKENS = 11e4;
+function estimateTraeMessageTokens(openaiBody) {
+  const tokensOf = (value) => {
+    if (typeof value === "string") return tokensOfText(value);
+    if (Array.isArray(value)) return value.reduce((sum, item) => sum + tokensOf(item), 0);
+    if (value !== null && typeof value === "object") {
+      return Object.values(value).reduce((sum, item) => sum + tokensOf(item), 0);
+    }
+    return 0;
+  };
+  return Math.ceil(tokensOf(openaiBody.messages));
+}
+function traeContextOverflowError(model, body, tokens) {
+  return new LlmError9(
+    `trae: \u8F93\u5165\u7EA6 ${Math.round(tokens / 1e3)}k token\uFF0C\u8D85\u8FC7\u8BE5\u7AEF\u70B9\u7684\u5B9E\u6D4B\u7A97\u53E3\uFF08\u7EA6 ${Math.round(TRAE_LIKELY_CONTEXT_LIMIT_TOKENS / 1e3)}k \u8D77\u4F1A\u88AB\u4E0A\u6E38\u62D2\u7EDD\uFF1A\u5B9E\u6D4B 480KB \u6587\u672C\u901A\u8FC7\u3001512KB \u88AB\u62D2\uFF0CHTTP 403 ${errorDetail5(body)}\uFF09\u3002\u8FD9\u4E0D\u662F\u51ED\u636E\u95EE\u9898\uFF1B\u5DF2\u6309\u300C\u4E0A\u4E0B\u6587\u8D85\u9650\u300D\u4E0A\u62A5\uFF0C\u5BBF\u4E3B\u4F1A\u81EA\u52A8\u538B\u7F29\u540E\u91CD\u8BD5\uFF1B\u82E5\u53CD\u590D\u51FA\u73B0\uFF0C\u8BF7\u5F00\u65B0\u4F1A\u8BDD\u6216\u51CF\u5C11\u4E00\u6B21\u6027\u7684\u957F\u6587\u672C/\u5DE5\u5177\u7ED3\u679C\u3002`,
+    "CONTEXT_WINDOW_EXCEEDED",
+    { status: 413 }
+  );
+}
+function retryAccessRejectedWithNewConversation(env = process.env) {
+  const raw = (env.DSH_TRAE_RETRY_ACCESS_REJECTED_NEW_CONVERSATION ?? "").trim().toLowerCase();
+  return raw === "1" || raw === "true" || raw === "yes";
+}
+function accessRejectedTraceOf(response) {
+  const parts = [];
+  for (const key of [
+    "x-tt-logid",
+    "x-tt-trace-id",
+    "x-dsa-trace-id",
+    "x-dsa-origin-status",
+    "x-alicdn-da-ups-status",
+    "server-timing",
+    "server"
+  ]) {
+    const value = response.headers.get(key);
+    if (value !== null && value.length > 0) parts.push(`${key}=${value}`);
+  }
+  return parts.length === 0 ? void 0 : parts.join(" ");
+}
+function summarizeTraeRequestShape(options, bodyLength) {
+  const messages = Array.isArray(options.messages) ? options.messages : [];
+  const roles = {};
+  let images = 0;
+  let toolCalls = 0;
+  for (const message2 of messages) {
+    const role = typeof message2?.role === "string" ? message2.role : "?";
+    roles[role] = (roles[role] ?? 0) + 1;
+    const content = message2?.content;
+    if (Array.isArray(content)) {
+      for (const block of content) {
+        if (block?.type === "image" || block?.type === "image_url") images++;
+      }
+    }
+    if (Array.isArray(message2?.tool_calls)) toolCalls += message2.tool_calls.length;
+  }
+  const roleText = Object.entries(roles).map(([k, v]) => `${k}=${v}`).join("/") || "none";
+  const tools = Array.isArray(options.tools) ? options.tools.length : 0;
+  const parts = [
+    `msgs=${messages.length}(${roleText})`,
+    `tools=${tools}`,
+    `imgs=${images}`,
+    `toolCalls=${toolCalls}`,
+    `body=${Math.round(bodyLength / 1024)}KB`
+  ];
+  if (typeof options.maxTokens === "number") parts.push(`maxTokens=${options.maxTokens}`);
+  if (typeof options.maxContextWindow === "number") parts.push(`ctx=${options.maxContextWindow}`);
+  if (typeof options.reasoningEffort === "string" && options.reasoningEffort.length > 0) {
+    parts.push(`effort=${options.reasoningEffort}`);
+  }
+  return parts.join(" ");
+}
+function traeAccessRejectedError(model, body, shape, trace) {
+  return new LlmError9(
+    `trae: \u4E0A\u6E38\u62D2\u7EDD\u4E86\u8BE5\u7AEF\u70B9\u7684\u5BF9\u8BDD\u8BF7\u6C42\uFF08\u6A21\u578B ${model}\uFF0CHTTP 403 ${errorDetail5(body)}\uFF09\u3002\u8FD9\u662F\u4E0A\u6E38\u5BF9 \`create_agent_task\` \u7684**\u51C6\u5165\u62D2\u7EDD**\uFF08\`access_rejected\`\uFF09\uFF0C\u4E0D\u662F\u51ED\u8BC1\u5931\u6548 \u2014\u2014 \u5237\u65B0\u6216\u91CD\u65B0\u767B\u5F55\u4E0D\u4F1A\u6062\u590D\u3002**\u6362\u8D26\u53F7\u901A\u5E38\u4E5F\u6CA1\u6709\u7528**\uFF08\u6211\u4EEC 4 \u4E2A\u8D26\u53F7\u540C\u65F6\u649E\u8FC7\u540C\u4E00\u9053\u95E8\uFF09\u3002\u26A0\uFE0F \u5DF2\u77E5\u7684\u4E24\u9053\u95F8\u95E8\uFF08GitHub #329 \u5355\u53D8\u91CF\u5B9E\u6D4B\uFF09\uFF1A\u2460 \`available_tool_list\` \u5C11\u4E8E 10 \u9879\u4F1A\u88AB\u76F4\u63A5\u62D2 \u2014\u2014 \u672C\u63D2\u4EF6\u81EA v0.3.0-rc.39 \u8D77\u8865\u6EE1 16 \u69FD\u4F4D\uFF0C\u82E5\u4F60\u4ECD\u770B\u5230\u672C\u9519\u8BEF\u4E14\u63D2\u4EF6\u7248\u672C\u66F4\u65E7\uFF0C\u8BF7\u5148\u5347\u7EA7\uFF1B\u2461 \u540C\u4E00\u5B57\u6BB5\u5DF2\u6EE1\u8DB3\u65F6\uFF0C**prompt \u8D85\u8FC7\u7EA6 128k token\uFF08\u2248515KB \u6587\u672C\uFF09**\u4E5F\u4F1A\u56DE\u672C\u9519\u8BEF \u2014\u2014 \u6B64\u65F6\u538B\u7F29\u4E0A\u4E0B\u6587\u6216\u6362\u66F4\u77ED\u7684\u4EFB\u52A1\u5373\u53EF\u6062\u590D\uFF0C\u4E0D\u5FC5\u6362\u53F7\u3002\u82E5\u4E24\u6761\u90FD\u4E0D\u6210\u7ACB\uFF0C\u8BF7\u628A \`x-tt-logid\` \u4E00\u5E76\u53CD\u9988\uFF0C\u6211\u4EEC\u4F1A\u6BD4\u5BF9\u4E0A\u6E38\u89C4\u5219\u662F\u5426\u53C8\u53D8\u4E86\u3002` + (trace === void 0 || trace.length === 0 ? "" : `\u4E0A\u6E38\u5BF9\u8D26\u5934\uFF1A${trace}\u3002`) + (shape === void 0 || shape.length === 0 ? "" : `\u8BF7\u6C42\u5F62\u72B6\uFF1A${shape}\u3002`) + "\u82E5\u672C\u63D2\u4EF6\u5DF2\u662F\u6700\u65B0\u7248\u672C\uFF0C\u8BF7\u628A\u300C\u63D2\u4EF6\u7248\u672C / \u6A21\u578B / \u53D1\u751F\u65F6\u95F4 / \u8FD9\u6761\u539F\u6587\uFF08\u542B\u8BF7\u6C42\u5F62\u72B6\u4E0E\u5BF9\u8D26\u5934\uFF09\u300D\u53CD\u9988\u5230\u4ED3\u5E93 issue\uFF1A\u4E0A\u6E38\u7684\u7AEF\u70B9\u51C6\u5165\u7B56\u7565\u4F1A\u4E0D\u5B9A\u671F\u53D8\u5316\uFF0C\u9700\u8981\u5BF9\u7167\u5B9E\u6D4B\u8BB0\u5F55\u3002",
+    "INVALID_REQUEST",
+    { status: 422 }
+  );
+}
 var TRAE_QUOTA_ADVICE = "\u2014\u2014 \u82E5\u540C\u4E00\u8D26\u53F7\u5728 TRAE \u5B98\u65B9\u5BA2\u6237\u7AEF\u4ECD\u80FD\u6B63\u5E38\u5BF9\u8BDD\uFF0C\u8BF7\u628A\u8FD9\u6BB5\u539F\u6587\u53CD\u9988\u7EF4\u62A4\u8005\uFF1B\u5426\u5219\u7B49\u6BCF\u65E5\u91CD\u7F6E\u6216\u7B7E\u5230\u540E\u518D\u8BD5";
 function traeStreamErrorMessage(code, message2, model) {
   const base = `trae: ${message2} (code=${code})`;
@@ -45441,6 +47004,8 @@ function traeDisplayName(model) {
   }
   return `${model.name} \xB7 ${current}`;
 }
+var TRAE_AGENT_TASK_SESSION_MAX_USES = 3;
+var TRAE_AGENT_TASK_SESSION_TRACK_LIMIT = 256;
 var TraeAdapter = class extends LlmAdapter5 {
   constructor(options) {
     super();
@@ -45475,6 +47040,8 @@ var TraeAdapter = class extends LlmAdapter5 {
    * {@link TraeAdapter.machineIdGeneration}）。
    */
   sendCount = 0;
+  /** agent-task 会话轮换计数（同 session_id 每满 3 轮换新，防 4000105；GitHub #298）。 */
+  agentTaskSessions = /* @__PURE__ */ new Map();
   providerInfo(provider) {
     const id = typeof provider === "string" && provider.length > 0 ? provider : this.product.id;
     return { id, name: this.product.displayName };
@@ -45755,7 +47322,7 @@ var TraeAdapter = class extends LlmAdapter5 {
     const access = this.options.modelAccess;
     if (access !== void 0 && access.excluded(options.model).size > 0 && !access.routable(options.model)) {
       const hint = access.blockedByRateLimit(options.model) ? "\u8BF7\u7A0D\u540E\u91CD\u8BD5" : access.restrictions(options.model).some((r) => r.reason === "membership") ? "\u8BF7\u68C0\u67E5\u4F1A\u5458\u6743\u9650\u6216\u6362\u53F7" : "\u8BF7\u68C0\u67E5\u6A21\u578B\u76EE\u5F55\u6216\u7A0D\u540E\u91CD\u8BD5";
-      throw new LlmError8(`trae: \u6A21\u578B ${options.model} \u5F53\u524D\u6CA1\u6709\u53EF\u7528\u8D26\u53F7\uFF0C${hint}`, "QUOTA_EXCEEDED");
+      throw new LlmError9(`trae: \u6A21\u578B ${options.model} \u5F53\u524D\u6CA1\u6709\u53EF\u7528\u8D26\u53F7\uFF0C${hint}`, "QUOTA_EXCEEDED");
     }
     let credential = await this.options.resolveCredential(options.model);
     if (credential === void 0 || isTraeExpired(credential)) {
@@ -45767,7 +47334,7 @@ var TraeAdapter = class extends LlmAdapter5 {
     }
     if (credential === void 0 || credential.access_token.length === 0) {
       this.options.throwIfAllAccountsRateLimited?.(options.model);
-      throw new LlmError8("trae: no usable credential; log in first", "MISSING_CREDENTIAL");
+      throw new LlmError9("trae: no usable credential; log in first", "MISSING_CREDENTIAL");
     }
     let currentAccountId = "";
     if (this.options.accountPool) {
@@ -45787,13 +47354,13 @@ var TraeAdapter = class extends LlmAdapter5 {
     let imageUrls;
     if (imageRefs.size > 0) {
       if (!this.inputModalitiesFor(options.model).includes("image")) {
-        throw new LlmError8(
+        throw new LlmError9(
           `trae: model "${options.model}" does not accept image input.`,
           "UNSUPPORTED_CONTENT"
         );
       }
       if (this.options.readImage === void 0) {
-        throw new LlmError8(
+        throw new LlmError9(
           "trae: image input requires the attachment service; confirm the profile loads @deepseek-ai/dsh-attachment-local.",
           "UNSUPPORTED_CONTENT"
         );
@@ -45845,7 +47412,12 @@ var TraeAdapter = class extends LlmAdapter5 {
       ];
     }
     const channel = this.channelFor(options.model);
-    const bodyObj = transformToSOLOBody(openaiBody, void 0, channel, options.sessionId);
+    const bodyObj = transformToSOLOBody(
+      JSON.parse(JSON.stringify(openaiBody)),
+      void 0,
+      channel,
+      options.sessionId
+    );
     const routeMeta = this.remoteMeta.get(options.model);
     const rawModel = this.maxModeFor(options.model) ? routeMeta?.maxModeRawModelName : routeMeta?.rawModelName;
     const rawChannel = rawModel !== void 0 ? channel : void 0;
@@ -45857,12 +47429,37 @@ var TraeAdapter = class extends LlmAdapter5 {
       }
     }
     const body = JSON.stringify(bodyObj);
-    let response = await this.send(credential, body, options, rawChannel);
+    let conversationRetried = false;
+    let response = await this.send(credential, body, options, rawChannel, openaiBody);
     let firstErrorText;
     if (!response.ok && response.status === 403) {
       firstErrorText = await response.text().catch(() => "");
     }
     const firstKind = firstErrorText === void 0 ? void 0 : classifyTraeError(response.status, firstErrorText);
+    const shapeOf2 = () => summarizeTraeRequestShape(
+      {
+        messages: openaiBody.messages,
+        tools: openaiBody.tools,
+        maxTokens: options.maxTokens,
+        reasoningEffort: options.reasoningEffort
+      },
+      JSON.stringify(openaiBody).length
+    );
+    if (!response.ok && response.status === 403 && isTraeEndpointRejection(response.status, firstErrorText ?? "")) {
+      if (!conversationRetried && retryAccessRejectedWithNewConversation()) {
+        conversationRetried = true;
+        const freshSessionId = `${String(options.sessionId ?? "session")}#cr${Date.now().toString(36)}` + Math.random().toString(36).slice(2, 8);
+        response = await this.send(credential, body, { ...options, sessionId: freshSessionId }, rawChannel, openaiBody);
+        firstErrorText = response.ok ? void 0 : await response.text().catch(() => "");
+      }
+      if (firstErrorText !== void 0) {
+        const estimated = estimateTraeMessageTokens(openaiBody);
+        if (isTraeContextSizeRejection(firstErrorText) && estimated >= TRAE_LIKELY_CONTEXT_LIMIT_TOKENS) {
+          throw traeContextOverflowError(options.model, firstErrorText, estimated);
+        }
+        throw traeAccessRejectedError(options.model, firstErrorText, shapeOf2(), accessRejectedTraceOf(response));
+      }
+    }
     if (!response.ok && (response.status === 401 || response.status === 403 && firstKind !== "hard-plan" && firstKind !== "quota-exceeded" && firstKind !== "identity")) {
       if (firstErrorText === void 0) await response.text().catch(() => {
       });
@@ -45870,10 +47467,10 @@ var TraeAdapter = class extends LlmAdapter5 {
       await this.options.refresh();
       const refreshed = await this.options.resolveCredential(options.model);
       if (refreshed === void 0 || refreshed.access_token.length === 0) {
-        throw new LlmError8("trae: credential expired and refresh failed", "AUTH", { status: response.status });
+        throw new LlmError9("trae: credential expired and refresh failed", "AUTH", { status: response.status });
       }
       credential = refreshed;
-      response = await this.send(credential, body, options, rawChannel);
+      response = await this.send(credential, body, options, rawChannel, openaiBody);
     }
     const tried = /* @__PURE__ */ new Set();
     let rotateBudget = TRAE_MAX_ROTATE - 1;
@@ -45888,7 +47485,7 @@ var TraeAdapter = class extends LlmAdapter5 {
       credential = next.credential;
       currentAccountId = next.entry.id;
       reportLedgerAccount(this.product.id, currentAccountId);
-      response = await this.send(credential, body, options, rawChannel);
+      response = await this.send(credential, body, options, rawChannel, openaiBody);
       return true;
     };
     const markRestriction = async (kind, cooldown) => {
@@ -45908,31 +47505,57 @@ var TraeAdapter = class extends LlmAdapter5 {
         const status = response.status;
         let kind = classifyTraeError(status, text);
         if (isTraePlanLimitBody(text)) kind = "hard-plan";
+        if (kind === "access-rejected" || isTraeEndpointRejection(status, text)) {
+          if (!conversationRetried && retryAccessRejectedWithNewConversation()) {
+            conversationRetried = true;
+            const freshSessionId = `${String(options.sessionId ?? "session")}#cr${Date.now().toString(36)}` + Math.random().toString(36).slice(2, 8);
+            response = await this.send(credential, body, { ...options, sessionId: freshSessionId }, rawChannel, openaiBody);
+            continue;
+          }
+          const estimated = estimateTraeMessageTokens(openaiBody);
+          if (isTraeContextSizeRejection(text) && estimated >= TRAE_LIKELY_CONTEXT_LIMIT_TOKENS) {
+            throw traeContextOverflowError(options.model, text, estimated);
+          }
+          throw traeAccessRejectedError(
+            options.model,
+            text,
+            summarizeTraeRequestShape(
+              {
+                messages: openaiBody.messages,
+                tools: openaiBody.tools,
+                maxTokens: options.maxTokens,
+                reasoningEffort: options.reasoningEffort
+              },
+              JSON.stringify(openaiBody).length
+            ),
+            accessRejectedTraceOf(response)
+          );
+        }
         if (this.options.accountPool !== void 0 && shouldRotateTraeAccount(kind)) {
           if (recordsTraeRateLimit(kind)) await markRestriction(kind, traeCooldownFor(kind));
           if (await rotate()) continue;
-          throw new LlmError8(
+          throw new LlmError9(
             `trae: \u6A21\u578B ${options.model} \u6240\u6709\u8D26\u53F7\u5747\u4E0D\u53EF\u7528\uFF08${errorDetail5(text)}\uFF09` + (kind === "quota-exceeded" ? TRAE_QUOTA_ADVICE : ""),
             kind === "quota-exceeded" || kind === "hard-plan" ? "QUOTA_EXCEEDED" : httpErrorCode5(status),
             { status }
           );
         }
         if (kind === "quota-exceeded") {
-          throw new LlmError8(
+          throw new LlmError9(
             `trae: \u79EF\u5206\u4E0D\u8DB3\uFF08${errorDetail5(text)}\uFF09${TRAE_QUOTA_ADVICE}`,
             "QUOTA_EXCEEDED",
             { status }
           );
         }
-        throw new LlmError8(`trae: ${errorDetail5(text)}`, httpErrorCode5(status), { status });
+        throw new LlmError9(`trae: ${errorDetail5(text)}`, httpErrorCode5(status), { status });
       }
       try {
         yield* this.consumeSse(response, options);
         return;
       } catch (error) {
-        if (error instanceof LlmError8 && error.code === TRAE_ROTATABLE_STREAM_ERROR) {
+        if (error instanceof LlmError9 && error.code === TRAE_ROTATABLE_STREAM_ERROR) {
           if (this.options.accountPool === void 0) {
-            throw new LlmError8(error.message, "QUOTA_EXCEEDED");
+            throw new LlmError9(error.message, "QUOTA_EXCEEDED");
           }
           if (options.signal?.aborted) throw error;
           if (currentAccountId.length > 0) {
@@ -45942,19 +47565,47 @@ var TraeAdapter = class extends LlmAdapter5 {
             await markRestriction(kind, traeCooldownFor(kind));
           }
           if (await rotate()) continue;
-          throw new LlmError8(error.message, "QUOTA_EXCEEDED");
+          throw new LlmError9(error.message, "QUOTA_EXCEEDED");
         }
-        const empty = error instanceof LlmError8 && error.message.includes("upstream returned no events");
+        const empty = error instanceof LlmError9 && error.message.includes("upstream returned no events");
         if (!empty || emptyRetried.has(currentAccountId)) throw error;
         if (options.signal?.aborted) throw error;
         emptyRetried.add(currentAccountId);
-        response = await this.send(credential, body, options, rawChannel);
+        response = await this.send(credential, body, options, rawChannel, openaiBody);
       }
     }
   }
   /** 发起一次 chat 请求；网络失败映射为可重试的 TRANSPORT 错误。 */
-  async send(credential, body, options, rawChannel) {
+  async send(credential, body, options, rawChannel, openaiBody) {
     this.sendCount += 1;
+    if (this.useAgentTaskTransport() && openaiBody !== void 0) {
+      const meta = this.remoteMeta.get(options.model);
+      try {
+        return await openAgentTaskStreamResponse(credential, this.product, {
+          fetchImpl: this.fetchImpl,
+          model: options.model,
+          messages: openaiBody.messages,
+          tools: openaiBody.tools,
+          toolChoice: openaiBody.tool_choice,
+          reasoningEffort: typeof openaiBody.reasoning_effort === "string" ? openaiBody.reasoning_effort : void 0,
+          maxTokens: typeof openaiBody.max_tokens === "number" ? openaiBody.max_tokens : void 0,
+          temperature: typeof openaiBody.temperature === "number" ? openaiBody.temperature : void 0,
+          stop: Array.isArray(openaiBody.stop) ? openaiBody.stop.filter((x) => typeof x === "string") : void 0,
+          channel: this.channelFor(options.model),
+          maxContextWindow: meta?.maxContextWindow,
+          maxModeOutputTokens: meta?.maxModeOutputTokens,
+          maxMode: this.maxModeFor(options.model),
+          sessionId: options.sessionId,
+          taskSessionId: this.nextAgentTaskSession(options.sessionId),
+          machineIdGeneration: this.machineIdGeneration(),
+          signal: options.signal
+        });
+      } catch (error) {
+        if (options.signal?.aborted) throw error;
+        if (isTransportError5(error)) throw new LlmError9(`trae: transport error: ${errorMessage5(error)}`, "TRANSPORT", { cause: error });
+        throw error;
+      }
+    }
     const headers = new Headers(rawChannel !== void 0 ? traeRawChatHeaders(credential, this.product, rawChannel, this.machineIdGeneration()) : traeSOLOHeaders(credential, this.product, true, this.machineIdGeneration()));
     const path4 = rawChannel !== void 0 ? TRAE_RAW_CHAT_PATH : TRAE_CHAT_PATH;
     try {
@@ -45967,7 +47618,7 @@ var TraeAdapter = class extends LlmAdapter5 {
     } catch (error) {
       if (options.signal?.aborted) throw error;
       if (isTransportError5(error)) {
-        throw new LlmError8(`trae: transport error: ${errorMessage5(error)}`, "TRANSPORT", { cause: error });
+        throw new LlmError9(`trae: transport error: ${errorMessage5(error)}`, "TRANSPORT", { cause: error });
       }
       throw error;
     }
@@ -45985,6 +47636,31 @@ var TraeAdapter = class extends LlmAdapter5 {
   machineIdGeneration() {
     if (process.env.DSH_TRAE_ROTATE_MACHINE_ID !== "1") return 0;
     return Math.floor(this.sendCount / TRAE_MACHINE_ID_ROTATE_EVERY);
+  }
+  /** 当前是否走官方 `create_agent_task` 通道（默认开启；DSH_TRAE_CHAT_TRANSPORT=legacy 回退）。 */
+  useAgentTaskTransport() {
+    if (this.options.chatTransport === "legacy") return false;
+    if (this.options.chatTransport === "agent-task") return true;
+    return isTraeAgentTaskChatEnabled(process.env);
+  }
+  /** 取本次下发的 task session_id（首 3 轮沿用 DSH 会话 id，之后每满 3 轮换随机新 id）。 */
+  nextAgentTaskSession(sessionId) {
+    if (typeof sessionId !== "string" || sessionId.trim() === "") return void 0;
+    let state = this.agentTaskSessions.get(sessionId);
+    if (state === void 0) {
+      state = { current: sessionId, uses: 0 };
+      if (this.agentTaskSessions.size >= TRAE_AGENT_TASK_SESSION_TRACK_LIMIT) {
+        const oldest = this.agentTaskSessions.keys().next();
+        if (!oldest.done) this.agentTaskSessions.delete(oldest.value);
+      }
+      this.agentTaskSessions.set(sessionId, state);
+    }
+    if (state.uses >= TRAE_AGENT_TASK_SESSION_MAX_USES) {
+      state.current = newAgentTaskSessionId();
+      state.uses = 0;
+    }
+    state.uses += 1;
+    return state.current;
   }
   /**
    * 消费 SOLO 自定义 SSE 流，转为 OpenAI StreamChunk。
@@ -46005,7 +47681,7 @@ var TraeAdapter = class extends LlmAdapter5 {
    * ```
    */
   async *consumeSse(response, options) {
-    if (!response.body) throw new LlmError8("trae: empty model response body", "EMPTY_RESPONSE");
+    if (!response.body) throw new LlmError9("trae: empty model response body", "EMPTY_RESPONSE");
     const blocks = [];
     let nextIndex = 0;
     const loopGuard = isReasoningLoopGuardEnabled() ? createReasoningLoopDetector() : void 0;
@@ -46040,9 +47716,9 @@ var TraeAdapter = class extends LlmAdapter5 {
           if (!result.done) firstTokenReceived = true;
         } catch (error) {
           if (options.signal?.aborted) throw error;
-          if (error instanceof LlmError8) throw error;
+          if (error instanceof LlmError9) throw error;
           if (isTransportError5(error)) {
-            throw new LlmError8(`trae: sse transport error: ${errorMessage5(error)}`, "TRANSPORT", { cause: error });
+            throw new LlmError9(`trae: sse transport error: ${errorMessage5(error)}`, "TRANSPORT", { cause: error });
           }
           throw error;
         }
@@ -46186,11 +47862,11 @@ var TraeAdapter = class extends LlmAdapter5 {
                   if (ev.errorCode !== void 0 && ev.errorMessage !== void 0) {
                     const message2 = traeStreamErrorMessage(ev.errorCode, ev.errorMessage, options.model);
                     if (isRotatableStreamError(ev.errorCode) && !gotAnyContent) {
-                      throw new LlmError8(message2, TRAE_ROTATABLE_STREAM_ERROR, {
+                      throw new LlmError9(message2, TRAE_ROTATABLE_STREAM_ERROR, {
                         cause: new TraeStreamErrorCause(ev.errorCode, ev.errorMessage)
                       });
                     }
-                    throw new LlmError8(message2, streamErrorCode(ev.errorCode));
+                    throw new LlmError9(message2, streamErrorCode(ev.errorCode));
                   }
                   break;
                 }
@@ -46216,7 +47892,7 @@ var TraeAdapter = class extends LlmAdapter5 {
       reader.releaseLock();
     }
     if (!sawAnyUpstreamEvent) {
-      throw new LlmError8(
+      throw new LlmError9(
         "trae: upstream returned no events (empty response before first model event)",
         "TRANSPORT"
       );
@@ -46742,7 +48418,7 @@ async function fetchTraeCreditBalance(credential, product, fetcher = fetch) {
 }
 
 // vendor/channel-pack/src/cline-adapter.ts
-import { LlmAdapter as LlmAdapter6, LlmError as LlmError9, ReasoningEffortId as ReasoningEffortId6 } from "@deepseek-ai/dsh-llm";
+import { LlmAdapter as LlmAdapter6, LlmError as LlmError10, ReasoningEffortId as ReasoningEffortId6 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/retry-after.ts
 function parseRetryAfterMs(raw, nowMs = Date.now()) {
@@ -47799,13 +49475,13 @@ var ClineAdapter = class extends LlmAdapter6 {
     if (imageRefs.size > 0) {
       await this.ensureRemoteModels();
       if (!this.inputModalitiesFor(options.model).includes("image")) {
-        throw new LlmError9(
+        throw new LlmError10(
           `cline: \u6A21\u578B "${options.model}" \u4E0D\u652F\u6301\u56FE\u7247\u8F93\u5165`,
           "UNSUPPORTED_CONTENT"
         );
       }
       if (this.options.readImage === void 0) {
-        throw new LlmError9("cline: \u56FE\u7247\u8F93\u5165\u9700\u8981\u9644\u4EF6\u670D\u52A1", "UNSUPPORTED_CONTENT");
+        throw new LlmError10("cline: \u56FE\u7247\u8F93\u5165\u9700\u8981\u9644\u4EF6\u670D\u52A1", "UNSUPPORTED_CONTENT");
       }
       imageUrls = /* @__PURE__ */ new Map();
       const readImage = this.options.readImage;
@@ -47826,7 +49502,7 @@ var ClineAdapter = class extends LlmAdapter6 {
       credential = await this.options.resolveCredential(options.model);
     }
     if (credential === void 0 || credential.access_token.length === 0) {
-      throw new LlmError9("cline: no usable credential; log in first", "MISSING_CREDENTIAL");
+      throw new LlmError10("cline: no usable credential; log in first", "MISSING_CREDENTIAL");
     }
     const messages = serializeMessages4(options.messages, imageUrls);
     const bodyObj = {
@@ -47860,7 +49536,7 @@ var ClineAdapter = class extends LlmAdapter6 {
     if (!response.ok && (response.status === 401 || response.status === 403)) {
       const forbiddenText = await response.text().catch(() => "");
       if (isClineRegionForbidden(response.status, forbiddenText)) {
-        throw new LlmError9(
+        throw new LlmError10(
           `cline: ${errorDetail4(forbiddenText)}`,
           "PERMISSION_DENIED",
           { status: response.status }
@@ -47869,7 +49545,7 @@ var ClineAdapter = class extends LlmAdapter6 {
       await this.options.refresh();
       const refreshed = await this.options.resolveCredential(options.model);
       if (refreshed === void 0 || refreshed.access_token.length === 0) {
-        throw new LlmError9("cline: credential expired and refresh failed", "AUTH", { status: response.status });
+        throw new LlmError10("cline: credential expired and refresh failed", "AUTH", { status: response.status });
       }
       credential = refreshed;
       response = await this.send(credential, body, options);
@@ -47923,12 +49599,12 @@ var ClineAdapter = class extends LlmAdapter6 {
           hint,
           recordsClineRateLimit(response.status, errorText) ? clineRateLimitResetAt(response, errorText, options.model) : void 0
         );
-        throw new LlmError9(
+        throw new LlmError10(
           `cline: \u6A21\u578B ${options.model} \u7684\u6240\u6709\u8D26\u53F7\u5747\u4E0D\u53EF\u7528 \u2014\u2014 ${advice}`,
           "QUOTA_EXCEEDED"
         );
       }
-      throw new LlmError9(
+      throw new LlmError10(
         `cline: ${errorDetail4(errorText)}`,
         httpErrorCode4(response.status),
         { status: response.status }
@@ -48058,7 +49734,7 @@ var ClineAdapter = class extends LlmAdapter6 {
     } catch (error) {
       if (options.signal?.aborted === true) throw error;
       if (isTransportError4(error)) {
-        throw new LlmError9(
+        throw new LlmError10(
           `cline: transport error: ${error instanceof Error ? error.message : String(error)}`,
           "TRANSPORT",
           { cause: error }
@@ -48107,7 +49783,7 @@ function registerClineLlm(ctx, options) {
 }
 
 // vendor/channel-pack/src/loomy-adapter.ts
-import { LlmAdapter as LlmAdapter7, LlmError as LlmError10, ReasoningEffortId as ReasoningEffortId7 } from "@deepseek-ai/dsh-llm";
+import { LlmAdapter as LlmAdapter7, LlmError as LlmError11, ReasoningEffortId as ReasoningEffortId7 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/loomy.ts
 var LOOMY_API_BASE = "https://loomyad.xunfei.cn/api/v1";
@@ -48463,10 +50139,10 @@ var LoomyAdapter = class extends LlmAdapter7 {
     let imageUrls;
     if (imageRefs.size > 0) {
       if (!this.inputModalitiesFor(entry).includes("image")) {
-        throw new LlmError10(`loomy: \u6A21\u578B "${options.model}" \u4E0D\u652F\u6301\u56FE\u7247\u8F93\u5165`, "UNSUPPORTED_CONTENT");
+        throw new LlmError11(`loomy: \u6A21\u578B "${options.model}" \u4E0D\u652F\u6301\u56FE\u7247\u8F93\u5165`, "UNSUPPORTED_CONTENT");
       }
       if (this.options.readImage === void 0) {
-        throw new LlmError10("loomy: \u56FE\u7247\u8F93\u5165\u9700\u8981\u9644\u4EF6\u670D\u52A1", "UNSUPPORTED_CONTENT");
+        throw new LlmError11("loomy: \u56FE\u7247\u8F93\u5165\u9700\u8981\u9644\u4EF6\u670D\u52A1", "UNSUPPORTED_CONTENT");
       }
       imageUrls = /* @__PURE__ */ new Map();
       for (const [id, ref] of imageRefs) {
@@ -48481,7 +50157,7 @@ var LoomyAdapter = class extends LlmAdapter7 {
       credential = await this.options.resolveCredential(options.model);
     }
     if (credential === void 0 || credential.access_token.length === 0) {
-      throw new LlmError10("loomy: no usable credential; log in first", "MISSING_CREDENTIAL");
+      throw new LlmError11("loomy: no usable credential; log in first", "MISSING_CREDENTIAL");
     }
     const messages = serializeMessages4(options.messages, imageUrls);
     const wireMessages = options.system !== void 0 && options.system.length > 0 ? [{ role: "system", content: options.system }, ...messages] : messages;
@@ -48518,7 +50194,7 @@ var LoomyAdapter = class extends LlmAdapter7 {
       } catch (error) {
         if (options.signal?.aborted) throw error;
         if (isTransportError4(error)) {
-          throw new LlmError10(
+          throw new LlmError11(
             `loomy: transport error: ${error instanceof Error ? error.message : String(error)}`,
             "TRANSPORT",
             { cause: error }
@@ -48532,13 +50208,13 @@ var LoomyAdapter = class extends LlmAdapter7 {
       await this.options.refresh();
       const refreshed = await this.options.resolveCredential(options.model);
       if (refreshed === void 0 || refreshed.access_token.length === 0) {
-        throw new LlmError10("loomy: credential expired and refresh failed", "AUTH", { status: response.status });
+        throw new LlmError11("loomy: credential expired and refresh failed", "AUTH", { status: response.status });
       }
       response = await send(refreshed.access_token);
     }
     if (!response.ok) {
       const errorText = await response.text().catch(() => "");
-      throw new LlmError10(`loomy: ${errorDetail4(errorText)}`, httpErrorCode4(response.status), { status: response.status });
+      throw new LlmError11(`loomy: ${errorDetail4(errorText)}`, httpErrorCode4(response.status), { status: response.status });
     }
     yield* consumeOpenAiSse(response, { signal: options.signal }, {
       label: "loomy",
@@ -48564,10 +50240,10 @@ function registerLoomyLlm(ctx, options) {
 }
 
 // vendor/channel-pack/src/raccoon-adapter.ts
-import { LlmAdapter as LlmAdapter8, LlmError as LlmError11, ReasoningEffortId as ReasoningEffortId8 } from "@deepseek-ai/dsh-llm";
+import { LlmAdapter as LlmAdapter8, LlmError as LlmError12, ReasoningEffortId as ReasoningEffortId8 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/raccoon.ts
-import { createCipheriv, randomBytes as randomBytes6 } from "node:crypto";
+import { createCipheriv as createCipheriv2, randomBytes as randomBytes8 } from "node:crypto";
 var RACCOON_API_BASE = "https://xiaohuanxiong.com";
 var RACCOON_POINTS_PREFIX = "/api/web/points/v1";
 var RACCOON_DESKTOP_PREFIX = "/api/web/desktop/v1";
@@ -48611,8 +50287,8 @@ function isRaccoonRefreshable(credential) {
 }
 function encryptRaccoonPhone(phone, iv) {
   const key = Buffer.from(RACCOON_PHONE_CIPHER_SECRET, "utf8");
-  const nonce = iv ?? randomBytes6(16);
-  const cipher = createCipheriv("aes-128-cfb", key, nonce);
+  const nonce = iv ?? randomBytes8(16);
+  const cipher = createCipheriv2("aes-128-cfb", key, nonce);
   cipher.setAutoPadding(false);
   const ciphertext = Buffer.concat([cipher.update(Buffer.from(phone, "utf8")), cipher.final()]);
   return Buffer.concat([nonce, ciphertext]).toString("base64");
@@ -48925,10 +50601,10 @@ var RaccoonAdapter = class extends LlmAdapter8 {
     let imageUrls;
     if (imageRefs.size > 0) {
       if (!this.inputModalitiesFor(entry).includes("image")) {
-        throw new LlmError11(`raccoon: \u6A21\u578B "${options.model}" \u4E0D\u652F\u6301\u56FE\u7247\u8F93\u5165`, "UNSUPPORTED_CONTENT");
+        throw new LlmError12(`raccoon: \u6A21\u578B "${options.model}" \u4E0D\u652F\u6301\u56FE\u7247\u8F93\u5165`, "UNSUPPORTED_CONTENT");
       }
       if (this.options.readImage === void 0) {
-        throw new LlmError11("raccoon: \u56FE\u7247\u8F93\u5165\u9700\u8981\u9644\u4EF6\u670D\u52A1", "UNSUPPORTED_CONTENT");
+        throw new LlmError12("raccoon: \u56FE\u7247\u8F93\u5165\u9700\u8981\u9644\u4EF6\u670D\u52A1", "UNSUPPORTED_CONTENT");
       }
       imageUrls = /* @__PURE__ */ new Map();
       const readImage = this.options.readImage;
@@ -48949,7 +50625,7 @@ var RaccoonAdapter = class extends LlmAdapter8 {
       credential = await this.options.resolveCredential(options.model);
     }
     if (credential === void 0 || credential.access_token.length === 0) {
-      throw new LlmError11("raccoon: no usable credential; log in first", "MISSING_CREDENTIAL");
+      throw new LlmError12("raccoon: no usable credential; log in first", "MISSING_CREDENTIAL");
     }
     const messages = serializeMessages4(options.messages, imageUrls);
     const wireMessages = options.system !== void 0 && options.system.length > 0 ? [{ role: "system", content: options.system }, ...messages] : messages;
@@ -48999,7 +50675,7 @@ var RaccoonAdapter = class extends LlmAdapter8 {
       } catch (error) {
         if (options.signal?.aborted) throw error;
         if (isTransportError4(error)) {
-          throw new LlmError11(
+          throw new LlmError12(
             `raccoon: transport error: ${error instanceof Error ? error.message : String(error)}`,
             "TRANSPORT",
             { cause: error }
@@ -49013,14 +50689,14 @@ var RaccoonAdapter = class extends LlmAdapter8 {
       await this.options.refresh();
       const refreshed = await this.options.resolveCredential(options.model);
       if (refreshed === void 0 || refreshed.access_token.length === 0) {
-        throw new LlmError11("raccoon: credential expired and refresh failed", "AUTH", { status: response.status });
+        throw new LlmError12("raccoon: credential expired and refresh failed", "AUTH", { status: response.status });
       }
       credential = refreshed;
       response = await send();
     }
     if (!response.ok) {
       const errorText = await response.text().catch(() => "");
-      throw new LlmError11(`raccoon: ${errorDetail4(errorText)}`, httpErrorCode4(response.status), { status: response.status });
+      throw new LlmError12(`raccoon: ${errorDetail4(errorText)}`, httpErrorCode4(response.status), { status: response.status });
     }
     yield* consumeOpenAiSse(response, { signal: options.signal }, {
       label: "raccoon",
@@ -50348,9 +52024,9 @@ import { credentialRef as credentialRef4 } from "@deepseek-ai/dsh-credentials";
 
 // vendor/channel-pack/src/lobsterai-oauth.ts
 import { createServer as createServer2 } from "node:http";
-import { randomUUID as randomUUID4 } from "node:crypto";
+import { randomUUID as randomUUID6 } from "node:crypto";
 function createLobsteraiLoginSession(nowMs = Date.now()) {
-  return { uuid: randomUUID4(), firstKeyfrom: String(nowMs) };
+  return { uuid: randomUUID6(), firstKeyfrom: String(nowMs) };
 }
 function buildLobsteraiLoginUrl(port, state, product) {
   const redirectUri = `http://127.0.0.1:${port}${LOBSTERAI_CALLBACK_PATH}`;
@@ -50419,7 +52095,7 @@ async function startLobsteraiLoginFlow(options) {
   const fetcher = options.fetcher ?? fetch;
   const { product, clientVersion } = options;
   const session = createLobsteraiLoginSession();
-  const state = randomUUID4();
+  const state = randomUUID6();
   let resolveResult;
   let rejectResult;
   const result = new Promise((resolve2, reject) => {
@@ -53007,13 +54683,13 @@ import { Service as Service7 } from "@deepseek-ai/cordis";
 import { credentialRef as credentialRef8 } from "@deepseek-ai/dsh-credentials";
 
 // vendor/channel-pack/src/loomy-oauth.ts
-import { randomUUID as randomUUID6 } from "node:crypto";
+import { randomUUID as randomUUID8 } from "node:crypto";
 
 // vendor/channel-pack/src/loomy-sign.ts
-import { createHash as createHash5, createHmac as createHmac2, randomUUID as randomUUID5 } from "node:crypto";
+import { createHash as createHash6, createHmac as createHmac2, randomUUID as randomUUID7 } from "node:crypto";
 function loomyContentMd5(body) {
   if (body.length === 0) return "";
-  return createHash5("md5").update(body, "utf8").digest("base64");
+  return createHash6("md5").update(body, "utf8").digest("base64");
 }
 function escapeRfc3986(value) {
   return encodeURIComponent(value).replace(/!/g, "%21").replace(/'/g, "%27").replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/\*/g, "%2A");
@@ -53052,7 +54728,7 @@ function buildLoomySigningString(options) {
 }
 function loomyAuthHeaders(options) {
   const date = (/* @__PURE__ */ new Date()).toUTCString();
-  const nonce = randomUUID5();
+  const nonce = randomUUID7();
   const contentType = options.contentType ?? "application/json";
   const body = options.body ?? "";
   const stringToSign = buildLoomySigningString({ ...options, contentType, body, date, nonce });
@@ -53080,7 +54756,7 @@ function buildLoomyAccountBody(product, param) {
       devid: "web",
       // ⚠️ 硬编码 macOS：客户端在 Windows 上发的也是这个值，照抄不要改。
       ua: "Loomy|Desktop|Electron|macOS",
-      traceid: randomUUID6().replace(/-/g, "")
+      traceid: randomUUID8().replace(/-/g, "")
     },
     param
   };
@@ -53213,7 +54889,7 @@ async function bindLoomySkip(rcode, product, fetcher = fetch) {
 
 // vendor/channel-pack/src/loomy-wechat-login.ts
 import { createServer as createServer4 } from "node:http";
-import { randomUUID as randomUUID7 } from "node:crypto";
+import { randomUUID as randomUUID9 } from "node:crypto";
 
 // vendor/channel-pack/src/loomy-wechat.ts
 var LOOMY_WECHAT_APP_ID = "wx18d60be432287cf8";
@@ -53367,7 +55043,7 @@ async function startLoomyWechatLoginFlow(options) {
     settled = true;
     rejectResult(error);
   };
-  state.uuid = await fetchLoomyWechatUuid(randomUUID7(), fetcher);
+  state.uuid = await fetchLoomyWechatUuid(randomUUID9(), fetcher);
   const server = createServer4((request3, response) => {
     void handleRequest(request3, response, {
       state,
@@ -54387,7 +56063,7 @@ async function fetchRaccoonOnboardingStatus(product, credential, fetcher = fetch
 }
 
 // vendor/channel-pack/src/raccoon-oauth.ts
-import { randomBytes as randomBytes7 } from "node:crypto";
+import { randomBytes as randomBytes9 } from "node:crypto";
 function parseEnvelope2(payload, status) {
   const record = typeof payload === "object" && payload !== null && !Array.isArray(payload) ? payload : {};
   const code = typeof record.code === "number" ? record.code : status >= 400 ? status : 0;
@@ -54424,7 +56100,7 @@ async function postJson2(url, body, fetcher, headers = {}) {
   return { envelope: parseEnvelope2(parsed, response.status), status: response.status };
 }
 function generateQrCode() {
-  return randomBytes7(16).toString("hex");
+  return randomBytes9(16).toString("hex");
 }
 function buildQrImageUrl(product, code) {
   const params = new URLSearchParams({ code, appname: "\u5546\u6C64\u5C0F\u6D63\u718A\u5B98\u7F51" });
@@ -57735,7 +59411,7 @@ function buildCarrierPageHtml(config) {
 }
 
 // vendor/channel-pack/src/zcode-login.ts
-import { randomBytes as randomBytes8, randomUUID as randomUUID8 } from "node:crypto";
+import { randomBytes as randomBytes10, randomUUID as randomUUID10 } from "node:crypto";
 var ZCODE_ORIGIN = "https://zcode.z.ai";
 var ZCODE_OAUTH_CLI_INIT_URL = `${ZCODE_ORIGIN}/api/v1/oauth/cli/init`;
 var zcodeOauthCliPollUrl = (flowId) => `${ZCODE_ORIGIN}/api/v1/oauth/cli/poll/${encodeURIComponent(flowId)}`;
@@ -57749,10 +59425,10 @@ var ZcodeLoginError = class extends Error {
   kind;
 };
 function generateFlowSecret() {
-  return randomBytes8(32).toString("hex");
+  return randomBytes10(32).toString("hex");
 }
 function generateDeviceMid() {
-  return randomUUID8();
+  return randomUUID10();
 }
 async function startZcodeLogin(fetchImpl = fetch, options = {}) {
   const flowSecret = generateFlowSecret();
@@ -59971,7 +61647,7 @@ function emptyCheckinStatus(active, actionRequired = false) {
 }
 
 // vendor/channel-pack/src/zcode-adapter.ts
-import { EMPTY_RESPONSE_CODE as EMPTY_RESPONSE_CODE2, LlmAdapter as LlmAdapter9, LlmError as LlmError13, ReasoningEffortId as ReasoningEffortId9 } from "@deepseek-ai/dsh-llm";
+import { EMPTY_RESPONSE_CODE as EMPTY_RESPONSE_CODE2, LlmAdapter as LlmAdapter9, LlmError as LlmError14, ReasoningEffortId as ReasoningEffortId9 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/zcode-identity.ts
 var OFFICIAL_CLI_PREFIX = "You are ZCode, an interactive agent";
@@ -60082,7 +61758,7 @@ function withContextPrefix(messages, now = /* @__PURE__ */ new Date()) {
 }
 
 // vendor/channel-pack/src/zcode-anthropic.ts
-import { LlmError as LlmError12, ToolCallId as ToolCallId6 } from "@deepseek-ai/dsh-llm";
+import { LlmError as LlmError13, ToolCallId as ToolCallId6 } from "@deepseek-ai/dsh-llm";
 function parseToolArguments(raw) {
   if (raw === void 0 || raw === null) return {};
   if (typeof raw === "object") return raw;
@@ -60310,7 +61986,7 @@ async function* consumeAnthropicSse(body, options) {
       const error = payload.error;
       const message2 = typeof error === "object" && error !== null ? error.message : void 0;
       const type2 = typeof error === "object" && error !== null ? error.type : void 0;
-      throw new LlmError12(
+      throw new LlmError13(
         `${options.label}: ${typeof message2 === "string" ? message2 : JSON.stringify(payload).slice(0, 300)}`,
         // overloaded 是暂时性的，值得重试；其余按服务端错误处理。
         type2 === "overloaded_error" ? "RATE_LIMIT" : "SERVER"
@@ -60405,7 +62081,7 @@ async function* consumeAnthropicSse(body, options) {
     }
   }
   if (!sawAny) {
-    throw new LlmError12(
+    throw new LlmError13(
       `${options.label}: \u6A21\u578B\u8FD4\u56DE\u4E86\u7A7A\u54CD\u5E94\uFF08\u65E0\u4EFB\u4F55 text / thinking / tool \u5185\u5BB9\uFF09`,
       "EMPTY_RESPONSE"
     );
@@ -60897,13 +62573,13 @@ var ZcodeAdapter = class extends LlmAdapter9 {
       const all = await this.loadModels();
       const entry = all.find((item) => item.id === options.model);
       if (!this.inputModalitiesFor(entry).includes("image")) {
-        throw new LlmError13(
+        throw new LlmError14(
           `zcode: \u6A21\u578B "${options.model}" \u4E0D\u652F\u6301\u56FE\u7247\u8F93\u5165`,
           "UNSUPPORTED_CONTENT"
         );
       }
       if (this.options.readImage === void 0) {
-        throw new LlmError13(
+        throw new LlmError14(
           "zcode: \u56FE\u7247\u8F93\u5165\u9700\u8981\u9644\u4EF6\u670D\u52A1\uFF08\u5BBF\u4E3B\u672A\u63D0\u4F9B attachments.readImage\uFF09",
           "UNSUPPORTED_CONTENT"
         );
@@ -60969,7 +62645,7 @@ var ZcodeAdapter = class extends LlmAdapter9 {
       }
     }
     const timedOut = () => controller.signal.aborted && options.signal?.aborted !== true;
-    const timeoutError = (cause) => new LlmError13(
+    const timeoutError = (cause) => new LlmError14(
       `zcode: \u8BF7\u6C42\u8D85\u65F6\uFF08${timeoutMs}ms \u5185\u672A\u5B8C\u6210\uFF09\u2014\u2014 \u4E0A\u6E38\u53EF\u80FD\u957F\u65F6\u95F4\u4E0D\u8FD4\u56DE\u6570\u636E`,
       "TIMEOUT",
       cause === void 0 ? void 0 : { cause }
@@ -61050,7 +62726,7 @@ var ZcodeAdapter = class extends LlmAdapter9 {
               break;
             }
           }
-          throw new LlmError13(
+          throw new LlmError14(
             `zcode: ${describeUpstreamError(response.status, text)}`,
             "QUOTA_EXCEEDED",
             { status: response.status }
@@ -61108,7 +62784,7 @@ var ZcodeAdapter = class extends LlmAdapter9 {
           shape: describeZcodeRequestShape(body.system, body.messages),
           now: Date.now()
         }) : void 0;
-        throw new LlmError13(
+        throw new LlmError14(
           `zcode: ${describeUpstreamError(response.status, text, diagnostic)}`,
           httpErrorCodeForZcode(response.status, text),
           { status: response.status }
@@ -61116,7 +62792,7 @@ var ZcodeAdapter = class extends LlmAdapter9 {
       }
       if (switchedAccount) continue;
       if (response === void 0) {
-        throw new LlmError13("zcode: \u4E0A\u6E38\u8BF7\u6C42\u672A\u53D1\u51FA\uFF08\u5185\u90E8\u72B6\u6001\u5F02\u5E38\uFF09", "SERVER");
+        throw new LlmError14("zcode: \u4E0A\u6E38\u8BF7\u6C42\u672A\u53D1\u51FA\uFF08\u5185\u90E8\u72B6\u6001\u5F02\u5E38\uFF09", "SERVER");
       }
       if (response.body === null) {
         if (quotaRound < this.product.quotaSwitchMax) {
@@ -61127,7 +62803,7 @@ var ZcodeAdapter = class extends LlmAdapter9 {
             continue;
           }
         }
-        throw new LlmError13(
+        throw new LlmError14(
           zcodeEntitlementErrorMessage(options.model, tried.size),
           "QUOTA_EXCEEDED"
         );
@@ -61155,7 +62831,7 @@ var ZcodeAdapter = class extends LlmAdapter9 {
               continue;
             }
           }
-          throw new LlmError13(
+          throw new LlmError14(
             zcodeEntitlementErrorMessage(options.model, tried.size),
             "QUOTA_EXCEEDED",
             { cause: error }
@@ -61180,7 +62856,7 @@ var ZcodeAdapter = class extends LlmAdapter9 {
       credential = await this.options.resolveCredential(options.model);
     }
     if (credential === void 0) {
-      throw new LlmError13(
+      throw new LlmError14(
         "zcode: \u6CA1\u6709\u53EF\u7528\u7684\u51ED\u636E \u2014\u2014 \u8BF7\u5728 Channel Pack \u7684 ZCode \u9762\u677F\u70B9\u300C\u6DFB\u52A0\u8D26\u53F7\u300D\u5B8C\u6210\u767B\u5F55\uFF08\u672C\u63D2\u4EF6\u53EA\u7528\u5B83\u81EA\u5DF1\u7684\u6388\u6743\u6D41\u7A0B\uFF0C\u4E0D\u4F1A\u8BFB\u53D6\u672C\u673A ZCode \u5BA2\u6237\u7AEF\u7684\u767B\u5F55\u6001\uFF09",
         "MISSING_CREDENTIAL"
       );
@@ -61219,13 +62895,13 @@ var ZcodeAdapter = class extends LlmAdapter9 {
       if (error instanceof GateAbortedError) throw error;
       if (userSignal?.aborted === true) throw error;
       if (signal.aborted) {
-        throw new LlmError13(
+        throw new LlmError14(
           `zcode: \u8BF7\u6C42\u8D85\u65F6\uFF08${timeoutMs}ms \u5185\u672A\u5B8C\u6210\uFF09\u2014\u2014 \u4E0A\u6E38\u53EF\u80FD\u957F\u65F6\u95F4\u4E0D\u8FD4\u56DE\u6570\u636E`,
           "TIMEOUT",
           { cause: error }
         );
       }
-      throw new LlmError13(
+      throw new LlmError14(
         `zcode: \u8BF7\u6C42\u5931\u8D25\uFF1A${error instanceof Error ? error.message : String(error)}`,
         "TRANSPORT",
         { cause: error }
@@ -61300,7 +62976,7 @@ var ZcodeAdapter = class extends LlmAdapter9 {
   }
 };
 function isFastEntitlementMiss(error, elapsedMs) {
-  if (!(error instanceof LlmError13)) return false;
+  if (!(error instanceof LlmError14)) return false;
   if (error.code !== EMPTY_RESPONSE_CODE2) return false;
   return elapsedMs < ZCODE_FAST_EMPTY_MS;
 }
@@ -61313,7 +62989,7 @@ async function defaultAdapterSleep(ms, signal) {
   await new Promise((resolve2, reject) => {
     const onAbort = () => {
       clearTimeout(timer);
-      reject(new LlmError13("zcode: \u9000\u907F\u7B49\u5F85\u671F\u95F4\u8BF7\u6C42\u5DF2\u53D6\u6D88", "TRANSPORT"));
+      reject(new LlmError14("zcode: \u9000\u907F\u7B49\u5F85\u671F\u95F4\u8BF7\u6C42\u5DF2\u53D6\u6D88", "TRANSPORT"));
     };
     const timer = setTimeout(() => {
       signal?.removeEventListener("abort", onAbort);
@@ -61660,12 +63336,27 @@ function rankBuddyAccountsByBalance(accounts, options = {}) {
 }
 
 // vendor/channel-pack/src/minimax-signin.ts
-import { createHash as createHash6 } from "node:crypto";
+import { createHash as createHash7 } from "node:crypto";
 var MINIMAX_SIGNIN_DESKTOP_VERSION = "0.8.8";
+var MINIMAX_WEB_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
+var MINIMAX_WEB_QUERY = Object.freeze({
+  device_platform: "web",
+  is_desktop: "1",
+  desktop_version: "0.6.12",
+  client: "web",
+  os_name: "macOS",
+  browser_name: "Chrome",
+  device_memory: "16",
+  cpu_core_num: "4",
+  browser_language: "zh-CN",
+  browser_platform: "MacIntel",
+  screen_width: "1680",
+  screen_height: "1050"
+});
 var MINIMAX_SIGNIN_SIGNATURE_SALT = "I*7Cf%WZ#S&%1RlZJ&C2";
 var MINIMAX_SIGNIN_USER_ID_MISSING_MESSAGE = "\u51ED\u636E\u7F3A\u5C11 user_id / real_user_id\uFF08\u5B98\u65B9\u7B7E\u5230\u7B7E\u540D\u5FC5\u9700\uFF09\uFF1A\u8BF7\u91CD\u542F\u63D2\u4EF6\u8BA9\u542F\u52A8\u81EA\u6108\u8865\u5199\u8EAB\u4EFD\uFF0C\u6216\u91CD\u65B0\u767B\u5F55\u8BE5\u8D26\u53F7";
 function md5Hex(text) {
-  return createHash6("md5").update(text).digest("hex");
+  return createHash7("md5").update(text).digest("hex");
 }
 function resolveTimezoneId() {
   try {
@@ -61685,14 +63376,19 @@ function buildMinimaxSignedSigninRequest(product, credential, pathName, method, 
   const userId = realUserId !== "" ? realUserId : fallbackUserId;
   if (userId === "") throw new Error(MINIMAX_SIGNIN_USER_ID_MISSING_MESSAGE);
   const timezoneOffsetSeconds = options.timezoneOffsetSeconds ?? -new Date(nowMs).getTimezoneOffset() * 60;
+  const identity = userId && userId !== "0" ? `user:${userId}` : `token:${credential.access_token}`;
+  const digest = createHash7("sha256").update(`minimax-checkin:${product.id}:${identity}`).digest();
+  digest.writeUInt8(digest.readUInt8(6) & 15 | 128, 6);
+  digest.writeUInt8(digest.readUInt8(8) & 63 | 128, 8);
+  const hex = digest.toString("hex", 0, 16);
+  const webUuid = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+  const webDeviceId = String(1e7 + digest.readUInt32BE(16) % 9e7);
   const url = new URL(`${product.apiHost}${pathName}`);
-  url.search = new URLSearchParams({
-    device_platform: "web",
+  const params = new URLSearchParams({
+    device_platform: "mcode",
     biz_id: "3",
     app_id: "3001",
     version_code: "22201",
-    is_desktop: "1",
-    desktop_version: MINIMAX_SIGNIN_DESKTOP_VERSION,
     unix: String(nowMs),
     timezone_offset: String(timezoneOffsetSeconds),
     sys_language: lang,
@@ -61701,9 +63397,13 @@ function buildMinimaxSignedSigninRequest(product, credential, pathName, method, 
     os_name: process.platform,
     browser_name: "mcode",
     user_id: userId,
-    client: "mcode",
-    timezone_id: timezoneId
-  }).toString();
+    client: "mcode"
+  });
+  for (const [key, value] of Object.entries(MINIMAX_WEB_QUERY)) params.set(key, value);
+  params.set("uuid", webUuid);
+  params.set("device_id", webDeviceId);
+  params.set("timezone_id", timezoneId);
+  url.search = params.toString();
   const rawBody = body ?? "";
   const yyBody = body ?? "{}";
   const timestampSec = Math.floor(nowMs / 1e3);
@@ -61711,7 +63411,7 @@ function buildMinimaxSignedSigninRequest(product, credential, pathName, method, 
   const headers = new Headers();
   headers.set("Accept", "application/json");
   headers.set("Content-Type", "application/json");
-  headers.set("User-Agent", "MiniMaxCode");
+  headers.set("User-Agent", MINIMAX_WEB_USER_AGENT);
   headers.set("Authorization", `Bearer ${credential.access_token}`);
   headers.set("yy", md5Hex(`${encodeURIComponent(signedPath)}_${yyBody}${md5Hex(String(nowMs))}ooui`));
   headers.set("x-timestamp", String(timestampSec));
@@ -62184,8 +63884,8 @@ async function fetchMinimaxCreditBalance(credential, fetcher = fetch, product = 
 }
 
 // vendor/channel-pack/src/gemini.ts
-import { randomBytes as randomBytes9 } from "node:crypto";
-import { LlmError as LlmError14, ReasoningEffortId as ReasoningEffortId10 } from "@deepseek-ai/dsh-llm";
+import { randomBytes as randomBytes11 } from "node:crypto";
+import { LlmError as LlmError15, ReasoningEffortId as ReasoningEffortId10 } from "@deepseek-ai/dsh-llm";
 var GEMINI_ENDPOINT_DAILY = "https://daily-cloudcode-pa.googleapis.com";
 var GEMINI_ENDPOINT_SANDBOX = "https://daily-cloudcode-pa.sandbox.googleapis.com";
 var GEMINI_ENDPOINTS = [GEMINI_ENDPOINT_DAILY, GEMINI_ENDPOINT_SANDBOX];
@@ -62295,7 +63995,7 @@ function marshalAlphabetical(value) {
   return sortedStringify(value);
 }
 function newGeminiRequestId(nowMs = Date.now()) {
-  return `agent/${nowMs}/${randomBytes9(4).toString("hex")}`;
+  return `agent/${nowMs}/${randomBytes11(4).toString("hex")}`;
 }
 var GEMINI_UPSTREAM_FLASH = "gemini-3.8-flash";
 var GEMINI_BUDGET_LOW = 1e3;
@@ -62346,7 +64046,7 @@ function geminiCanonicalModelId(modelId) {
 }
 function geminiModelSpec(modelId, effort) {
   if (geminiCanonicalModelId(modelId) !== GEMINI_UPSTREAM_FLASH) {
-    throw new LlmError14(
+    throw new LlmError15(
       `gemini: \u6A21\u578B "${modelId}" \u4E0D\u5728\u672C provider \u76EE\u5F55\u4E2D\uFF08\u4EC5\u652F\u6301 ${GEMINI_UPSTREAM_FLASH}\uFF09`,
       "INVALID_REQUEST",
       // ⚠️ `status` 只落在 `LlmError.failure`（不是顶层属性），且网关的
@@ -63567,7 +65267,7 @@ async function fetchClineUsageLimits(credential, product, fetcher = fetch, optio
 }
 
 // vendor/channel-pack/src/lobsterai-credits.ts
-import { randomUUID as randomUUID9 } from "node:crypto";
+import { randomUUID as randomUUID11 } from "node:crypto";
 var LOBSTERAI_ACTIVITY_SLOT_PATH = "/api/client-activities/slot";
 var LOBSTERAI_ACTIVITY_CONTEXT_PATH = "/api/client-activities";
 var LOBSTERAI_PROFILE_SUMMARY_PATH = "/api/user/profile-summary";
@@ -63680,7 +65380,7 @@ async function claimLobsteraiDailyCheckin(credential, product, clientVersion, fe
     body: JSON.stringify({
       configRevision: slot2.configRevision,
       // 客户端幂等键（对齐 sigin.py:63 的 uuid4）：服务端据此去重。
-      idempotencyKey: randomUUID9(),
+      idempotencyKey: randomUUID11(),
       payload: {}
     })
   });
@@ -64043,14 +65743,14 @@ function roundCredits3(value) {
 
 // vendor/channel-pack/src/account-probe.ts
 import { credentialRef as credentialRef11 } from "@deepseek-ai/dsh-credentials";
-import { createUserMessage, LlmError as LlmError16 } from "@deepseek-ai/dsh-llm";
+import { createUserMessage, LlmError as LlmError17 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/gemini-adapter.ts
 import {
   CONTEXT_WINDOW_EXCEEDED_CODE as CONTEXT_WINDOW_EXCEEDED_CODE4,
   isContextWindowExceededError as isContextWindowExceededError3,
   LlmAdapter as LlmAdapter10,
-  LlmError as LlmError15,
+  LlmError as LlmError16,
   ReasoningEffortId as ReasoningEffortId11
 } from "@deepseek-ai/dsh-llm";
 
@@ -64620,7 +66320,7 @@ var GeminiAdapter = class extends LlmAdapter10 {
     }
     if (imageRefs.size === 0) return void 0;
     if (entry?.supportsImage !== true) {
-      throw new LlmError15(
+      throw new LlmError16(
         `gemini: \u6A21\u578B "${model}" \u4E0D\u652F\u6301\u56FE\u7247\u8F93\u5165`,
         "UNSUPPORTED_CONTENT"
       );
@@ -64632,7 +66332,7 @@ var GeminiAdapter = class extends LlmAdapter10 {
       if (inline === void 0) {
         const readImage = this.options.readImage;
         if (readImage === void 0) {
-          throw new LlmError15(
+          throw new LlmError16(
             "gemini: \u56FE\u7247\u8F93\u5165\u9700\u8981\u9644\u4EF6\u670D\u52A1\uFF08readImage / readImageRequest \u5747\u672A\u63D0\u4F9B\uFF09",
             "UNSUPPORTED_CONTENT"
           );
@@ -64640,7 +66340,7 @@ var GeminiAdapter = class extends LlmAdapter10 {
         try {
           inline = await readImage(ref);
         } catch (error) {
-          throw new LlmError15(
+          throw new LlmError16(
             "gemini: \u56FE\u7247\u9644\u4EF6\u8BFB\u53D6\u5931\u8D25\uFF1B\u9644\u4EF6\u670D\u52A1\u53EF\u80FD\u672A\u5C31\u7EEA\uFF0C\u6216\u8BE5\u5BF9\u8C61\u5DF2\u4E0D\u5B58\u5728\u3002",
             "UNSUPPORTED_CONTENT",
             { cause: error }
@@ -64648,20 +66348,20 @@ var GeminiAdapter = class extends LlmAdapter10 {
         }
       }
       if (inline === void 0) {
-        throw new LlmError15(
+        throw new LlmError16(
           "gemini: \u56FE\u7247\u9644\u4EF6\u8BFB\u53D6\u4E0D\u5230\u5185\u5BB9\uFF1B\u9644\u4EF6\u670D\u52A1\u53EF\u80FD\u672A\u5C31\u7EEA\uFF0C\u6216\u8BE5\u5BF9\u8C61\u5DF2\u4E0D\u5B58\u5728\u3002",
           "UNSUPPORTED_CONTENT"
         );
       }
       if (inline.data.byteLength > GEMINI_MAX_IMAGE_BYTES_INLINE) {
-        throw new LlmError15(
+        throw new LlmError16(
           `gemini: \u56FE\u7247\u4F53\u79EF ${inline.data.byteLength} \u5B57\u8282\u8D85\u8FC7\u4E0A\u6E38\u5185\u8054\u4E0A\u9650 ${GEMINI_MAX_IMAGE_BYTES_INLINE} \u5B57\u8282`,
           "UNSUPPORTED_CONTENT"
         );
       }
       const data = normalizeBase64(Buffer.from(inline.data).toString("base64"));
       if (data === void 0) {
-        throw new LlmError15("gemini: \u56FE\u7247\u7F16\u7801\u4E0D\u662F\u5408\u6CD5 base64", "UNSUPPORTED_CONTENT");
+        throw new LlmError16("gemini: \u56FE\u7247\u7F16\u7801\u4E0D\u662F\u5408\u6CD5 base64", "UNSUPPORTED_CONTENT");
       }
       images.set(id, { mediaType: inline.mediaType === "" ? "image/png" : inline.mediaType, data });
     }
@@ -64681,7 +66381,7 @@ var GeminiAdapter = class extends LlmAdapter10 {
   async *stream(options) {
     const entry = this.loadModels().find((item) => item.id === geminiCanonicalModelId(options.model));
     if (entry === void 0) {
-      throw new LlmError15(
+      throw new LlmError16(
         `gemini: \u6A21\u578B "${options.model}" \u4E0D\u5728\u672C provider \u76EE\u5F55\u4E2D\uFF08\u4EC5\u652F\u6301 ${GEMINI_UPSTREAM_FLASH}\uFF09`,
         "INVALID_REQUEST",
         // 模型名写错是确定性失败：带上 404，网关才不会把它当 502 让客户端白重试。
@@ -64694,7 +66394,7 @@ var GeminiAdapter = class extends LlmAdapter10 {
       credential = await this.options.resolveCredential(options.model);
     }
     if (credential === void 0 || credential.access_token === "") {
-      throw new LlmError15("gemini: no usable credential; log in first", "MISSING_CREDENTIAL");
+      throw new LlmError16("gemini: no usable credential; log in first", "MISSING_CREDENTIAL");
     }
     const requested = options.reasoningEffort === void 0 ? void 0 : String(options.reasoningEffort);
     const declared = entry === void 0 ? void 0 : geminiReasoningInfo(entry);
@@ -64736,7 +66436,7 @@ var GeminiAdapter = class extends LlmAdapter10 {
             ...options.signal === void 0 ? {} : { signal: options.signal }
           });
           if (probe.error !== void 0) {
-            throw new LlmError15(
+            throw new LlmError16(
               `gemini: \u9879\u76EE\u53F7\u63A2\u6D4B\u5931\u8D25\uFF0C\u672A\u53D1\u63A8\u7406\uFF08\u4E0E\u539F\u7248\u4E00\u81F4\uFF09\u2014 ${probe.error}`,
               "SERVER"
             );
@@ -64775,7 +66475,7 @@ var GeminiAdapter = class extends LlmAdapter10 {
         const wire = marshalAlphabetical(envelope);
         const wireBytes = Buffer.byteLength(wire, "utf8");
         if (wireBytes > GEMINI_MAX_REQUEST_BODY_BYTES) {
-          throw new LlmError15(
+          throw new LlmError16(
             `gemini: \u8BF7\u6C42\u4F53 ${wireBytes} \u5B57\u8282\u8D85\u8FC7\u4E0A\u9650 ${GEMINI_MAX_REQUEST_BODY_BYTES} \u5B57\u8282`,
             CONTEXT_WINDOW_EXCEEDED_CODE4
           );
@@ -64790,8 +66490,8 @@ var GeminiAdapter = class extends LlmAdapter10 {
             signal: options.signal
           });
         } catch (error) {
-          if (error instanceof LlmError15) throw error;
-          throw new LlmError15(
+          if (error instanceof LlmError16) throw error;
+          throw new LlmError16(
             `gemini: \u8BF7\u6C42\u53D1\u9001\u5931\u8D25 \u2014 ${error instanceof Error ? error.message : String(error)}`,
             "TRANSPORT",
             { cause: error }
@@ -64799,7 +66499,7 @@ var GeminiAdapter = class extends LlmAdapter10 {
         }
         if (response.ok) {
           if (response.body === null) {
-            throw new LlmError15("gemini: \u54CD\u5E94\u7F3A\u5C11 body", "EMPTY_RESPONSE");
+            throw new LlmError16("gemini: \u54CD\u5E94\u7F3A\u5C11 body", "EMPTY_RESPONSE");
           }
           const body = response.body;
           try {
@@ -64870,7 +66570,7 @@ var GeminiAdapter = class extends LlmAdapter10 {
               continue;
             }
           }
-          throw new LlmError15(
+          throw new LlmError16(
             `gemini: \u6A21\u578B ${options.model} \u7684\u6240\u6709\u8D26\u53F7\u5747\u4E0D\u53EF\u7528\uFF08\u9650\u6D41\u6216\u989D\u5EA6\u8017\u5C3D\uFF09\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5`,
             "QUOTA_EXCEEDED",
             { status }
@@ -64895,15 +66595,15 @@ var GeminiAdapter = class extends LlmAdapter10 {
     const detail = text === "" ? "" : ` \u2014 ${text.slice(0, 500)}`;
     const message2 = `gemini: HTTP ${status}${detail}`;
     if (status === 400 && isGeminiContextOverflow(text)) {
-      return new LlmError15(message2, CONTEXT_WINDOW_EXCEEDED_CODE4, { status });
+      return new LlmError16(message2, CONTEXT_WINDOW_EXCEEDED_CODE4, { status });
     }
     if (status === 400 && isGeminiQuotaText(text)) {
-      return new LlmError15(message2, "QUOTA_EXCEEDED", { status });
+      return new LlmError16(message2, "QUOTA_EXCEEDED", { status });
     }
-    if (status === 429) return new LlmError15(message2, "RATE_LIMIT", { status });
-    if (status === 403 || status === 404) return new LlmError15(message2, "SERVER", { status });
-    if (status === 401) return new LlmError15(message2, "AUTH", { status });
-    return new LlmError15(message2, httpErrorCode4(status), { status });
+    if (status === 429) return new LlmError16(message2, "RATE_LIMIT", { status });
+    if (status === 403 || status === 404) return new LlmError16(message2, "SERVER", { status });
+    if (status === 401) return new LlmError16(message2, "AUTH", { status });
+    return new LlmError16(message2, httpErrorCode4(status), { status });
   }
 };
 function registerGeminiLlm(ctx, options) {
@@ -64943,7 +66643,7 @@ __export(officeace_auth_exports, {
   refreshStoredCredential: () => refreshStoredCredential,
   startLogin: () => startLogin
 });
-import { createHash as createHash7, createHmac as createHmac3, randomBytes as randomBytes10, webcrypto } from "node:crypto";
+import { createHash as createHash8, createHmac as createHmac3, randomBytes as randomBytes12, webcrypto } from "node:crypto";
 import { execFile, execFileSync as execFileSync3 } from "node:child_process";
 import * as fs from "node:fs";
 import * as https from "node:https";
@@ -65017,7 +66717,7 @@ async function importDpopPrivateKey(jwk) {
 }
 async function generateDpopJwt(privateKey, publicJwk, htm, htu, nowMs = Date.now()) {
   const header = { typ: "dpop+jwt", alg: "ES256", jwk: { kty: publicJwk.kty, x: publicJwk.x, y: publicJwk.y, crv: publicJwk.crv } };
-  const payload = { htm, htu, iat: Math.floor(nowMs / 1e3), jti: randomBytes10(16).toString("hex") };
+  const payload = { htm, htu, iat: Math.floor(nowMs / 1e3), jti: randomBytes12(16).toString("hex") };
   const input = `${b64(Buffer.from(JSON.stringify(header)))}.${b64(Buffer.from(JSON.stringify(payload)))}`;
   const sig2 = await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privateKey, Buffer.from(input));
   return `${input}.${b64(new Uint8Array(sig2))}`;
@@ -65036,8 +66736,8 @@ async function startLogin() {
   if (typeof state !== "string" || state.length === 0) {
     throw new Error("\u534E\u4E3A\u4E91\u672A\u8FD4\u56DE state");
   }
-  const codeVerifier = b64(randomBytes10(32));
-  const codeChallenge = createHash7("sha256").update(codeVerifier).digest("base64url");
+  const codeVerifier = b64(randomBytes12(32));
+  const codeChallenge = createHash8("sha256").update(codeVerifier).digest("base64url");
   const { privateJwk, publicJwk } = await generateDpopKeyPair2();
   const params = new URLSearchParams({
     client_id: CLIENT_ID2,
@@ -65088,9 +66788,9 @@ function signHuaweiRequest(method, url, headers, bodyText, accessKey, secretKey)
   let canonicalHeaders = "";
   for (const h of signedHeaders) canonicalHeaders += `${h}:${lower[h]}
 `;
-  const bodyHash = method === "PUT" || method === "PATCH" || method === "POST" ? createHash7("sha256").update(bodyText).digest("hex") : createHash7("sha256").update("").digest("hex");
+  const bodyHash = method === "PUT" || method === "PATCH" || method === "POST" ? createHash8("sha256").update(bodyText).digest("hex") : createHash8("sha256").update("").digest("hex");
   const canonicalRequest = [method, canonicalUri, canonicalQuery, canonicalHeaders, signedHeaders.join(";"), bodyHash].join("\n");
-  const stringToSign = ["SDK-HMAC-SHA256", xdate, createHash7("sha256").update(canonicalRequest).digest("hex")].join("\n");
+  const stringToSign = ["SDK-HMAC-SHA256", xdate, createHash8("sha256").update(canonicalRequest).digest("hex")].join("\n");
   const sig2 = createHmac3("sha256", secretKey).update(stringToSign).digest("hex");
   return {
     ...headers,
@@ -65502,7 +67202,7 @@ async function signAndRequest(url, credential, method, body) {
   let canonicalHeaders = "";
   for (const h of signedHeaders) canonicalHeaders += `${h}:${lower[h]}
 `;
-  const payloadHash = createHash7("sha256").update(body ?? "", "utf8").digest("hex");
+  const payloadHash = createHash8("sha256").update(body ?? "", "utf8").digest("hex");
   const canonicalRequest = [
     method,
     canonicalUri,
@@ -65512,7 +67212,7 @@ async function signAndRequest(url, credential, method, body) {
     payloadHash
   ].join("\n");
   const scope = `${xdate.slice(0, 8)}/${region}/${service}`;
-  const stringToSign = ["V11-HMAC-SHA256", xdate, scope, createHash7("sha256").update(canonicalRequest).digest("hex")].join("\n");
+  const stringToSign = ["V11-HMAC-SHA256", xdate, scope, createHash8("sha256").update(canonicalRequest).digest("hex")].join("\n");
   const u1 = createHmac3("sha256", credential.access).update(credential.secret).digest();
   const derivedKey = createHmac3("sha256", u1).update(Buffer.concat([Buffer.from(scope, "utf8"), Buffer.from([1])])).digest().subarray(0, 32).toString("hex");
   const signature = createHmac3("sha256", Buffer.from(derivedKey, "utf8")).update(stringToSign).digest("hex");
@@ -65826,7 +67526,7 @@ function buildDsmlSystemPrompt2(tools) {
 }
 
 // vendor/channel-pack/src/officeace-credential-health.ts
-import { createHash as createHash8 } from "node:crypto";
+import { createHash as createHash9 } from "node:crypto";
 var DSH_OFFICEACE_BREAKER_MINUTES = "DSH_OFFICEACE_BREAKER_MINUTES";
 var OFFICEACE_BREAKER_DEFAULT_MINUTES = 10;
 var OFFICEACE_BREAKER_THRESHOLD = 2;
@@ -65844,7 +67544,7 @@ function officeaceCredentialFingerprint(credential) {
   const key = typeof credential?.modelAppKey === "string" ? credential.modelAppKey : "";
   const secret = typeof credential?.modelAppSecret === "string" ? credential.modelAppSecret : "";
   if (key.length === 0 || secret.length === 0) return "";
-  return createHash8("sha256").update(`${key}\0${secret}`).digest("hex").slice(0, 16);
+  return createHash9("sha256").update(`${key}\0${secret}`).digest("hex").slice(0, 16);
 }
 var rejections = /* @__PURE__ */ new Map();
 function noteOfficeaceRejection(credential, body = "", now = Date.now(), env = process.env) {
@@ -66252,7 +67952,7 @@ var PROBE_PROMPT = "\u53EA\u56DE\u7B54\u4E24\u4E2A\u5B57\uFF1A\u6536\u5230";
 var PROBE_SYSTEM = "You are a helpful assistant.";
 var PROBE_TIMEOUT_MS = 12e4;
 function isRateLimitFailure(error) {
-  if (error instanceof LlmError16) {
+  if (error instanceof LlmError17) {
     if (error.code === "RATE_LIMIT" || error.code === "QUOTA_EXCEEDED" || error.code === "QUOTA") return true;
   }
   const message2 = error instanceof Error ? error.message : String(error);
@@ -66603,7 +68303,7 @@ async function importBackup(credentials, pool, raw) {
 
 // vendor/channel-pack/src/opencode-rpc.ts
 import { credentialRef as credentialRef13 } from "@deepseek-ai/dsh-credentials";
-import { randomBytes as randomBytes13 } from "node:crypto";
+import { randomBytes as randomBytes15 } from "node:crypto";
 
 // vendor/channel-pack/src/opencode-product.ts
 var OPENCODE = {
@@ -66704,22 +68404,22 @@ function classifyOpencodeError(status, body, headers) {
 }
 
 // vendor/channel-pack/src/opencode-auth.ts
-import { randomBytes as randomBytes12 } from "node:crypto";
+import { randomBytes as randomBytes14 } from "node:crypto";
 
 // vendor/channel-pack/src/opencode.ts
-import { createHash as createHash9, randomBytes as randomBytes11 } from "node:crypto";
+import { createHash as createHash10, randomBytes as randomBytes13 } from "node:crypto";
 var BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 var SESSION_TAIL_LENGTH = 26;
 var SESSION_RANDOM_LENGTH = SESSION_TAIL_LENGTH - 12;
 function randomBase62(length) {
-  const bytes = randomBytes11(length);
+  const bytes = randomBytes13(length);
   let out = "";
   for (let i = 0; i < length; i++) out += BASE62[bytes[i] % BASE62.length];
   return out;
 }
 function deriveProjectId(identity, generation) {
-  const inner = createHash9("sha256").update(`${identity} ${generation}`).digest("hex");
-  return createHash9("sha1").update(`git-remote:opencode/${inner}`).digest("hex");
+  const inner = createHash10("sha256").update(`${identity} ${generation}`).digest("hex");
+  return createHash10("sha1").update(`git-remote:opencode/${inner}`).digest("hex");
 }
 function deriveSessionId() {
   const time = Buffer.alloc(6);
@@ -66731,7 +68431,7 @@ function deriveSessionId() {
   return `ses_${time.toString("hex")}${randomBase62(SESSION_RANDOM_LENGTH)}`;
 }
 function deriveRequestId() {
-  return `req_${randomBytes11(16).toString("hex")}`;
+  return `req_${randomBytes13(16).toString("hex")}`;
 }
 function opencodeUserAgent(override) {
   const value = override?.trim();
@@ -66817,8 +68517,8 @@ function isAnonymousCredential(apiKey) {
 async function ensureDefaultAnonymousSlot(addEntry, writeCredential, listEntries, alreadyHasAnonymous) {
   try {
     if (alreadyHasAnonymous()) return "";
-    const id = `${OPENCODE.id}-anon-${randomBytes12(3).toString("hex")}`;
-    const refName = `OPENCODE_ANON_${randomBytes12(4).toString("hex").toUpperCase()}`;
+    const id = `${OPENCODE.id}-anon-${randomBytes14(3).toString("hex")}`;
+    const refName = `OPENCODE_ANON_${randomBytes14(4).toString("hex").toUpperCase()}`;
     await writeCredential(refName, JSON.stringify({
       api_key: OPENCODE.anonymousKey,
       nickname: "\u533F\u540D\u901A\u9053"
@@ -67049,8 +68749,8 @@ async function handleOpencodeRpc(ctx, pool, method, payload) {
       }
       case "opencode.addAnonymous": {
         const req = call.payload;
-        const id = `${OPENCODE.id}-anon-${randomBytes13(3).toString("hex")}`;
-        const refName = `OPENCODE_ANON_${randomBytes13(4).toString("hex").toUpperCase()}`;
+        const id = `${OPENCODE.id}-anon-${randomBytes15(3).toString("hex")}`;
+        const refName = `OPENCODE_ANON_${randomBytes15(4).toString("hex").toUpperCase()}`;
         const count2 = pool.listAccountsByProvider(OPENCODE.id).filter((a) => a.id.startsWith(`${OPENCODE.id}-anon-`)).length;
         const nickname = typeof req?.nickname === "string" && req.nickname.trim().length > 0 ? req.nickname.trim() : `\u533F\u540D\u901A\u9053 ${count2 + 1}`;
         await ctx.credentials.set(credentialRef13(refName), JSON.stringify({
@@ -70651,13 +72351,13 @@ function reply(rpcId, result) {
 
 // vendor/channel-pack/src/openai-gateway/server.ts
 import { createServer as createServer7 } from "node:http";
-import { randomUUID as randomUUID13 } from "node:crypto";
+import { randomUUID as randomUUID15 } from "node:crypto";
 import { homedir as homedir5 } from "node:os";
 import { join as join11 } from "node:path";
 
 // vendor/channel-pack/src/openai-gateway/auth.ts
 import { mkdirSync as mkdirSync9, readFileSync as readFileSync10, renameSync as renameSync8, writeFileSync as writeFileSync9, existsSync as existsSync10 } from "node:fs";
-import { randomBytes as randomBytes14 } from "node:crypto";
+import { randomBytes as randomBytes16 } from "node:crypto";
 import { join as join10 } from "node:path";
 var KEY_FILE = "api-key";
 var KEY_PATTERN2 = /^[A-Za-z0-9_-]{43}$/;
@@ -70677,7 +72377,7 @@ function loadOrCreateApiKey(home, env = process.env) {
       `\u7F51\u5173\u5BC6\u94A5\u6587\u4EF6\u5185\u5BB9\u5F02\u5E38\uFF08\u4E0D\u662F\u672C\u63D2\u4EF6\u751F\u6210\u7684\u5F62\u6001\uFF09\uFF1A${path4}\u3002\u53EF\u80FD\u662F\u88AB\u624B\u5DE5\u7F16\u8F91\u6216\u88AB\u5176\u5B83\u7A0B\u5E8F\u6539\u5199\uFF1B\u672C\u63D2\u4EF6\u4E0D\u4F1A\u9759\u9ED8\u66F4\u6362\u5B83\uFF0C\u5426\u5219\u5DF2\u914D\u7F6E\u7684\u5BA2\u6237\u7AEF\u4F1A\u5168\u90E8\u5931\u6548\u3002\u5982\u9700\u66F4\u6362\uFF1A\u5220\u9664\u8BE5\u6587\u4EF6\u540E\u91CD\u542F DSH\uFF08\u4F1A\u91CD\u65B0\u751F\u6210\uFF09\uFF0C\u6216\u6539\u7528 DSH_OPENAI_GATEWAY_API_KEY \u73AF\u5883\u53D8\u91CF\u3002`
     );
   }
-  const key = randomBytes14(32).toString("base64url");
+  const key = randomBytes16(32).toString("base64url");
   mkdirSync9(directory, { recursive: true });
   const temporary = `${path4}.${process.pid}.${Date.now()}.tmp`;
   writeFileSync9(temporary, key, { encoding: "utf8", mode: 384 });
@@ -70694,7 +72394,7 @@ function loadOrCreateApiKey(home, env = process.env) {
 }
 
 // vendor/channel-pack/src/openai-gateway/messages.ts
-import { randomUUID as randomUUID10 } from "node:crypto";
+import { randomUUID as randomUUID12 } from "node:crypto";
 import { ReasoningEffortId as ReasoningEffortId12 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/openai-gateway/images.ts
@@ -70890,7 +72590,7 @@ function textFromContent(content) {
   }).join("");
 }
 function createGatewayMessage(role, content, source) {
-  return { id: randomUUID10(), role, content, source };
+  return { id: randomUUID12(), role, content, source };
 }
 function convertToolCalls(raw) {
   if (!Array.isArray(raw)) throw new OpenAiGatewayError("assistant.tool_calls must be an array");
@@ -71050,11 +72750,11 @@ function findCaseInsensitiveSuggestion(requested, catalog) {
 }
 
 // vendor/channel-pack/src/openai-gateway/responses.ts
-import { createHash as createHash10, randomUUID as randomUUID12 } from "node:crypto";
+import { createHash as createHash11, randomUUID as randomUUID14 } from "node:crypto";
 import { ReasoningEffortId as ReasoningEffortId13 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/openai-gateway/stream.ts
-import { randomUUID as randomUUID11 } from "node:crypto";
+import { randomUUID as randomUUID13 } from "node:crypto";
 
 // vendor/channel-pack/src/openai-gateway/usage.ts
 function count(value) {
@@ -71139,31 +72839,52 @@ function failureMessage(reason) {
 }
 function consumeChunk(state, chunk) {
   switch (chunk.type) {
-    case "text-delta":
+    case "text-delta": {
+      const queue = chunk.qoderQueue;
+      if (queue !== void 0) return { delta: {}, notice: queue };
       state.content += chunk.text;
+      state.textSentBlocks.add(chunk.index);
       return { delta: { content: chunk.text } };
+    }
     case "reasoning-delta":
       state.reasoning += chunk.text;
+      state.reasoningSentBlocks.add(chunk.index);
       return { delta: { reasoning_content: chunk.text } };
     case "tool-call-delta": {
       let tool = state.tools.get(chunk.index);
       if (!tool) {
-        tool = { id: String(chunk.id), arguments: "" };
+        tool = {
+          id: String(chunk.id),
+          arguments: "",
+          sentArguments: "",
+          nameSent: false,
+          idSent: false,
+          closed: false
+        };
         state.tools.set(chunk.index, tool);
       }
-      tool.id = String(chunk.id || tool.id);
-      if (chunk.name !== void 0) tool.name = chunk.name;
+      if (tool.closed) return void 0;
+      if (String(chunk.id).trim().length > 0) tool.id = String(chunk.id);
+      if (hasUsableToolName(chunk.name)) tool.name = chunk.name;
       tool.arguments += chunk.argumentsDelta;
+      if (!hasUsableToolName(tool.name)) return void 0;
+      tool.openAiIndex ??= state.nextToolIndex++;
+      const isFirstFrame = !tool.nameSent;
+      const lateId = !isFirstFrame && !tool.idSent && tool.id.length > 0;
+      const payload = isFirstFrame ? tool.arguments : chunk.argumentsDelta;
+      tool.sentArguments += payload;
+      tool.nameSent = true;
+      if (lateId || isFirstFrame && tool.id.length > 0) tool.idSent = true;
       return {
         delta: {
           tool_calls: [{
-            index: chunk.index,
-            id: tool.id,
-            type: "function",
-            function: {
-              ...tool.name === void 0 ? {} : { name: tool.name },
-              arguments: chunk.argumentsDelta
-            }
+            // ★ 出站用**稠密**索引，不是 DSH 块索引。
+            index: tool.openAiIndex,
+            // ⚠️ `id` / `type` / `function.name` **只在首帧出现**；
+            //    后续帧重复下发会被客户端 `+=` 拼成重复工具名（#226 / #201）。
+            //    唯一例外：首帧 id 为空串而后到（lateId）—— 此时只补 `id`，不带 type/name。
+            ...isFirstFrame ? { id: tool.id, type: "function" } : lateId ? { id: tool.id } : {},
+            function: isFirstFrame ? { name: tool.name, arguments: payload } : { arguments: payload }
           }]
         }
       };
@@ -71185,12 +72906,85 @@ function consumeChunk(state, chunk) {
       state.finishReason = finishReason(chunk.reason);
       return { delta: {}, finish_reason: state.finishReason };
     case "block-start":
-    case "block-end":
       return void 0;
+    case "block-end": {
+      const block = chunk.block;
+      if (block.type === "text") {
+        if (state.contentOverrides.has(chunk.index)) return void 0;
+        state.contentOverrides.set(chunk.index, block.text);
+        if (!state.textSentBlocks.has(chunk.index) && block.text.length > 0) {
+          state.textSentBlocks.add(chunk.index);
+          return { delta: { content: block.text } };
+        }
+        return void 0;
+      }
+      if (block.type === "reasoning") {
+        if (state.reasoningOverrides.has(chunk.index)) return void 0;
+        state.reasoningOverrides.set(chunk.index, block.text);
+        if (!state.reasoningSentBlocks.has(chunk.index) && block.text.length > 0) {
+          state.reasoningSentBlocks.add(chunk.index);
+          return { delta: { reasoning_content: block.text } };
+        }
+        return void 0;
+      }
+      if (block.type !== "tool-call") return void 0;
+      let tool = state.tools.get(chunk.index);
+      if (tool === void 0) {
+        const authoritative = isTruncatedArguments(block.arguments) ? block.arguments : normalizeToolArguments(block.arguments);
+        tool = {
+          id: String(block.id),
+          arguments: block.arguments,
+          sentArguments: authoritative,
+          // 下方即发出含 name 的完整首帧（若名字不可用则一帧不发且 closed 阻止后续 delta）。
+          nameSent: true,
+          idSent: true,
+          argumentsOverride: block.arguments,
+          closed: true
+        };
+        if (hasUsableToolName(block.name)) tool.name = block.name;
+        state.tools.set(chunk.index, tool);
+        if (!hasUsableToolName(tool.name)) return void 0;
+        tool.openAiIndex ??= state.nextToolIndex++;
+        return {
+          delta: {
+            tool_calls: [{
+              index: tool.openAiIndex,
+              id: tool.id,
+              type: "function",
+              function: { name: tool.name, arguments: authoritative }
+            }]
+          }
+        };
+      }
+      if (tool.closed) return void 0;
+      if (String(block.id).trim().length > 0) tool.id = String(block.id);
+      if (hasUsableToolName(block.name)) tool.name = block.name;
+      tool.argumentsOverride = block.arguments;
+      tool.closed = true;
+      if (hasUsableToolName(tool.name) && tool.sentArguments.length === 0) {
+        tool.openAiIndex ??= state.nextToolIndex++;
+        const authoritative = isTruncatedArguments(block.arguments) ? block.arguments : normalizeToolArguments(block.arguments);
+        const isFirstFrame = !tool.nameSent;
+        const lateId = !isFirstFrame && !tool.idSent && tool.id.length > 0;
+        tool.sentArguments = authoritative;
+        tool.nameSent = true;
+        if (lateId || isFirstFrame && tool.id.length > 0) tool.idSent = true;
+        return {
+          delta: {
+            tool_calls: [{
+              index: tool.openAiIndex,
+              ...isFirstFrame ? { id: tool.id, type: "function" } : lateId ? { id: tool.id } : {},
+              function: isFirstFrame ? { name: tool.name, arguments: authoritative } : { arguments: authoritative }
+            }]
+          }
+        };
+      }
+      return void 0;
+    }
   }
 }
-async function* toOpenAiSse(chunks, requestId = `chatcmpl-${randomUUID11()}`, model, suggest) {
-  const state = { content: "", reasoning: "", tools: /* @__PURE__ */ new Map() };
+async function* toOpenAiSse(chunks, requestId = `chatcmpl-${randomUUID13()}`, model, suggest) {
+  const state = { content: "", reasoning: "", tools: /* @__PURE__ */ new Map(), contentOverrides: /* @__PURE__ */ new Map(), reasoningOverrides: /* @__PURE__ */ new Map(), textSentBlocks: /* @__PURE__ */ new Set(), reasoningSentBlocks: /* @__PURE__ */ new Set(), nextToolIndex: 0 };
   try {
     for await (const chunk of chunks) {
       const event = consumeChunk(state, chunk);
@@ -71226,7 +73020,9 @@ async function* toOpenAiSse(chunks, requestId = `chatcmpl-${randomUUID11()}`, mo
       if ("finish_reason" in event) {
         yield line({ ...baseChunk(requestId, model, event.delta, event.finish_reason) });
       } else {
-        yield line(baseChunk(requestId, model, event.delta));
+        const base = baseChunk(requestId, model, event.delta);
+        const notice = "notice" in event ? event.notice : void 0;
+        yield line(notice === void 0 ? base : { ...base, qoder_queue: notice });
       }
     }
     if (state.finishReason === void 0) {
@@ -71244,8 +73040,8 @@ async function* toOpenAiSse(chunks, requestId = `chatcmpl-${randomUUID11()}`, mo
     yield "data: [DONE]\n\n";
   }
 }
-async function collectOpenAiCompletion(chunks, requestId = `chatcmpl-${randomUUID11()}`, model, suggest) {
-  const state = { content: "", reasoning: "", tools: /* @__PURE__ */ new Map() };
+async function collectOpenAiCompletion(chunks, requestId = `chatcmpl-${randomUUID13()}`, model, suggest) {
+  const state = { content: "", reasoning: "", tools: /* @__PURE__ */ new Map(), contentOverrides: /* @__PURE__ */ new Map(), reasoningOverrides: /* @__PURE__ */ new Map(), textSentBlocks: /* @__PURE__ */ new Set(), reasoningSentBlocks: /* @__PURE__ */ new Set(), nextToolIndex: 0 };
   try {
     for await (const chunk of chunks) {
       const event = consumeChunk(state, chunk);
@@ -71274,15 +73070,27 @@ async function collectOpenAiCompletion(chunks, requestId = `chatcmpl-${randomUUI
     });
     throw new OpenAiGatewayError(await withSuggestion(message3, suggest), normalized.status, normalized.type, normalized.code);
   }
-  const toolCalls = [...state.tools.entries()].sort(([a], [b]) => a - b).map(([, tool]) => ({
-    id: tool.id,
-    type: "function",
-    function: { name: tool.name ?? "", arguments: tool.arguments }
-  }));
+  const toolCalls = [...state.tools.values()].sort((left, right) => (left.openAiIndex ?? Number.MAX_SAFE_INTEGER) - (right.openAiIndex ?? Number.MAX_SAFE_INTEGER)).filter((tool) => hasUsableToolName(tool.name)).map((tool) => {
+    const raw = tool.argumentsOverride ?? tool.arguments;
+    return {
+      id: tool.id,
+      type: "function",
+      function: {
+        name: tool.name,
+        arguments: isTruncatedArguments(raw) ? raw : normalizeToolArguments(raw)
+      }
+    };
+  });
+  const joinOverrides = (map, fallback) => {
+    if (map.size === 0) return fallback;
+    return [...map.entries()].sort(([a], [b]) => a - b).map(([, text]) => text).join("");
+  };
+  const finalContent = joinOverrides(state.contentOverrides, state.content);
+  const finalReasoning = joinOverrides(state.reasoningOverrides, state.reasoning);
   const message2 = {
     role: "assistant",
-    content: state.content || null,
-    ...state.reasoning.length === 0 ? {} : { reasoning_content: state.reasoning },
+    content: finalContent || null,
+    ...finalReasoning.length === 0 ? {} : { reasoning_content: finalReasoning },
     ...toolCalls.length === 0 ? {} : { tool_calls: toolCalls }
   };
   return {
@@ -71367,7 +73175,7 @@ function chatPartsFromResponses(content) {
 function flatNamespaceToolName(namespace, name2) {
   const flat = `${namespace}__${name2}`;
   if (flat.length <= 64) return flat;
-  const digest = createHash10("sha256").update(flat).digest("hex").slice(0, 8);
+  const digest = createHash11("sha256").update(flat).digest("hex").slice(0, 8);
   return `${flat.slice(0, 55)}_${digest}`;
 }
 function responsesNamespaceToolMap(body) {
@@ -71581,7 +73389,7 @@ async function toResponsesGenerateOptions(body, signal, reasoningEffortOverride,
   };
 }
 function hexId() {
-  return randomUUID12().replaceAll("-", "");
+  return randomUUID14().replaceAll("-", "");
 }
 function itemId(kind) {
   if (kind === "reasoning") return `rs_${hexId()}`;
@@ -72252,7 +74060,7 @@ function createOpenAiGateway(options) {
       });
       const stream = options.llm.stream(markGatewayChannel(generate));
       const fullId = `${route.provider}/${route.model}`;
-      const responseId = `resp_${randomUUID13().replaceAll("-", "")}`;
+      const responseId = `resp_${randomUUID15().replaceAll("-", "")}`;
       if (body.stream === true) {
         writeSseHead(response);
         for await (const event of toResponsesSse(stream, responseId, fullId, body, makeSuggestion(fullId))) {
@@ -72387,7 +74195,7 @@ function mountOpenAiGateway(ctx, pool) {
 }
 
 // vendor/channel-pack/src/loop-recovery.ts
-import { createUserMessage as createUserMessage2, LlmError as LlmError17 } from "@deepseek-ai/dsh-llm";
+import { createUserMessage as createUserMessage2, LlmError as LlmError18 } from "@deepseek-ai/dsh-llm";
 var LOOP_RESUME_PROMPT = "\u7EE7\u7EED\u672A\u5B8C\u6210\u7684\u4EFB\u52A1\u3002\u4E0A\u4E00\u8F6E\u4F60\u7684\u601D\u8003\u9677\u5165\u4E86\u91CD\u590D\uFF08\u540C\u4E00\u6BB5\u63A8\u7406\u53CD\u590D\u51FA\u73B0\uFF09\u800C\u88AB\u4E2D\u6B62 \u2014\u2014 \u8BF7\u6362\u4E00\u79CD\u601D\u8DEF\uFF0C\u4E0D\u8981\u91CD\u590D\u521A\u624D\u90A3\u6BB5\u63A8\u7406\uFF0C\u76F4\u63A5\u63A8\u8FDB\u4EFB\u52A1\u3002";
 var LOOP_RESUME_DEFAULT_MAX = 2;
 var LOOP_RESUME_MAX_LIMIT = 10;
@@ -72408,7 +74216,7 @@ function resolveLoopResumePolicy(env = process.env) {
   };
 }
 function isReasoningLoopFailure(error) {
-  if (error instanceof LlmError17) return error.code === REASONING_LOOP_CODE;
+  if (error instanceof LlmError18) return error.code === REASONING_LOOP_CODE;
   if (typeof error !== "object" || error === null) return false;
   return error.code === REASONING_LOOP_CODE;
 }
@@ -72982,7 +74790,7 @@ async function fetchMinimaxUserIdentity(credential, fetcher = fetch, product) {
 }
 
 // vendor/channel-pack/src/minimax-oauth.ts
-import { createHash as createHash11, randomBytes as randomBytes15 } from "node:crypto";
+import { createHash as createHash12, randomBytes as randomBytes17 } from "node:crypto";
 var MinimaxLoginCancelledError = class extends Error {
   constructor(message2 = "\u7528\u6237\u53D6\u6D88\u4E86 MiniMax \u6388\u6743") {
     super(message2);
@@ -73081,8 +74889,8 @@ function parseMinimaxTokenGrant(payload, previousRefreshToken, product = MINIMAX
   };
 }
 function createMinimaxPkce() {
-  const codeVerifier = randomBytes15(32).toString("base64url");
-  const codeChallenge = createHash11("sha256").update(codeVerifier, "ascii").digest("base64url");
+  const codeVerifier = randomBytes17(32).toString("base64url");
+  const codeChallenge = createHash12("sha256").update(codeVerifier, "ascii").digest("base64url");
   return { codeVerifier, codeChallenge };
 }
 async function startMinimaxDeviceAuthorization(fetcher = fetch, product = MINIMAX) {
@@ -73590,7 +75398,7 @@ function parseMinimaxModelsPayload(payload) {
 }
 
 // vendor/channel-pack/src/minimax-adapter.ts
-import { LlmAdapter as LlmAdapter12, LlmError as LlmError18, ReasoningEffortId as ReasoningEffortId14 } from "@deepseek-ai/dsh-llm";
+import { LlmAdapter as LlmAdapter12, LlmError as LlmError19, ReasoningEffortId as ReasoningEffortId14 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/minimax-messages.ts
 import { ToolCallId as ToolCallId8 } from "@deepseek-ai/dsh-llm";
@@ -74101,7 +75909,7 @@ var MinimaxAdapter = class extends LlmAdapter12 {
       credential = await this.options.resolveCredential(options.model);
     }
     if (credential === void 0 || credential.access_token === "") {
-      throw new LlmError18("minimax: no usable credential; log in first", "MISSING_CREDENTIAL");
+      throw new LlmError19("minimax: no usable credential; log in first", "MISSING_CREDENTIAL");
     }
     const entry = (await this.loadModels()).find((item) => item.id === options.model);
     const imageRefs = /* @__PURE__ */ new Map();
@@ -74111,13 +75919,13 @@ var MinimaxAdapter = class extends LlmAdapter12 {
     let images;
     if (imageRefs.size > 0) {
       if (entry?.supportsImage !== true) {
-        throw new LlmError18(
+        throw new LlmError19(
           `minimax: \u6A21\u578B "${options.model}" \u4E0D\u652F\u6301\u56FE\u7247\u8F93\u5165`,
           "UNSUPPORTED_CONTENT"
         );
       }
       if (this.options.readImage === void 0) {
-        throw new LlmError18(
+        throw new LlmError19(
           "minimax: \u56FE\u7247\u8F93\u5165\u9700\u8981\u9644\u4EF6\u670D\u52A1\uFF08readImage \u672A\u63D0\u4F9B\uFF09",
           "UNSUPPORTED_CONTENT"
         );
@@ -74159,14 +75967,14 @@ var MinimaxAdapter = class extends LlmAdapter12 {
       const text = await response.text().catch(() => "");
       const code = response.status === 402 ? "QUOTA_EXCEEDED" : httpErrorCode4(response.status);
       const quotaHint = response.status === 402 ? "\uFF08\u4F59\u989D\u4E0D\u8DB3\uFF0C\u6216\u8BE5\u6A21\u578B\u4E0D\u5728\u5F53\u524D\u8D26\u53F7\u7684\u514D\u8D39/\u5957\u9910\u6743\u76CA\u5185\uFF1B\u8BF7\u68C0\u67E5\u6A21\u578B\u9009\u62E9\u6216\u5230 MiniMax \u63A7\u5236\u53F0\u786E\u8BA4\u6743\u76CA\uFF09" : "";
-      throw new LlmError18(
+      throw new LlmError19(
         `minimax: HTTP ${response.status}${quotaHint}${text === "" ? "" : ` \u2014 ${text.slice(0, 500)}`}`,
         code,
         { status: response.status }
       );
     }
     if (response.body === null) {
-      throw new LlmError18("minimax: \u54CD\u5E94\u7F3A\u5C11 body", "EMPTY_RESPONSE");
+      throw new LlmError19("minimax: \u54CD\u5E94\u7F3A\u5C11 body", "EMPTY_RESPONSE");
     }
     yield* consumeMinimaxSse({ body: response.body, signal: options.signal });
   }
@@ -74330,7 +76138,7 @@ function createChannelFetch(options = {}) {
 
 // vendor/channel-pack/src/gemini-oauth.ts
 import { createServer as createServer8 } from "node:http";
-import { randomBytes as randomBytes16 } from "node:crypto";
+import { randomBytes as randomBytes18 } from "node:crypto";
 var GEMINI_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 var GEMINI_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 var GEMINI_USERINFO_ENDPOINT = "https://www.googleapis.com/oauth2/v2/userinfo";
@@ -74570,7 +76378,7 @@ async function listenCallback(handler, preferredPort) {
   return attempt(preferredPort);
 }
 async function startGeminiOAuthFlow(options = {}) {
-  const state = randomBytes16(16).toString("hex");
+  const state = randomBytes18(16).toString("hex");
   let resolveCode = () => {
   };
   let rejectCode = () => {
@@ -74981,7 +76789,7 @@ import { Service as Service12 } from "@deepseek-ai/cordis";
 import { credentialRef as credentialRef17 } from "@deepseek-ai/dsh-credentials";
 
 // vendor/channel-pack/src/accio.ts
-import { createHash as createHash12, randomBytes as randomBytes17, randomUUID as randomUUID14 } from "node:crypto";
+import { createHash as createHash13, randomBytes as randomBytes19, randomUUID as randomUUID16 } from "node:crypto";
 function accioExpiresAtMs(raw) {
   const n = typeof raw === "number" ? raw : Number(raw);
   if (!Number.isFinite(n) || n <= 0) return void 0;
@@ -74999,13 +76807,13 @@ function isAccioRefreshable(credential) {
   return typeof credential?.refresh_token === "string" && credential.refresh_token !== "";
 }
 function accioRequestId() {
-  return `req-${Date.now()}-${randomUUID14().slice(0, 8)}`;
+  return `req-${Date.now()}-${randomUUID16().slice(0, 8)}`;
 }
 function accioSgK(requestId) {
-  return createHash12("md5").update(requestId, "utf8").digest("hex");
+  return createHash13("md5").update(requestId, "utf8").digest("hex");
 }
 function accioMessageId(requestId) {
-  return createHash12("md5").update(`${requestId}:${randomBytes17(16).toString("hex")}`, "utf8").digest("hex");
+  return createHash13("md5").update(`${requestId}:${randomBytes19(16).toString("hex")}`, "utf8").digest("hex");
 }
 function accioToSnake(value) {
   if (Array.isArray(value)) return value.map((v) => accioToSnake(v));
@@ -75081,15 +76889,15 @@ function accioHeaders(options) {
 }
 
 // vendor/channel-pack/src/accio-oauth.ts
-import { createHash as createHash13, randomBytes as randomBytes18 } from "node:crypto";
+import { createHash as createHash14, randomBytes as randomBytes20 } from "node:crypto";
 import { execFile as execFile3 } from "node:child_process";
 function createAccioPkcePair() {
-  const verifier = randomBytes18(48).toString("base64url");
-  const challenge = createHash13("sha256").update(verifier).digest("base64url");
+  const verifier = randomBytes20(48).toString("base64url");
+  const challenge = createHash14("sha256").update(verifier).digest("base64url");
   return { verifier, challenge };
 }
 function createAccioState() {
-  return randomBytes18(32).toString("hex");
+  return randomBytes20(32).toString("hex");
 }
 function buildAccioAuthUrl(options) {
   const params = new URLSearchParams({
@@ -75098,7 +76906,7 @@ function buildAccioAuthUrl(options) {
     code_challenge: options.codeChallenge,
     code_challenge_method: "S256",
     client_id: ACCIO.clientId,
-    ttid: `ttid_${randomBytes18(16).toString("hex")}`,
+    ttid: `ttid_${randomBytes20(16).toString("hex")}`,
     language: "zh"
   });
   return `${ACCIO.loginBaseUrlOf(options.region)}/login?${params.toString()}`;
@@ -75825,7 +77633,7 @@ var AccioAuth = class extends Service12 {
 };
 
 // vendor/channel-pack/src/accio-adapter.ts
-import { LlmAdapter as LlmAdapter13, LlmError as LlmError20, ReasoningEffortId as ReasoningEffortId15 } from "@deepseek-ai/dsh-llm";
+import { LlmAdapter as LlmAdapter13, LlmError as LlmError21, ReasoningEffortId as ReasoningEffortId15 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/model-catalog.ts
 function createModelCatalog(deps, config) {
@@ -76064,7 +77872,7 @@ function planSessionTitleThinking(input) {
 }
 
 // vendor/channel-pack/src/accio-messages.ts
-import { LlmError as LlmError19 } from "@deepseek-ai/dsh-llm";
+import { LlmError as LlmError20 } from "@deepseek-ai/dsh-llm";
 var ACCIO_QUOTA_ERROR_CODE = "402";
 var ACCIO_QUOTA_EXCEEDED_CODE = "QUOTA_EXCEEDED";
 function isAccioErrorFrame(frame) {
@@ -76086,9 +77894,9 @@ function accioErrorFrame(frame) {
   const message2 = typeof rawMessage === "string" ? rawMessage : "";
   const detail = [code === "" ? "" : `error_code=${code}`, message2].filter((s) => s !== "").join(" ");
   if (code === ACCIO_QUOTA_ERROR_CODE) {
-    return new LlmError19(`accio: \u989D\u5EA6\u6216\u8BA4\u8BC1\u5931\u8D25\uFF08${detail}\uFF09`, ACCIO_QUOTA_EXCEEDED_CODE);
+    return new LlmError20(`accio: \u989D\u5EA6\u6216\u8BA4\u8BC1\u5931\u8D25\uFF08${detail}\uFF09`, ACCIO_QUOTA_EXCEEDED_CODE);
   }
-  return new LlmError19(`accio: \u4E0A\u6E38\u8FD4\u56DE\u9519\u8BEF\u5E27\uFF08${detail}\uFF09`, "SERVER");
+  return new LlmError20(`accio: \u4E0A\u6E38\u8FD4\u56DE\u9519\u8BEF\u5E27\uFF08${detail}\uFF09`, "SERVER");
 }
 var ACCIO_IMAGE_PIXEL_BUDGET = 115e4;
 function mapUsage(raw) {
@@ -76213,7 +78021,7 @@ function accioUserParts(content, images) {
       const attachmentId = block.attachment?.attachmentId;
       const inline = typeof attachmentId === "string" ? images?.get(attachmentId) : void 0;
       if (inline === void 0) {
-        throw new LlmError19(
+        throw new LlmError20(
           "accio: \u56FE\u7247\u672A\u80FD\u5185\u8054\uFF08\u9644\u4EF6\u670D\u52A1\u4E0D\u53EF\u7528\u6216\u8BFB\u53D6\u5931\u8D25\uFF09\uFF0C\u62D2\u7EDD\u53D1\u51FA\u7F3A\u5C11\u56FE\u7247\u7684\u8BF7\u6C42",
           "UNSUPPORTED_CONTENT"
         );
@@ -76350,7 +78158,7 @@ function consumeAccioSse(options) {
 // vendor/channel-pack/src/accio-adapter.ts
 var ACCIO_SSE_IDLE_TIMEOUT_MS = 12e4;
 var FALLBACK_UTDID = `accio-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
-var TOOL_RESULT_IMAGE_TEXT5 = "Attached image(s) from tool result:";
+var TOOL_RESULT_IMAGE_TEXT6 = "Attached image(s) from tool result:";
 function displayNameOfAccioModel(model) {
   const multiple = model.multiple;
   if (multiple === void 0 || !Number.isFinite(multiple)) return model.name;
@@ -76456,13 +78264,13 @@ function toAccioWireMessages(messages) {
         tool_call_id: id,
         // ⚠️ **name 必须回填**：Accio 的 `functionResponse` 按 name 配对。
         name: toolNames.get(id) ?? "",
-        content: contentToText7(result.content) || (embedded.length > 0 ? TOOL_RESULT_IMAGE_TEXT5 : "(no output)")
+        content: contentToText7(result.content) || (embedded.length > 0 ? TOOL_RESULT_IMAGE_TEXT6 : "(no output)")
       });
       pending2.push(...embedded);
     }
     if (deferred && hasOwn) wire.push(ownFrame());
     if (pending2.length > 0) {
-      wire.push({ role: "user", content: [{ type: "text", text: TOOL_RESULT_IMAGE_TEXT5 }, ...pending2] });
+      wire.push({ role: "user", content: [{ type: "text", text: TOOL_RESULT_IMAGE_TEXT6 }, ...pending2] });
     }
   }
   return dropBlankWireMessages(wire);
@@ -76937,14 +78745,14 @@ var AccioAdapter = class extends LlmAdapter13 {
       const sourceModels2 = this.remoteModels ?? this.product.fallbackModels;
       const declared = sourceModels2.find((model) => accioModelIdOf(model) === options.model) ?? sourceModels2.find((model) => model.id === options.model);
       if (declared?.supportsImage !== true) {
-        throw new LlmError20(
+        throw new LlmError21(
           `accio: \u6A21\u578B "${options.model}" \u4E0D\u63A5\u53D7\u56FE\u7247\u8F93\u5165\uFF08\u4E0A\u6E38\u5BF9\u58F0\u660E multimodal:false \u7684\u6A21\u578B\u4F1A**\u9759\u9ED8\u5FFD\u7565\u56FE\u7247**\uFF0C\u6545\u8FD9\u91CC\u663E\u5F0F\u62D2\u7EDD\u800C\u4E0D\u662F\u7167\u53D1\uFF09\u3002`,
           "UNSUPPORTED_CONTENT"
         );
       }
       const readImage = this.options.readImage;
       if (readImage === void 0 && this.options.readImageRequest === void 0) {
-        throw new LlmError20(
+        throw new LlmError21(
           "accio: \u56FE\u7247\u8F93\u5165\u9700\u8981\u9644\u4EF6\u670D\u52A1\uFF08readImage / readImageRequest \u5747\u672A\u63D0\u4F9B\uFF09\uFF1B\u8BF7\u786E\u8BA4\u5F53\u524D profile \u5DF2\u88C5\u8F7D @deepseek-ai/dsh-attachment-local\u3002",
           "UNSUPPORTED_CONTENT"
         );
@@ -76960,7 +78768,7 @@ var AccioAdapter = class extends LlmAdapter13 {
           try {
             inline = await readImage(ref);
           } catch (error) {
-            throw new LlmError20(
+            throw new LlmError21(
               `accio: \u8BFB\u53D6\u56FE\u7247\u9644\u4EF6\u5931\u8D25\uFF08${id}\uFF09\uFF1A${errorMessage6(error)}`,
               "UNSUPPORTED_CONTENT",
               { cause: error }
@@ -76968,7 +78776,7 @@ var AccioAdapter = class extends LlmAdapter13 {
           }
         }
         if (inline === void 0 || inline.data.byteLength === 0) {
-          throw new LlmError20(
+          throw new LlmError21(
             `accio: \u56FE\u7247\u9644\u4EF6\u8BFB\u53D6\u4E0D\u5230\u5185\u5BB9\uFF08${id}\uFF09\uFF1B\u9644\u4EF6\u670D\u52A1\u53EF\u80FD\u672A\u5C31\u7EEA\uFF0C\u6216\u8BE5\u5BF9\u8C61\u5DF2\u4E0D\u5B58\u5728\u3002`,
             "UNSUPPORTED_CONTENT"
           );
@@ -76987,7 +78795,7 @@ var AccioAdapter = class extends LlmAdapter13 {
       credential = await this.options.resolveCredential(options.model);
     }
     if (credential === void 0 || credential.access_token === "") {
-      throw new LlmError20("accio: no usable credential; log in first", "MISSING_CREDENTIAL");
+      throw new LlmError21("accio: no usable credential; log in first", "MISSING_CREDENTIAL");
     }
     if (this.options.accountPool !== void 0) {
       try {
@@ -77091,7 +78899,7 @@ var AccioAdapter = class extends LlmAdapter13 {
     };
     const consumeOnce = async function* (target) {
       const streamBody = target.body;
-      if (streamBody === null) throw new LlmError20("accio: empty model response body", "EMPTY_RESPONSE");
+      if (streamBody === null) throw new LlmError21("accio: empty model response body", "EMPTY_RESPONSE");
       for await (const chunk of consumeAccioSse({
         body: streamBody.pipeThrough(accioToolCallMergeTransform()),
         ...options.signal === void 0 ? {} : { signal: options.signal },
@@ -77116,26 +78924,26 @@ var AccioAdapter = class extends LlmAdapter13 {
         }
         const code = httpErrorCode6(response.status);
         if (!shouldRotateAccioAccount(code)) {
-          throw new LlmError20(`accio: ${errorDetail6(text)}`, code, { status: response.status });
+          throw new LlmError21(`accio: ${errorDetail6(text)}`, code, { status: response.status });
         }
         await markCurrentAccount(code);
         if (round >= ACCIO_MAX_ROTATE - 1) {
-          throw new LlmError20(`accio: ${errorDetail6(text)}`, code, { status: response.status });
+          throw new LlmError21(`accio: ${errorDetail6(text)}`, code, { status: response.status });
         }
         const rotated = await rotate();
         if (rotated === void 0) {
-          throw new LlmError20(`accio: ${errorDetail6(text)}`, code, { status: response.status });
+          throw new LlmError21(`accio: ${errorDetail6(text)}`, code, { status: response.status });
         }
         response = rotated;
         continue;
       }
       if (response.body === null) {
-        throw new LlmError20("accio: empty model response body", "EMPTY_RESPONSE");
+        throw new LlmError21("accio: empty model response body", "EMPTY_RESPONSE");
       }
       const contentType = response.headers.get("content-type") ?? "";
       if (!contentType.includes("text/event-stream")) {
         const peek = await response.text().catch(() => "");
-        throw new LlmError20(
+        throw new LlmError21(
           `accio: \u4E0A\u6E38\u672A\u8FD4\u56DE\u4E8B\u4EF6\u6D41\uFF08content-type: ${contentType || "(\u7A7A)"}\uFF09\u2014\u2014\u901A\u5E38\u662F\u88AB\u98CE\u63A7\u62E6\u622A\uFF08\u7F51\u5173\u8FD4\u56DE 200 + HTML \u62E6\u622A\u9875\uFF09\u3002${peek === "" ? "" : ` \u670D\u52A1\u7AEF\u539F\u6587\uFF1A${peek.slice(0, 200)}`}`,
           "SERVER",
           { status: response.status }
@@ -77146,7 +78954,7 @@ var AccioAdapter = class extends LlmAdapter13 {
         return;
       } catch (error) {
         if (producedAny) throw error;
-        const code = error instanceof LlmError20 ? error.code : "";
+        const code = error instanceof LlmError21 ? error.code : "";
         if (code === "" || !shouldRotateAccioAccount(code)) throw error;
         await markCurrentAccount(code);
         if (round >= ACCIO_MAX_ROTATE - 1) throw error;
@@ -77174,7 +78982,7 @@ var AccioAdapter = class extends LlmAdapter13 {
     } catch (error) {
       if (options.signal?.aborted) throw error;
       if (isTransportError6(error)) {
-        throw new LlmError20(`accio: transport error: ${errorMessage6(error)}`, "TRANSPORT", {
+        throw new LlmError21(`accio: transport error: ${errorMessage6(error)}`, "TRANSPORT", {
           cause: error
         });
       }
@@ -77195,13 +79003,13 @@ function registerAccioLlm(ctx, options) {
 }
 
 // vendor/channel-pack/src/doubao-adapter.ts
-import { LlmAdapter as LlmAdapter14, LlmError as LlmError21 } from "@deepseek-ai/dsh-llm";
+import { LlmAdapter as LlmAdapter14, LlmError as LlmError22 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/doubao-upstream.ts
-import { randomUUID as randomUUID15 } from "node:crypto";
+import { randomUUID as randomUUID17 } from "node:crypto";
 
 // vendor/channel-pack/src/doubao.ts
-import { createHash as createHash14 } from "node:crypto";
+import { createHash as createHash15 } from "node:crypto";
 function parseDoubaoCredential(raw) {
   if (typeof raw !== "string" || raw.length === 0) return void 0;
   let parsed;
@@ -77230,7 +79038,7 @@ function seededStream2(seed, salt, nbytes) {
     counterBuf[1] = counter >> 16 & 255;
     counterBuf[2] = counter >> 8 & 255;
     counterBuf[3] = counter & 255;
-    const h = createHash14("sha256");
+    const h = createHash15("sha256");
     h.update(prefix, "utf8");
     h.update(counterBuf);
     for (const b of h.digest()) {
@@ -77318,7 +79126,7 @@ function doubaoHeaders(cookie, extra) {
     "sec-fetch-mode": "cors",
     "sec-fetch-site": "same-origin",
     "agw-js-conv": "str",
-    "x-flow-trace": randomUUID15().replace(/-/g, "") + "-" + randomUUID15().replace(/-/g, "") + "-01",
+    "x-flow-trace": randomUUID17().replace(/-/g, "") + "-" + randomUUID17().replace(/-/g, "") + "-01",
     "last-event-id": "undefined",
     cookie,
     ...extra
@@ -77349,7 +79157,7 @@ function doubaoQuery(credential) {
     web_platform: "desktop",
     samantha_web: "1",
     "use-olympus-account": "1",
-    web_tab_id: randomUUID15()
+    web_tab_id: randomUUID17()
   });
 }
 function parseDoubaoEnvelope(raw) {
@@ -77532,7 +79340,7 @@ function buildDoubaoChatBody(options, remote) {
   if (options.reasoningEffort !== void 0) {
     const selected = String(options.reasoningEffort);
     if (!remote.reasoning?.efforts.some((item) => item.id === selected)) {
-      throw new LlmError21("\u8C46\u5305\uFF1A\u8BE5\u6A21\u578B\u672A\u58F0\u660E\u6240\u9009\u601D\u8003\u6863\u4F4D " + selected, "UNSUPPORTED_REASONING_EFFORT");
+      throw new LlmError22("\u8C46\u5305\uFF1A\u8BE5\u6A21\u578B\u672A\u58F0\u660E\u6240\u9009\u601D\u8003\u6863\u4F4D " + selected, "UNSUPPORTED_REASONING_EFFORT");
     }
     reasoningEffort = selected;
   }
@@ -77849,7 +79657,7 @@ var DoubaoAdapter = class extends LlmAdapter14 {
     options.signal?.throwIfAborted();
     const slots = await this.options.slots();
     if (slots.length === 0) {
-      throw new LlmError21("\u8C46\u5305\uFF1A\u8FD8\u6CA1\u6709\u53EF\u7528\u7684\u8D26\u53F7\u3002\u8BF7\u5728 Jet Hub \u7684\u8C46\u5305\u5361\u7247\u4E0A\u626B\u7801\u767B\u5F55\u3002", "MISSING_CREDENTIAL");
+      throw new LlmError22("\u8C46\u5305\uFF1A\u8FD8\u6CA1\u6709\u53EF\u7528\u7684\u8D26\u53F7\u3002\u8BF7\u5728 Jet Hub \u7684\u8C46\u5305\u5361\u7247\u4E0A\u626B\u7801\u767B\u5F55\u3002", "MISSING_CREDENTIAL");
     }
     const body = buildDoubaoChatBody(options, remote);
     let lastError;
@@ -77871,7 +79679,7 @@ var DoubaoAdapter = class extends LlmAdapter14 {
           const upstreamReason = doubaoUpstreamReasonOf(bodyText);
           const suffix = upstreamReason.length > 0 ? `\uFF1A${upstreamReason}` : "";
           const code = response.status === 429 ? "RATE_LIMIT" : response.status === 401 || response.status === 403 ? "AUTH" : "SERVER";
-          lastError = new LlmError21(
+          lastError = new LlmError22(
             `\u8C46\u5305\uFF1A\u4E0A\u6E38\u8FD4\u56DE HTTP ${response.status}${suffix}`,
             code,
             { status: response.status }
@@ -77882,12 +79690,12 @@ var DoubaoAdapter = class extends LlmAdapter14 {
       } catch (error) {
         options.signal?.throwIfAborted();
         if (error instanceof Error && error.name === "TimeoutError") {
-          throw new LlmError21(
+          throw new LlmError22(
             `\u8C46\u5305\uFF1A\u7B49\u5F85\u4E0A\u6E38\u5BF9\u8BDD\u54CD\u5E94\u8D85\u65F6\uFF08${Math.round(DOUBAO_CHAT_TIMEOUT_MS / 1e3)} \u79D2\u65E0\u5B8C\u6574\u54CD\u5E94\uFF09`,
             "TIMEOUT"
           );
         }
-        lastError = new LlmError21("\u8C46\u5305\uFF1A\u8BFB\u53D6\u4E0A\u6E38\u5BF9\u8BDD\u54CD\u5E94\u5931\u8D25", "SERVER");
+        lastError = new LlmError22("\u8C46\u5305\uFF1A\u8BFB\u53D6\u4E0A\u6E38\u5BF9\u8BDD\u54CD\u5E94\u5931\u8D25", "SERVER");
         continue;
       }
       const frames = parseDoubaoFrames(raw);
@@ -77897,7 +79705,7 @@ var DoubaoAdapter = class extends LlmAdapter14 {
         const streamError = doubaoStreamErrorOf(frame.data);
         if (streamError !== void 0) {
           const detail = streamError.message.length > 0 ? `\uFF1A${streamError.message}` : "";
-          throw new LlmError21(`\u8C46\u5305\uFF1A\u4E0A\u6E38\u9519\u8BEF ${streamError.code}${detail}`, "SERVER");
+          throw new LlmError22(`\u8C46\u5305\uFF1A\u4E0A\u6E38\u9519\u8BEF ${streamError.code}${detail}`, "SERVER");
         }
         for (const chunk of tracker.push(frame)) chunks.push(chunk);
       }
@@ -77908,12 +79716,12 @@ var DoubaoAdapter = class extends LlmAdapter14 {
         yield { type: "finish", reason: { kind: "stop" } };
         return;
       }
-      lastError = tracker.hasReasoning ? new LlmError21(
+      lastError = tracker.hasReasoning ? new LlmError22(
         "\u8C46\u5305\uFF1A\u4E0A\u6E38\u53EA\u8FD4\u56DE\u4E86\u601D\u8003\u5185\u5BB9\u3001\u6CA1\u6709\u6B63\u6587\uFF0C\u672C\u6761\u4E0D\u53EF\u4EA4\u4ED8\uFF08\u91CD\u53D1\u4E0D\u4F1A\u53D8\u597D\uFF0C\u8BF7\u6362\u4E2A\u95EE\u6CD5\u6216\u7A0D\u540E\u518D\u8BD5\uFF09",
         "INVALID_REQUEST"
-      ) : new LlmError21("\u8C46\u5305\uFF1A\u4E0A\u6E38\u672A\u8FD4\u56DE\u6B63\u6587", "EMPTY_RESPONSE");
+      ) : new LlmError22("\u8C46\u5305\uFF1A\u4E0A\u6E38\u672A\u8FD4\u56DE\u6B63\u6587", "EMPTY_RESPONSE");
     }
-    throw lastError ?? new LlmError21("\u8C46\u5305\uFF1A\u6240\u6709\u8D26\u53F7\u5747\u4E0D\u53EF\u7528", "SERVER");
+    throw lastError ?? new LlmError22("\u8C46\u5305\uFF1A\u6240\u6709\u8D26\u53F7\u5747\u4E0D\u53EF\u7528", "SERVER");
   }
   toCatalogEntry(model) {
     const suffix = doubaoTagSuffix(model.tags);
@@ -77947,7 +79755,7 @@ function registerDoubaoLlm(ctx, options) {
 }
 
 // vendor/channel-pack/src/gemini-sigstore.ts
-import { createHash as createHash15 } from "node:crypto";
+import { createHash as createHash16 } from "node:crypto";
 import { existsSync as existsSync12, mkdirSync as mkdirSync11, readFileSync as readFileSync12, renameSync as renameSync10, writeFileSync as writeFileSync11 } from "node:fs";
 import { dirname as dirname2, join as join13 } from "node:path";
 var GEMINI_SIG_FILE = "gemini-sigs.json";
@@ -77955,7 +79763,7 @@ var GEMINI_SIG_MAX_ENTRIES = 2e3;
 var SIG_KEY_BODY_LIMIT = 512;
 function geminiSigKey(role, text) {
   const body = text.length > SIG_KEY_BODY_LIMIT ? text.slice(0, SIG_KEY_BODY_LIMIT) : text;
-  return createHash15("sha256").update(`${role}\0${body}`, "utf8").digest("hex").slice(0, 16);
+  return createHash16("sha256").update(`${role}\0${body}`, "utf8").digest("hex").slice(0, 16);
 }
 function geminiToolSigKey(name2, argsJson) {
   return geminiSigKey(`tool:${name2}`, argsJson);
@@ -78193,7 +80001,7 @@ function officeaceLockedError(reason, windowMs) {
 }
 
 // vendor/channel-pack/src/opencode-adapter.ts
-import { LlmAdapter as LlmAdapter15, LlmError as LlmError22, ReasoningEffortId as ReasoningEffortId16 } from "@deepseek-ai/dsh-llm";
+import { LlmAdapter as LlmAdapter15, LlmError as LlmError23, ReasoningEffortId as ReasoningEffortId16 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/opencode-messages.ts
 var FREE_LANE_GATE_TOOLS = ["bash", "read"];
@@ -78575,10 +80383,10 @@ var OpencodeAdapter = class extends LlmAdapter15 {
   async *stream(options) {
     const slots = await this.options.identitySlots();
     if (slots.length === 0) {
-      throw new LlmError22("opencode: \u6CA1\u6709\u53EF\u7528\u901A\u9053", "MISSING_CREDENTIAL");
+      throw new LlmError23("opencode: \u6CA1\u6709\u53EF\u7528\u901A\u9053", "MISSING_CREDENTIAL");
     }
     if (pickSlot(slots, options.model, /* @__PURE__ */ new Set()) === void 0) {
-      throw new LlmError22(
+      throw new LlmError23(
         `opencode: \u6A21\u578B "${options.model}" \u9700\u8981 API key \u8D26\u53F7\u901A\u9053\uFF08\u533F\u540D\u901A\u9053\u53EA\u652F\u6301\u514D\u8D39\u6A21\u578B\uFF09\uFF0C\u8BF7\u5148\u5728 Channel Pack \u7684 OpenCode \u9762\u677F\u6DFB\u52A0\u4E00\u4E2A\u8D26\u53F7`,
         "MISSING_CREDENTIAL"
       );
@@ -78588,7 +80396,7 @@ var OpencodeAdapter = class extends LlmAdapter15 {
     for (; ; ) {
       const slot2 = pickSlot(slots, options.model, tried);
       if (slot2 === void 0) {
-        throw new LlmError22(
+        throw new LlmError23(
           `opencode: \u6240\u6709\u901A\u9053\u5BF9\u8BE5\u6A21\u578B\u5747\u53D7\u9650${limited.length > 0 ? `\uFF08${limited.join("\u3001")}\uFF09` : ""}`,
           "QUOTA_EXCEEDED"
         );
@@ -78604,13 +80412,13 @@ var OpencodeAdapter = class extends LlmAdapter15 {
         return;
       } catch (error) {
         if (delivered) throw error;
-        if (error instanceof LlmError22 && error.code === "QUOTA_EXCEEDED") throw error;
+        if (error instanceof LlmError23 && error.code === "QUOTA_EXCEEDED") throw error;
         const info = classifyOpencodeFailure(error);
         if (info.kind === "free_tier") {
           this.options.warn?.(
             `opencode: \u514D\u8D39\u901A\u9053\u88AB FreeTierError \u62D2\u7EDD \u2014\u2014 \u68C0\u67E5 session id \u5F62\u72B6\uFF08\u5E94\u4E3A ses_ + 12hex + 14base62\uFF09\uFF1A${info.detail}`
           );
-          throw new LlmError22(
+          throw new LlmError23(
             `opencode: \u514D\u8D39\u901A\u9053\u88AB\u4E0A\u6E38\u62D2\u7EDD\uFF08FreeTierError\uFF09\u3002\u8BE5\u9519\u8BEF\u7531\u8BF7\u6C42\u5F62\u72B6\u89E6\u53D1\uFF08session id \u5F62\u72B6\u4E0D\u5BF9\u65F6\u51FA\u73B0\uFF09\uFF0C\u6362 API key \u6216\u6362\u51FA\u53E3\u90FD\u65E0\u6548\u3002`,
             "AUTH",
             { status: 403 }
@@ -78654,13 +80462,13 @@ var OpencodeAdapter = class extends LlmAdapter15 {
     if (refs.size === 0) return void 0;
     const capabilities = getOpencodeCapabilitiesSync();
     if (!supportsOpencodeImage(capabilities.find((c) => c.id === model))) {
-      throw new LlmError22(
+      throw new LlmError23(
         `opencode: \u6A21\u578B "${model}" \u4E0D\u652F\u6301\u56FE\u7247\u8F93\u5165\uFF08\u80FD\u529B\u4EE5\u8FDC\u7AEF models.dev \u4E3A\u51C6\uFF09`,
         "UNSUPPORTED_CONTENT"
       );
     }
     if (this.options.readImage === void 0) {
-      throw new LlmError22("opencode: \u56FE\u7247\u8F93\u5165\u9700\u8981\u9644\u4EF6\u670D\u52A1", "UNSUPPORTED_CONTENT");
+      throw new LlmError23("opencode: \u56FE\u7247\u8F93\u5165\u9700\u8981\u9644\u4EF6\u670D\u52A1", "UNSUPPORTED_CONTENT");
     }
     const readImage = this.options.readImage;
     const out = /* @__PURE__ */ new Map();
@@ -78705,7 +80513,7 @@ var OpencodeAdapter = class extends LlmAdapter15 {
     if (!response.ok) {
       const text = await response.text().catch(() => "");
       const retryAfterMs = retryAfterMsFromResponse(response.headers);
-      throw new LlmError22(
+      throw new LlmError23(
         `opencode: HTTP ${response.status} \u2014 ${text.slice(0, 300)}`,
         httpErrorCode4(response.status),
         {
@@ -79134,7 +80942,7 @@ function apply(ctx, config = {}) {
       modelId ?? ""
     );
     if (limited === void 0) return;
-    throw new LlmError23(
+    throw new LlmError24(
       `${product.displayName}\uFF1A\u6A21\u578B ${modelId} \u7684\u53EF\u7528\u8D26\u53F7\u5747\u5728\u9650\u6D41\u4E2D\uFF0C\u6700\u8FD1\u4E00\u4E2A\u5C06\u4E8E ${new Date(limited.resetAtMs).toLocaleString("zh-CN")} \u89E3\u7981\u3002\u53EF\u6539\u7528\u5176\u5B83 provider / \u6A21\u578B\uFF0C\u6216\u7B49\u5F85\u89E3\u7981\u540E\u518D\u8BD5\uFF08\u65E0\u9700\u91CD\u65B0\u767B\u5F55\uFF09\u3002`,
       "QUOTA_EXCEEDED"
     );
@@ -80286,6 +82094,7 @@ export {
   SERVICE_NAMESPACE,
   TRAE_CHECKIN_LOTTERY_ACTIVITY_ID,
   TRAE_COOLDOWN_MS,
+  TRAE_LIKELY_CONTEXT_LIMIT_TOKENS,
   TRAE as TRAE_PRODUCT_FOR_TEST,
   TRAE_RAW_CHAT_PATH,
   TRAE_RAW_IDE_VERSION,
@@ -80320,6 +82129,7 @@ export {
   dropBlankWireMessages,
   effortResolutions,
   effortView,
+  estimateTraeMessageTokens,
   extractTraeCommercialActivities,
   fetchMinimaxSigninStatus,
   fetchMinimaxUserIdentity,
@@ -80339,6 +82149,8 @@ export {
   isRotatableTraeStreamCode,
   isStreamPayloadTooLargeError,
   isTraeActivityInWindow,
+  isTraeContextSizeRejection,
+  isTraeEndpointRejection,
   isTraePlanLimitBody,
   looksLikeBillingError,
   makeReadImage,
@@ -80371,6 +82183,8 @@ export {
   resolveCacheKey,
   resolveServiceName,
   resolveSoloDeviceId,
+  resolveToolPairing as resolveToolPairingForTest,
+  retryAccessRejectedWithNewConversation,
   rewriteTencentContentFingerprints,
   sanitizeToolSchema as sanitizeToolSchemaForTest,
   serializeMessages2 as serializeBuddyMessagesForTest,
@@ -80384,8 +82198,10 @@ export {
   signDpopJws,
   streamErrorCode,
   stripClineSnapshotSuffix,
+  summarizeTraeRequestShape,
   testAccount,
   toAccioWireMessages as toAccioWireMessagesForTest,
+  toOpenAiSse as toOpenAiSseForTest,
   traeCheckinHeaders,
   traeCooldownFor,
   traeMaxModeFields,

@@ -136,6 +136,10 @@ const suites = [
   ['channel-trae-lottery-promo', 'channel-trae-lottery-promo-test.mjs', []],
   // TRAE 对话迁移 raw_chat v2：解除 16K 输出截断（旧端点硬截断）。
   ['channel-trae-raw-chat', 'channel-trae-raw-chat-test.mjs', []],
+  // TRAE 对话传输：默认官方 create_agent_task（agent-task），DSH_TRAE_CHAT_TRANSPORT=legacy 回退旧端点。
+  ['channel-trae-agent-task', 'channel-trae-agent-task-test.mjs', []],
+  // 2026-12-31 上游批次：sse 逐调用配对(#39)、网关流式工具首帧(#201)、TRAE CJK 上下文闸门。
+  ['channel-upstream-2026-12-31', 'channel-upstream-2026-12-31-test.mjs', []],
   // usage 口径：input 扣 cacheWrite + totalTokens 覆盖互斥总和（上游 12-22/23）。
   ['channel-usage-totals', 'channel-usage-totals-test.mjs', []],
   // doubao 思考档位数字 id → OpenAI 规范名（仅 doubao，网关 provider 透传）。

@@ -324,10 +324,12 @@ export function resolveToolPairing(
     if (calls.length === 0) continue
     const usable = calls.filter(block => hasUsableToolName(block.name))
     if (usable.length === 0) continue
-    // 一批里可用的那些只有**全部**拿到结果才能保留：部分保留会留下无结果的
-    // tool_call，后端照样拒绝。
-    if (usable.every(block => allResultIds.has(String(block.id)))) {
-      for (const block of usable) keepCallIds.add(String(block.id))
+    // 可用且**已拿到结果**的调用逐个保留：没拿到结果（中断 / 取消 / 未回写）的调用
+    // 只剔除它自己，不连累同批已配对的调用（GitHub #39）。
+    // 下方 `keepResultIds` 仍从 `keepCallIds` 与 `allResultIds` 的交集产出，因此保留的
+    // 调用与结果在 wire 上严格一一配对，不会留下无结果的 `tool_call` 或孤儿 `tool_result`。
+    for (const block of usable.filter(block => allResultIds.has(String(block.id)))) {
+      keepCallIds.add(String(block.id))
     }
   }
   // 结果消息只有在对应 tool_call 被保留时才保留。

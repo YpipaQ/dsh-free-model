@@ -6,9 +6,11 @@
  * (peerDependencies are then ignored), and prereleases participate in the
  * range. 3.4.2 was refused by 0.3.0-alpha.1 (incompatible-version) because its
  * peer ranges stopped at 0.2.x; this suite is the cheapest place to catch that
- * regression before the plugin is installed. The range is intentionally broad
- * across the tested 0.1-0.4 generations and bounded below 0.5 until that line
- * is verified.
+ * regression before the plugin is installed. The declaration is intentionally
+ * `*`: the loader gate is a pure semver check with no API probing, so keeping a
+ * narrow cap means an unannounced DSH release silently refuses to load the
+ * plugin instead of letting it run and surface a runtime error. Fail at
+ * runtime, not at the gate.
  *
  * The running host is read from DSH_INSTALL_DIR, which every shell of a
  * profile-launched DSH exports; outside DSH the shape checks still run.
@@ -62,19 +64,18 @@ if (semver === null) {
       assert.equal(accepts(hostVersion, peerRange), true, `${name} ${JSON.stringify(peerRange)} rejects ${hostVersion}`)
     }
   })
-  check('the tested 0.2, 0.3 and 0.4 generations are accepted', () => {
-    for (const version of ['0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-alpha.1', '0.4.0-rc.1', '0.4.0']) {
+  check('the tested 0.1-0.4 generations and future lines are accepted', () => {
+    for (const version of [
+      '0.1.2-rc.1', '0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-alpha.1',
+      '0.4.0-rc.1', '0.4.0-rc.2', '0.4.1-alpha.1', '0.4.0', '0.5.0-0', '0.9.9', '1.0.0',
+    ]) {
       assert.equal(accepts(version), true, `${version} is refused`)
     }
   })
-  check('the previously declared 0.1 line stays accepted', () => {
-    for (const version of ['0.1.2-rc.1', '0.1.7-rc.2']) {
-      assert.equal(accepts(version), true, `${version} is refused`)
-    }
-  })
-  check('the unverified 0.5 line and older unsupported lines stay refused', () => {
-    for (const version of ['0.5.0-0', '0.5.0-rc.1', '0.1.1', '0.0.9']) {
-      assert.equal(accepts(version), false, `${version} is accepted`)
+  check('peerDependencies declare a permissive range too', () => {
+    for (const [name, peerRange] of Object.entries(pkg.peerDependencies ?? {})) {
+      if (!name.startsWith('@deepseek-ai/')) continue
+      assert.equal(accepts(hostVersion, peerRange), true, `${name} ${JSON.stringify(peerRange)} rejects ${hostVersion}`)
     }
   })
 }

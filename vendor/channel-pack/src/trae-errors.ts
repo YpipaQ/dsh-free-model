@@ -37,6 +37,11 @@ export type TraeErrorKind =
   | 'server'
   /** 其他 4xx / 业务错误。 */
   | 'client'
+  /**
+   * 上游端点级拒绝（HTTP 403 JSON `access_rejected`）—— 不是账号额度或凭证问题。
+   * 不换号、不刷新 token、不写限流标记，由适配器快速失败（issue #292）。
+   */
+  | 'access-rejected'
 
 /**
  * 会话死亡标记。
@@ -91,6 +96,9 @@ const QUOTA_TEXT_MARKERS: readonly string[] = ['quota']
  * @param body 响应体原文（JSON 或纯文本均可，只做子串匹配）
  */
 export function classifyTraeError(status: number, body: string): TraeErrorKind {
+  // 0. 端点级拒绝优先于一切关键词：报文里同时含 4011 也不能落入会写长冷却/刷新 token 的分类。
+  if (isTraeEndpointRejection(status, body)) return 'access-rejected'
+
   const lower = body.toLowerCase()
 
   // 1. Plan 权益不足
@@ -145,9 +153,12 @@ export function classifyTraeError(status: number, body: string): TraeErrorKind {
  * 该类别是否应当触发「换下一个账号」。
  *
  * 除 `none` 外的每一类都换号，对齐 Go 端 handler 的每个分支都以 `continue` 结尾。
+ *
+ * ⚠️ `access-rejected`（403 `access_rejected`，issue #292）是端点级准入拒绝：
+ * 换账号通常没有用，且一律不刷新 token、不写冷却 —— 适配器应单独快速失败。
  */
 export function shouldRotateTraeAccount(kind: TraeErrorKind): boolean {
-  return kind !== 'none'
+  return kind !== 'none' && kind !== 'access-rejected'
 }
 
 /**
@@ -170,6 +181,38 @@ export function recordsTraeRateLimit(kind: TraeErrorKind): boolean {
  */
 export function isTraeTerminalError(kind: TraeErrorKind): boolean {
   return kind === 'session-dead'
+}
+
+/**
+ * 判定上游是否返回了「端点级拒绝」：HTTP 403 + JSON 体 `message` 含 `access_rejected`。
+ *
+ * 真实报文（GitHub #292）：`{"code":4011,"message":"access_rejected [U002]"}`。
+ * 判据同时要求「403」「JSON」「access_rejected」：裸 4011 会误伤普通限流。
+ */
+export function isTraeEndpointRejection(status: number, body: string): boolean {
+  if (status !== 403) return false
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(body)
+  } catch {
+    return false
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return false
+  const record = parsed as Record<string, unknown>
+  const nested = record.error !== null && typeof record.error === 'object' && !Array.isArray(record.error)
+    ? (record.error as Record<string, unknown>).message
+    : undefined
+  return [record.message, record.msg, nested].some(
+    value => typeof value === 'string' && value.toLowerCase().includes('access_rejected'),
+  )
+}
+
+/**
+ * `access_rejected` 是否**可能**由输入规模引起（用于决定要不要报 `CONTEXT_WINDOW_EXCEEDED`）。
+ * U001 / U002 / 无 U 码都可能是规模问题；由调用点再用 `estimateTraeMessageTokens` 判阈值。
+ */
+export function isTraeContextSizeRejection(body: string): boolean {
+  return body.toLowerCase().includes('access_rejected')
 }
 
 /**

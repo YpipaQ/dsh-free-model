@@ -38,6 +38,9 @@ process.env.DSH_CHANNEL_PACK_STATE_DIR = scratch
 process.env.DSH_HOME = scratch
 process.env.DSH_OFFICEACE_HOME = path.join(scratch, 'officeace')
 process.env.DSH_OPENAI_GATEWAY_ENABLED = '0'
+// 本套件钉的是 **legacy SOLO 事件解析**（桩 fetch 返回 SOLO SSE），故显式走旧通道；
+// 官方 create_agent_task 通道另有独立覆盖。
+process.env.DSH_TRAE_CHAT_TRANSPORT = 'legacy'
 process.env.NODE_ENV = 'test'
 
 const stateDir = path.join(scratch, 'channel-pack')

@@ -115,14 +115,14 @@ dsh plugin --profile web add dsh-our-free-model         # 回滚到上游 2.1.0
 时，`peerDependencies` 里的 dsh 范围不参与判定），预发布版本也参与匹配：
 
 ```json
-"dsh": ">=0.1.2-rc.1 <0.5.0-0"
+"dsh": "*"
 ```
 
-范围覆盖 0.1（自 `0.1.2-rc.1` 起）、0.2、0.3、0.4 四代，并用 `<0.5.0-0` 作为上界，
-避免尚未验证的 0.5 被提前放行。已验证的宿主为 **0.2.2-rc.5**、**0.3.0-alpha.1** 与
-**0.4.0-rc.1**（0.4.0-rc.1 已实测启动并挂载设置 API）。3.4.2 在 0.3.0-alpha.1 上会被以
-`incompatible-version` 拒绝，原因就是旧的 dsh peer 范围止于 0.2.x ——
-`scripts/version-test.mjs` 会在 DSH 会话里核对运行中的宿主版本。
+声明范围刻意放开（`engines.dsh` 与 DSH 相关 `peerDependencies` 均为 `*`）：DSH 的加载门禁
+只做纯 semver 判断、不探测 API，收窄声明只会让未及公告的 DSH 新版本**直接拒绝加载**，
+而不是让插件先跑起来、在真正不兼容处以运行时错误暴露。已验证的宿主为 **0.2.2-rc.5**、
+**0.3.0-alpha.1** 与 **0.4.0-rc.1**；`scripts/version-test.mjs` 会在 DSH 会话里核对运行中的
+宿主版本。
 
 信任栅栏（trust fence）的两级解析：
 

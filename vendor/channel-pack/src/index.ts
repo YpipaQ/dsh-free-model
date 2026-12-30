@@ -109,6 +109,11 @@ export { serializeMessages as serializeLlmMessagesForTest } from './llm-adapter.
 export { toAccioWireMessages as toAccioWireMessagesForTest } from './accio-adapter.js'
 // ⚠️ **仅供离线套件**：流内错误码映射与 HTTP 结构化 1005 识别。
 export { streamErrorCode, isTraePlanLimitBody, isStreamPayloadTooLargeError } from './trae-adapter.js'
+// ⚠️ **仅供离线套件**：TRAE 上下文闸门（#303）与网关流式工具首帧（#201）。
+export { estimateTraeMessageTokens, TRAE_LIKELY_CONTEXT_LIMIT_TOKENS, summarizeTraeRequestShape, retryAccessRejectedWithNewConversation } from './trae-adapter.js'
+export { isTraeEndpointRejection, isTraeContextSizeRejection } from './trae-errors.js'
+export { toOpenAiSse as toOpenAiSseForTest } from './openai-gateway/stream.js'
+export { resolveToolPairing as resolveToolPairingForTest } from './sse.js'
 // ⚠️ **仅供离线套件**：SOLO `token_usage` → DSH `TokenUsage` 的归一（含缓存互斥减法）。
 // 缺陷本体现在表现为 `cacheReadTokens` 恒缺席 ⇒ DSH 把它归一成 0 ⇒ 界面「命中 0%」。
 export { traeUsageFromTokenUsage } from './trae.js'

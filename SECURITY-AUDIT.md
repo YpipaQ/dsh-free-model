@@ -12,12 +12,12 @@
 | --- | --- |
 | `index.js` | `722fd6569f9d010d27c09d3b2a0ce9a72a24685c7a48544dfe786a1d0447f307` |
 | `client.js` | `29ed90a817e2bea303b63a867bbd9c1e7850d9d6de3c641a91b8263d3968980e` |
-| `vendor/channel-pack/pack.js` | `020bf79cfd026a9a65afd19025f59004621bfdb697569aa19d41172da0c9b7cc` |
+| `vendor/channel-pack/pack.js` | `0e11f2e079d2e22a66e29b4c383ce56fd6c80243546e911e00d7535d7c2e5bf3` |
 
 ⚠️ `pack.js` 的指纹随每次「刷新模型数据 / 移植上游修复」而变（它是构建产物）。
-上面的值对应**3.4.11（2026-12-29：仅渠道包缓存修复——hy4.1-flash 会话稳定头 / CodeBuddy deepseek 会话头，出网面零变化）**；
+上面的值对应**3.15.0（2026-12-31：TRAE create_agent_task 通道移植、DSH 兼容声明放宽为 `*`、网关流式与工具配对、MiniMax 签到网页形状、TRAE 上下文闸门；出网面零变化）**；
 域名面结论未变，`scripts/egress-audit.mjs` 可随时重跑复验。
-（上一版 `46124d8…` 为 3.4.9/3.4.10 的产物。）
+（上一版 `020bf79c…` 为 3.4.11 的产物，`46124d8…` 为 3.4.9/3.4.10 的产物。）
 
 ## 结论
 
